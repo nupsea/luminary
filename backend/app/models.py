@@ -461,6 +461,27 @@ class SectionSummaryModel(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
 
 
+class BriefModel(Base):
+    """What a document says it contains, one row per document.
+
+    Each claim carries the chunk its marker named, and the excerpt is cut from
+    that chunk (I-33). `claims_proposed` and `claims_unresolved` are kept beside
+    the claims because the gate reads the resolution rate, and a list holding
+    only the claims that survived cannot show how many did not.
+    """
+
+    __tablename__ = "document_briefs"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    document_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    thesis: Mapped[str | None] = mapped_column(Text, nullable=True)
+    claims: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    claims_proposed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    claims_unresolved: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    model: Mapped[str | None] = mapped_column(String, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
+
+
 class SettingsModel(Base):
     __tablename__ = "settings"
 

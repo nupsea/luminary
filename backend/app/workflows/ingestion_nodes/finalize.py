@@ -26,6 +26,7 @@ from sqlalchemy import update as _update
 from app.database import get_session_factory
 from app.models import DocumentModel, EnrichmentJobModel
 from app.services.activity_service import ActivityService
+from app.services.brief_service import get_brief_service
 from app.services.document_tagger import enrich_document_tags
 from app.services.enrichment_worker import get_enrichment_worker
 from app.services.model_router import resolve
@@ -62,6 +63,17 @@ async def _run_pregenerate(doc_id: str) -> None:
         # Refreshed here rather than left for the next question to trigger: that put a
         # whole library synthesis in front of an Ask that had to wait for it.
         await svc.refresh_library_summary()
+
+    # After the summaries, not beside them: one Ollama slot serves both (I-31), and
+    # the Brief reads chunks rather than summaries, so it does not wait on their output.
+    try:
+        await get_brief_service().generate(doc_id)
+    except Exception as exc:
+        logger.warning(
+            "background brief: failed (non-fatal): %s",
+            exc,
+            extra={"doc_id": doc_id},
+        )
 
 
 async def _run_progressive_summarization(doc_id: str) -> None:

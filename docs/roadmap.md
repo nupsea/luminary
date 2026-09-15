@@ -79,7 +79,7 @@ stranger meets, and a wider audience for an unfinished first run is not a wider 
 |---|---|---|
 | 0.10.0 | Smart Hybrid, and the privacy receipt | Time to first token measured on both arms from a cold install and reported as a pair; a test proves that only the question and its packed passages leave the machine |
 | 0.11.0 | The docked reader | A passage captured in the reader resolves back to its locus for page, video and web; no modal opens from the reader |
-| 0.12.0 | The Brief | Every claim in a Brief resolves to a chunk of that document, measured on the golden corpus against a floor that can come out red |
+| 0.12.0 | The Brief | Every claim in a Brief is judged supported by the excerpt beside it, by a model that did not write it, on the manifest corpus against a floor derived from repeated runs |
 | 0.13.0 | Every host is a first-class host | First run completes with no terminal on a Windows and a Linux machine that has never seen Luminary, and each is told the truth about its own accelerator |
 | 0.14.0 | Capture | Three source types round-trip from the browser to a readable document; an unpaired origin is refused |
 | 0.15.0 | Gates you can believe | `make ci` and `make smoke` both green, nothing quarantined to keep them so |
@@ -513,23 +513,52 @@ is in the same test and fails.** See `.claude/rules/common/verify-before-reporti
 
 ### 3. The Brief — 0.12.0
 
-Ingest finishes and the document has already said what it contains: a one-sentence thesis, five claims
-it makes with a marker-resolved verbatim quote and locus each, three questions it answers, and what it
-does not cover. It renders in the existing Key Points tab and on the library card — no new surface.
+Ingest finishes and the document has already said what it contains: a one-sentence thesis, up to five
+claims with a verbatim quote and locus each, three questions it answers, and what it does not cover. It
+leads the existing Key Points tab — no new surface.
 
-**The claims are safe by construction and the questions are not.** A claim's quote comes from
-`_resolve_marker_citations`, so it is verbatim because the excerpt is sliced from the chunk the marker
-names (I-33). The questions are the feature described in **#66**: `SuggestionService.get_grounding_passages`
-prefers `SectionSummaryModel.content`, so questions are generated from a paraphrase, presuppose framings
-the document never makes, and the answer that follows renders with a confidence chip and five source
-chips while being ungrounded. Moving that to first-run puts it where it does the most damage.
+**Built on `feat/the-brief`, not merged:** the thesis and claims. `services/brief_service.py` runs after
+the summaries in `_run_pregenerate`, samples up to 16 chunks across the document, and asks for claims that
+name a passage by marker. `_resolve_marker_citations` cuts each excerpt from that chunk (I-33); a claim
+naming no passage is dropped and counted. `GET`/`POST /summarize/{id}/brief`, `BriefSection` with "Show
+passage" through the reader's `revealCitation`, `make verify-brief`, and `make eval-brief`.
 
-Three things have to be true before the questions ship: generation reads chunk text, each question is
-validated by running retrieval and dropped when nothing scores, and the general-knowledge fallback in
-`QA_FACTUAL_SYSTEM_PROMPT` is suppressed for a question the product itself suggested.
+**A quote is verbatim by construction; whether it supports its claim is not.** Resolution can only fall
+when a marker names nothing, so the gate is support: each claim against the excerpt shown beside it,
+judged by `ollama/qwen2.5:14b-instruct`, which is not the generator and passed all six cases of
+`evals/probe_brief_judge.py` (`gemma4` passed a claim that reversed its passage).
 
-**"What it does not cover" is a claim about absence**, so it is only worth shipping if it can be wrong:
-test it against questions the document demonstrably does answer.
+Measured 2026-09-15 on the 13 manifest documents, generator `ollama/qwen3.5:4b`, two runs per arm:
+
+| decode | documents with no Brief | claims resolved | claims judged supported |
+|---|---|---|---|
+| unconstrained | 5, 7 of 13 | 0.9737, 0.9630 | 0.4324, 0.2308 |
+| JSON mode + the Brief's own marker rule | 1, 1 of 13 | 0.9800, 0.9286 | 0.3878, 0.3462 |
+
+Every unconstrained failure was a JSON syntax error. About a third of claims are judged fully supported,
+and the two arms cannot be told apart on it. The judge reads the 320-character excerpt, not the chunk, so
+a true claim whose support sits past the excerpt window scores `partial`; how much of the gap is the
+window rather than the claim is unmeasured (I-33 measured 0.5667 against 0.8667 for the same split on chat
+chips). No floor is set: two runs per arm is not a distribution.
+
+Open before this rung ships:
+
+- **`make eval-brief` fails every run today** — 1 of 13 documents gets no Brief. Both remaining failures
+  wrote the marker bracketed inside its string (`"source":"[S8]}`) and ran until cut off; the prompt's rule
+  says "a marker like [S1]" while its example writes `S1`. Changing that is a parse-rate change: measure it
+  on paired runs (I-43).
+- **The questions are #66.** `SuggestionService.get_grounding_passages` prefers `SectionSummaryModel.content`,
+  so questions come from a paraphrase and presuppose framings the document never makes. Before they ship:
+  generation reads chunk text, each question is validated by running retrieval and dropped when nothing
+  scores, and the general-knowledge fallback in `QA_FACTUAL_SYSTEM_PROMPT` is suppressed for a question the
+  product itself suggested.
+- **"What it does not cover" is a claim about absence**, so it ships only once tested against questions the
+  document demonstrably does answer.
+- **The library card.** `DocumentCard` renders from the list response, so a thesis there is a list-endpoint
+  change or a request per card.
+- **A highlight can cover only the bold lead of its passage** — "Data engineering.", 2 of 36 words — because
+  the shared citation marker stops at inline Markdown elements. It lands in the right section; chat chips
+  share the limitation.
 
 Paired with the Brief, the first-run reward stops being a flashcard. `feynman_service` already grades an
 explanation against the chapter and returns a critique naming the page; that is the payoff, and the cards

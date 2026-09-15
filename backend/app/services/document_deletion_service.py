@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.models import (
     AnnotationModel,
+    BriefModel,
     ChatSessionModel,
     ChatSuggestionHistoryModel,
     ChunkModel,
@@ -78,6 +79,7 @@ _DOCUMENT_ID_CHILD_TABLES: tuple[type, ...] = (
     SectionSummaryModel,
     SectionModel,
     SummaryModel,
+    BriefModel,
     FlashcardModel,
     MisconceptionModel,
     NoteSourceModel,

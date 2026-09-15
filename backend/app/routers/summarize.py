@@ -1,6 +1,7 @@
 """Summarization endpoints — cache-first, SSE streaming."""
 
 import logging
+from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter
@@ -11,6 +12,7 @@ from sqlalchemy import select
 from app.database import get_session_factory
 from app.models import DocumentModel, SectionSummaryModel, SummaryModel
 from app.repos._helpers import get_or_404
+from app.services.brief_service import get_brief_service
 from app.services.summarizer import get_summarization_service
 
 logger = logging.getLogger(__name__)
@@ -77,6 +79,51 @@ async def get_cached_summaries(document_id: str) -> dict:
                 seen.add(row.mode)
                 summaries[row.mode] = {"id": row.id, "content": row.content}
     return {"document_id": document_id, "summaries": summaries}
+
+
+class BriefClaim(BaseModel):
+    text: str
+    chunk_id: str
+    excerpt: str
+    section_heading: str
+    page: int
+    # Absent on Briefs stored before claims carried their locus.
+    section_id: str | None = None
+    pdf_page_number: int | None = None
+    pdf_page_label: str | None = None
+    start_time: float | None = None
+
+
+class Brief(BaseModel):
+    thesis: str | None
+    claims: list[BriefClaim]
+    claims_proposed: int
+    claims_unresolved: int
+    created_at: datetime
+
+
+class BriefResponse(BaseModel):
+    document_id: str
+    # None until the post-ingest pass has run: "not yet" is not "no such document".
+    brief: Brief | None
+
+
+class BriefGenerateRequest(BaseModel):
+    model: str | None = None
+
+
+@router.get("/{document_id}/brief", response_model=BriefResponse)
+async def get_document_brief(document_id: str) -> BriefResponse:
+    brief = await get_brief_service().get(document_id)
+    return BriefResponse(document_id=document_id, brief=brief)
+
+
+@router.post("/{document_id}/brief", response_model=BriefResponse)
+async def generate_document_brief(document_id: str, req: BriefGenerateRequest) -> BriefResponse:
+    """Regenerate and store the Brief. The eval calls this so that a score belongs to
+    the model it names, not to whichever model wrote the stored Brief first."""
+    brief = await get_brief_service().generate(document_id, model=req.model)
+    return BriefResponse(document_id=document_id, brief=brief)
 
 
 @router.post("/all")

@@ -351,6 +351,22 @@ def _no_real_library_summary_generation():
 
 
 @pytest.fixture(autouse=True)
+def _no_real_brief_generation():
+    """`_run_pregenerate` ends by generating the Brief -- an LLM call that would
+    outlive the test's loop exactly as `refresh_library_summary` does below.
+    Patched at the ingestion call site, so `BriefService` itself stays testable."""
+
+    class _NoopBrief:
+        async def generate(self, document_id: str, model: str | None = None) -> None:
+            return None
+
+    with patch(
+        "app.workflows.ingestion_nodes.finalize.get_brief_service", return_value=_NoopBrief()
+    ):
+        yield
+
+
+@pytest.fixture(autouse=True)
 def _no_real_library_summary_refresh(request):
     """The same leak, reached from ingestion rather than from chat.
 

@@ -1910,8 +1910,10 @@ function DocumentReaderBase({ documentId, onBack, initialSectionId, initialChunk
           />
           <SummaryPanel
             documentId={documentId}
+            documentTitle={doc.title}
             contentType={doc.content_type}
             form={doc.facets?.form}
+            onRevealCitation={revealCitation}
           />
           </div>
         </div>

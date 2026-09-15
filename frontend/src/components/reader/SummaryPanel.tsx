@@ -3,10 +3,12 @@ import { useEffect, useState } from "react"
 
 import { MarkdownRenderer } from "@/components/MarkdownRenderer"
 import { apiGet } from "@/lib/apiClient"
+import type { SourceCitation } from "@/lib/citationUtils"
 import { API_BASE } from "@/lib/config"
 import { cn } from "@/lib/utils"
 import { useAppStore } from "@/store"
 
+import { BriefSection } from "./BriefSection"
 import { ConversationNotes } from "./ConversationNotes"
 import { ReferencesPanel } from "./ReferencesPanel"
 import { TagsPanel } from "./TagsPanel"
@@ -19,12 +21,20 @@ type PanelTab = SummaryMode | "references" | "tags"
 
 interface SummaryPanelProps {
   documentId: string
+  documentTitle: string
   contentType: string
   /** The document's shape. Absent on rows nothing has classified. */
   form?: string | null
+  onRevealCitation?: (citation: SourceCitation) => boolean
 }
 
-export function SummaryPanel({ documentId, contentType, form }: SummaryPanelProps) {
+export function SummaryPanel({
+  documentId,
+  documentTitle,
+  contentType,
+  form,
+  onRevealCitation,
+}: SummaryPanelProps) {
   // Gated on form, not content_type: a recorded talk is stored as `audio` and
   // could never reach this tab, though it is the same speaker-turn content as
   // a meeting (#104). Falls back to content_type for unclassified rows.
@@ -165,6 +175,13 @@ export function SummaryPanel({ documentId, contentType, form }: SummaryPanelProp
       </div>
 
       <div className="flex-1 overflow-auto">
+        {activeTab === "executive" && (
+          <BriefSection
+            documentId={documentId}
+            documentTitle={documentTitle}
+            onRevealCitation={onRevealCitation}
+          />
+        )}
         {summaryError && activeTab !== "references" && (
           <div className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
             {summaryError}
