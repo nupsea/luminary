@@ -20,7 +20,7 @@ whatever retrieval returned.
 | Intent routing | `make eval-intent` — routing accuracy, per-route P/R | `golden/intents.jsonl` 50 rows (gated) + `intents_adversarial.jsonl` 29 rows (report-only) | yes / report-only |
 | Topics | `make eval-topics` | d2l | yes |
 | Summaries | `make eval-summary` — theme coverage, grounding (HHEM), conciseness, hallucination | `golden/summaries.jsonl` | yes |
-| Briefs | `make eval-brief` — claim support (judged), resolution rate, documents with no Brief | the 13 manifest documents | fails on a document with no Brief or an uncomputed metric; no floor yet |
+| Briefs | `make eval-brief` — claim support (judged), near-copy rate (structural), resolution rate, documents with no Brief | the 13 manifest documents | fails on a document with no Brief or an uncomputed metric; no floor yet |
 | Flashcards | `make eval-flashcards` — generation rate, repairs, factuality/atomicity/clarity | `golden/flashcards.jsonl`, 35 rows over 5 content types | yes |
 | Corpus routing | `make eval-routing` — route@1, route@5, unscoped HR@5 | book, paper, legal, play, study | baseline only, no floor |
 | Chat-graph routing | `make eval-chat-routing` — generation quality (citation support/coverage) through `/qa`, not `/search` | `golden/retrieval_and_memory_tutorial.jsonl`, 45 rows, one document | report-only, see below |
@@ -55,11 +55,12 @@ whatever retrieval returned.
   does not carry this noise — it reads 1.0000 because the gate already rejects bulleted answers,
   which leaves only multi-sentence answers able to move it.
 
-- **`make eval-brief` judges a claim against the excerpt shown, not its chunk.** `claim_support` ranged
-  0.2308–0.4324 over four runs on 13 documents (2026-09-15), so it cannot resolve a change smaller than
-  that. A true claim whose support sits past the 320-character excerpt scores `partial`, which mixes claim
-  overreach with excerpt selection. Each run regenerates and stores every document's Brief, and re-ingests
-  a document whose manifest id is stale.
+- **`make eval-brief` cannot resolve a support change below about 0.17.** One prompt read `claim_support`
+  0.5116 and 0.3448 on consecutive runs over 13 documents (2026-09-15). Read it only beside
+  `near_copy_rate`: a claim that copies its quote passes the judge, and 0.55–0.63 on an earlier prompt was
+  partly that. Judging the whole chunk instead of the 320-character excerpt moved 3 of 57 claims, so the
+  excerpt window is not what the number measures. Each run regenerates and stores every document's Brief,
+  and re-ingests a document whose manifest id is stale.
 
 - **`make eval` measures scoped retrieval only.** Each row is pinned to its source document, so a
   routing failure is invisible there by construction. `make eval-routing` measures unscoped, and

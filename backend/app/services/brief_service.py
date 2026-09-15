@@ -23,6 +23,7 @@ from app.services.context_packer import pack_context_indexed
 from app.services.golden_quality import extract_json_object, is_structural_chunk
 from app.services.llm import get_llm_service
 from app.services.qa import _resolve_marker_citations
+from app.services.text_overlap import NEAR_COPY_SHARE, copied_share
 
 logger = logging.getLogger(__name__)
 
@@ -46,13 +47,19 @@ BRIEF_SYSTEM_PROMPT = (
     "the subject. Respond with only this JSON: "
     f'{{"thesis":"{THESIS_PLACEHOLDER}",'
     f'"claims":[{{"text":"{CLAIM_PLACEHOLDER}","source":"S1"}}]}}. '
-    f"Give at most {BRIEF_MAX_CLAIMS} claims. A claim is about the subject itself, "
-    'never about the document ("the text discusses ..." is not a claim). '
-    "Each passage is labelled with a marker like [S1]. Put the marker of the one "
-    'passage that states a claim in that claim\'s "source" field, and nothing else '
+    f"Give at most {BRIEF_MAX_CLAIMS} claims. Each claim states one thing its one passage "
+    "says, keeping close to the passage's own wording: never several facts joined "
+    "together, never a detail, number or name the passage does not contain, and never a "
+    "line a character speaks -- for a story or a play, say what happens. A claim is about "
+    'the subject itself, never about the document ("the text discusses ..." is not a claim). '
+    "Each passage is labelled with a marker like [S1]. Write that marker without its "
+    'brackets in the claim\'s "source" field -- "S1", not "[S1]" -- and nothing else '
     "beside it. Do not copy passage text into the JSON -- the quote is filled in from "
     "the passage for you."
 )
+# The writing rules answer what the support judge refused, measured 2026-09-15 over
+# 57 claims: judged against the whole chunk rather than the shown excerpt, only 3
+# more passed (22 -> 25), so the claims and not the excerpt window were the gap.
 # Not `qa.CITATION_RULE`: that rule is written for an answer's citations array, and
 # its optional `{"quote": ...}` came back as a separate object inside a claim --
 # `{"source":"S1"},{"quote":"..."}}` -- in two of seven unparseable replies.
@@ -177,6 +184,10 @@ class BriefService:
             cite = resolved[0] if resolved else None
             if missing or cite is None or not cite.get("chunk_id") or not cite.get("excerpt"):
                 unresolved += 1
+                continue
+            # Left out, and not counted as unresolved: it named a real passage, then
+            # only repeated it. What was left this way is proposed - unresolved - kept.
+            if copied_share(text, cite["excerpt"]) >= NEAR_COPY_SHARE:
                 continue
             source_chunk = by_id[cite["chunk_id"]]
             claims.append(

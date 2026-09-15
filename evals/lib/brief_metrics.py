@@ -85,8 +85,31 @@ def claim_support(
     }
 
 
+def copying(pairs: list[tuple[str, str]]) -> dict[str, float | None]:
+    """How much of the support rate could be copying. Reported beside `support`
+    because a Brief of pasted quotes scores well and says nothing.
+
+    The rule is the product's own (`text_overlap.copied_share`, which `brief_service`
+    uses to leave such points out), so `near_copy_rate` above zero means that refusal
+    stopped working. `text_overlap` imports nothing heavy; `brief_service` does.
+    """
+    from app.services.text_overlap import NEAR_COPY_SHARE, copied_share  # noqa: PLC0415
+
+    shares = sorted(copied_share(claim, passage) for claim, passage in pairs)
+    if not shares:
+        return {"copied_share_median": None, "near_copy_rate": None}
+    return {
+        "copied_share_median": shares[len(shares) // 2],
+        "near_copy_rate": sum(s >= NEAR_COPY_SHARE for s in shares) / len(shares),
+    }
+
+
 def resolution_rate(briefs: list[dict]) -> float | None:
-    """Claims kept over claims proposed, pooled across documents."""
+    """Claims that named a real passage over claims proposed, pooled across documents.
+
+    Not kept over proposed: the service also leaves out a point that only repeats
+    its quote, and that point did name a passage.
+    """
     proposed = sum(int(b.get("claims_proposed") or 0) for b in briefs)
-    kept = sum(len(b.get("claims") or []) for b in briefs)
-    return kept / proposed if proposed else None
+    unresolved = sum(int(b.get("claims_unresolved") or 0) for b in briefs)
+    return (proposed - unresolved) / proposed if proposed else None

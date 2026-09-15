@@ -73,13 +73,19 @@ describe("claimLocus", () => {
 })
 
 describe("droppedClaimsNote", () => {
-  it("is silent when every proposed claim was kept", () => {
-    expect(droppedClaimsNote({ claims: [base], claims_proposed: 1 })).toBeNull()
+  it("is silent when every proposed point was kept", () => {
+    expect(droppedClaimsNote({ claims: [base], claims_proposed: 1, claims_unresolved: 0 })).toBeNull()
   })
 
-  it("says how many claims were left out", () => {
-    expect(droppedClaimsNote({ claims: [base], claims_proposed: 3 })).toBe(
-      "2 of 3 claims named no passage and were left out.",
+  it("names a point that named no passage", () => {
+    expect(droppedClaimsNote({ claims: [base], claims_proposed: 2, claims_unresolved: 1 })).toBe(
+      "Left out: 1 point that named no passage.",
+    )
+  })
+
+  it("names points that only repeated their quote apart from those that named none", () => {
+    expect(droppedClaimsNote({ claims: [base], claims_proposed: 5, claims_unresolved: 1 })).toBe(
+      "Left out: 1 point that named no passage, 3 points that only repeated their quote.",
     )
   })
 })

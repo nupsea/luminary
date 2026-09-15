@@ -116,7 +116,7 @@ async def test_a_claim_naming_no_passage_is_dropped_and_counted(test_db):
         _response(
             "Replicated logs keep servers in agreement.",
             [
-                {"text": "Leaders append entries.", "source": "S1"},
+                {"text": "The leader adds new records to the log.", "source": "S1"},
                 {"text": "A passage that was never shown.", "source": "S9"},
                 {"text": "A claim that names no source at all."},
             ],
@@ -126,6 +126,42 @@ async def test_a_claim_naming_no_passage_is_dropped_and_counted(test_db):
     assert [c["chunk_id"] for c in brief["claims"]] == [f"{DOC}-c0"]
     assert brief["claims_proposed"] == 3
     assert brief["claims_unresolved"] == 2
+
+
+async def test_a_point_that_only_repeats_its_quote_is_left_out(test_db):
+    texts = await _seed(test_db, 3)
+    verbatim = texts[0].split(". ")[0] + "."
+    brief, _ = await _generate(
+        _response(
+            "Replicated logs keep servers in agreement.",
+            [
+                {"text": verbatim, "source": "S1"},
+                {"text": "Followers acknowledge entries before commitment.", "source": "S2"},
+            ],
+        )
+    )
+    assert brief is not None
+    assert [c["chunk_id"] for c in brief["claims"]] == [f"{DOC}-c1"]
+    # Repeating a real passage is not naming none: the two counts stay distinct.
+    assert (brief["claims_proposed"], brief["claims_unresolved"]) == (2, 0)
+
+
+def test_the_copy_line_sits_between_its_two_real_cases():
+    from app.services.text_overlap import NEAR_COPY_SHARE, copied_share
+
+    copied = copied_share(
+        "Thus did he speak. Every one approved his saying, and agreed that he should have "
+        "his escort",
+        "Thus did he speak. Every one approved his saying, and agreed that he should have "
+        "his escort inasmuch as it was late",
+    )
+    restated = copied_share(
+        "The Time Traveller was expounding a recondite matter to us in an after-dinner "
+        "atmosphere",
+        "The Time Traveller (for so it will be convenient to speak of him) was expounding a "
+        "recondite matter to us.",
+    )
+    assert copied >= NEAR_COPY_SHARE > restated
 
 
 async def test_the_prompts_own_shape_text_is_never_stored(test_db):
@@ -167,7 +203,9 @@ async def test_the_sample_reaches_the_end_of_a_long_document(test_db):
 
 async def test_regenerating_replaces_the_documents_brief(test_db):
     await _seed(test_db, 3)
-    await _generate(_response("first", [{"text": "Leaders append entries.", "source": "S1"}]))
+    await _generate(
+        _response("first", [{"text": "The leader adds new records to the log.", "source": "S1"}])
+    )
     second, _ = await _generate(_response("second", []))
     assert second is not None
     stored = await BriefService().get(DOC)
@@ -187,7 +225,7 @@ async def test_endpoint_distinguishes_missing_document_from_missing_brief(test_d
         await _generate(
             _response(
                 "Replicated logs keep servers in agreement.",
-                [{"text": "Leaders append entries.", "source": "S1"}],
+                [{"text": "The leader adds new records to the log.", "source": "S1"}],
             )
         )
         ready = await client.get(f"/summarize/{DOC}/brief")
@@ -199,7 +237,9 @@ async def test_endpoint_distinguishes_missing_document_from_missing_brief(test_d
 async def test_regenerate_endpoint_writes_with_the_model_it_names(test_db):
     await _seed(test_db, 3)
     llm = CapturingLLMService(
-        response=_response("Fresh thesis.", [{"text": "Leaders append entries.", "source": "S1"}])
+        response=_response(
+            "Fresh thesis.", [{"text": "The leader adds new records to the log.", "source": "S1"}]
+        )
     )
     seen_models: list[str | None] = []
     original = llm.generate
@@ -251,6 +291,8 @@ def test_the_prompt_asks_for_the_marker_in_the_claim_and_no_separate_quote():
     assert '"source":"S1"' in BRIEF_SYSTEM_PROMPT
     # The answer-citation rule's optional quote object is what split claims apart.
     assert '{"quote"' not in BRIEF_SYSTEM_PROMPT
+    # Both remaining unparseable replies opened `"source":"[S8]}` and never closed.
+    assert '"S1", not "[S1]"' in BRIEF_SYSTEM_PROMPT
 
 
 async def test_a_quote_split_into_its_own_object_is_counted_not_kept(test_db):
@@ -260,7 +302,7 @@ async def test_a_quote_split_into_its_own_object_is_counted_not_kept(test_db):
             {
                 "thesis": "Replicated logs keep servers in agreement.",
                 "claims": [
-                    {"text": "Leaders append entries.", "source": "S1"},
+                    {"text": "The leader adds new records to the log.", "source": "S1"},
                     {"quote": "followers acknowledge them"},
                 ],
             }

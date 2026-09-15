@@ -1,9 +1,12 @@
 """Brief grounding eval: does each claim follow from the passage it names?
 
-Two numbers, because they fail differently. `resolution_rate` is claims kept over
-claims proposed -- it falls only when the model names a passage that was never
-shown, and cannot catch a claim its passage does not support. `claim_support` is
-the judged half: each claim against the excerpt the reader is shown beside it.
+Three numbers, because they fail differently. `resolution_rate` is claims that named
+a real passage over claims proposed -- it falls only when the model names a passage
+that was never shown, and cannot catch a claim its passage does not support.
+`claim_support` is the judged half: each claim against the excerpt the reader is
+shown beside it. `near_copy_rate` is structural and guards the other two: a claim
+that only repeats its quote passes any judge, so the service leaves those out and a
+rate above zero means that stopped.
 
 Every document's Brief is regenerated through `POST /summarize/{id}/brief`, so the
 score belongs to the model running now. Scoring the stored Brief would score
@@ -37,6 +40,7 @@ if str(BACKEND_DIR) not in sys.path:
 from app.config import get_settings  # noqa: E402
 from evals.lib.brief_metrics import (  # noqa: E402
     claim_support,
+    copying,
     judge_claim_support,
     resolution_rate,
 )
@@ -104,6 +108,10 @@ def main() -> None:
         )
         pairs.extend((c["text"], c["excerpt"]) for c in claims)
 
+    # Before the judge, not after it: this imports the product's copy rule, and an
+    # import that fails at the last step throws away every verdict the judge produced.
+    copy_stats = copying(pairs)
+
     verdicts: list[tuple[str, str]] = []
 
     def _judge(claim: str, passage: str) -> str:
@@ -118,6 +126,8 @@ def main() -> None:
 
     metrics = {
         "claim_support": support["support"],
+        # Read beside claim_support, never apart from it: pasted quotes pass the judge.
+        **copy_stats,
         "resolution_rate": resolution_rate(briefs),
         "claims_judged": support["judged"],
         "judge_failures": support["judge_failures"],

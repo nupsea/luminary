@@ -66,7 +66,9 @@ export function BriefSection({ documentId, documentTitle, onRevealCitation }: Br
         <div className="space-y-3">
           {brief.thesis && <p className="text-sm font-medium text-foreground">{brief.thesis}</p>}
           {brief.claims.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No claim in this brief named a passage.</p>
+            // Not "named no passage": a point that only repeated its quote named one
+            // and is left out too. The note below says which it was.
+            <p className="text-sm text-muted-foreground">No points were kept for this brief.</p>
           ) : (
             <ol className="space-y-3">
               {brief.claims.map((claim) => {

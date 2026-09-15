@@ -59,11 +59,24 @@ export function claimLocus(claim: BriefClaim): string | null {
 }
 
 /**
- * Said out loud when the model offered claims that named no passage. Dropping
- * them silently would make a two-claim Brief read as the whole of what was said.
+ * Said out loud when points were left out, and why. Dropping them silently would
+ * make a two-point Brief read as the whole of what was written. Two reasons, kept
+ * apart: a point that named no passage, and one that only repeated its quote --
+ * the service stores the first and the second is what remains.
  */
-export function droppedClaimsNote(brief: Pick<Brief, "claims" | "claims_proposed">): string | null {
-  const dropped = brief.claims_proposed - brief.claims.length
-  if (dropped <= 0) return null
-  return `${dropped} of ${brief.claims_proposed} claims named no passage and were left out.`
+export function droppedClaimsNote(
+  brief: Pick<Brief, "claims" | "claims_proposed" | "claims_unresolved">,
+): string | null {
+  const noPassage = brief.claims_unresolved
+  const repeated = brief.claims_proposed - brief.claims_unresolved - brief.claims.length
+  const parts: string[] = []
+  if (noPassage > 0) {
+    parts.push(`${noPassage} ${noPassage === 1 ? "point" : "points"} that named no passage`)
+  }
+  if (repeated > 0) {
+    parts.push(
+      `${repeated} ${repeated === 1 ? "point that only repeated its" : "points that only repeated their"} quote`,
+    )
+  }
+  return parts.length ? `Left out: ${parts.join(", ")}.` : null
 }

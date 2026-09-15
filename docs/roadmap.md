@@ -520,7 +520,7 @@ leads the existing Key Points tab — no new surface.
 **Built on `feat/the-brief`, not merged:** the thesis and claims. `services/brief_service.py` runs after
 the summaries in `_run_pregenerate`, samples up to 16 chunks across the document, and asks for claims that
 name a passage by marker. `_resolve_marker_citations` cuts each excerpt from that chunk (I-33); a claim
-naming no passage is dropped and counted. `GET`/`POST /summarize/{id}/brief`, `BriefSection` with "Show
+naming no passage is dropped and counted, and one that only repeats its quote is left out. `GET`/`POST /summarize/{id}/brief`, `BriefSection` with "Show
 passage" through the reader's `revealCitation`, `make verify-brief`, and `make eval-brief`.
 
 **A quote is verbatim by construction; whether it supports its claim is not.** Resolution can only fall
@@ -530,23 +530,34 @@ judged by `ollama/qwen2.5:14b-instruct`, which is not the generator and passed a
 
 Measured 2026-09-15 on the 13 manifest documents, generator `ollama/qwen3.5:4b`, two runs per arm:
 
-| decode | documents with no Brief | claims resolved | claims judged supported |
+| prompt | documents with no Brief | claims judged supported | claims that copy their quote |
 |---|---|---|---|
-| unconstrained | 5, 7 of 13 | 0.9737, 0.9630 | 0.4324, 0.2308 |
-| JSON mode + the Brief's own marker rule | 1, 1 of 13 | 0.9800, 0.9286 | 0.3878, 0.3462 |
+| unconstrained decode | 5, 7 of 13 | 0.4324, 0.2308 | not measured |
+| JSON mode + the Brief's own marker rule | 1, 1 of 13 | 0.3878, 0.3462 | not measured |
+| + one fact per claim, "in your own words", marker without brackets | 0, 0 of 13 | 0.2222, 0.2982 | not measured |
+| + "close to the passage's own wording" in place of "your own words" | 0, 0 of 13 | 0.5500, 0.6250 | 19 of 64 at 0.8 or more |
+| + near-copies left out (current) | 1, 0 of 13 | 0.5116, 0.3448 | 0 by construction |
 
-Every unconstrained failure was a JSON syntax error. About a third of claims are judged fully supported,
-and the two arms cannot be told apart on it. The judge reads the 320-character excerpt, not the chunk, so
-a true claim whose support sits past the excerpt window scores `partial`; how much of the gap is the
-window rather than the claim is unmeasured (I-33 measured 0.5667 against 0.8667 for the same split on chat
-chips). No floor is set: two runs per arm is not a distribution.
+Every unconstrained failure was a JSON syntax error.
+
+**A claim that copies its quote passes any judge.** In one run 18 of 19 near-copies were judged supported
+against 22 of 45 other claims (0.49), so 0.55–0.63 was bought partly by copying. The service now leaves
+out a claim at least 0.8 of which is one unbroken run of its quote's words (`text_overlap.NEAR_COPY_SHARE`),
+and the eval reports `near_copy_rate` beside support so the number cannot be bought that way again. With
+copies gone, support reads 0.34–0.51 across two runs of one prompt: not distinguishable from the JSON-mode
+arm, so the writing rules are not shown to improve support. What they bought is claims that are
+statements rather than pasted lines.
+
+Judged against the whole chunk instead of the 320-character excerpt, 3 more of 57 claims passed, so the
+excerpt window is not the gap. No floor is set: one prompt spanned 0.17 across two runs.
 
 Open before this rung ships:
 
-- **`make eval-brief` fails every run today** — 1 of 13 documents gets no Brief. Both remaining failures
-  wrote the marker bracketed inside its string (`"source":"[S8]}`) and ran until cut off; the prompt's rule
-  says "a marker like [S1]" while its example writes `S1`. Changing that is a parse-rate change: measure it
-  on paired runs (I-43).
+- **A document can still get no Brief, or an empty one.** Across the eight runs since the marker was asked
+  for without brackets, 1 of 104 generations did not parse, against 2 of 26 before — changed together with
+  the writing rules, so not attributable to the brackets alone — and `make eval-brief` fails on that run.
+  Leaving out near-copies can empty a Brief: `alice_in_wonderland` kept 0 of 4 claims in one run. Narrative
+  text is where the model copies most.
 - **The questions are #66.** `SuggestionService.get_grounding_passages` prefers `SectionSummaryModel.content`,
   so questions come from a paraphrase and presuppose framings the document never makes. Before they ship:
   generation reads chunk text, each question is validated by running retrieval and dropped when nothing
