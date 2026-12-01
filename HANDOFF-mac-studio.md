@@ -101,6 +101,8 @@ evaluating"):
    git worktree add ../lm-quiz-verify-scripts chore/quiz-mac-studio-handoff
    ```
 2. Unpack the archive from the laptop: `tar -xzf lm-quiz-handoff-2026-11-28.tar.gz -C ~/DEV/LM`.
+   Do this after step 1: the archive writes into `lm-quiz-verify-scripts/`, and `git worktree add`
+   refuses a folder that already has files in it.
    It holds `lm-quiz-verify-data/` (the library: `luminary.db`, `vectors/`) and the ignored files of
    `lm-quiz-verify-scripts/` (`partial/items_run*.json`, run reports and logs).
 3. Models. The library's `models/` folder is empty in the archive. Link the Mac Studio's own
