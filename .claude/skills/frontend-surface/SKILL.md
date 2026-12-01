@@ -80,5 +80,7 @@ against a regenerated `api.ts` only until it doesn't.
 
 ## Verify
 
-`cd frontend && npx tsc --noEmit && npm run lint`, then `make ci`. For routing changes,
+`frontend/node_modules/.bin/tsc -b frontend` and `npm --prefix frontend run lint`, then `make ci`.
+Never `npx tsc`: it can resolve to an impostor package that exits 0, and `--noEmit -p .` on the
+solution-style tsconfig checks zero files; the Bash guard blocks it. For routing changes,
 `make verify-router` drives the live UI in a real browser (needs the app running).

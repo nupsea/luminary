@@ -11,7 +11,19 @@ own checkpoint and then loads the tokenizer through a bare
 import importlib
 import os
 
-from app.services.model_loading import _OFFLINE_FLAGS, offline_model_load
+import pytest
+
+from app.services.model_loading import _OFFLINE_FLAGS, _OFFLINE_VARS, offline_model_load
+
+
+@pytest.fixture(autouse=True)
+def _start_online(monkeypatch):
+    """These tests assert an online -> offline -> online switch, so they must not
+    inherit offline flags exported by the shell that launched the suite."""
+    for var in _OFFLINE_VARS:
+        monkeypatch.delenv(var, raising=False)
+    for module_path, attr in _OFFLINE_FLAGS:
+        monkeypatch.setattr(importlib.import_module(module_path), attr, False)
 
 
 def test_offline_flags_are_set_inside_the_block_and_restored_after():
