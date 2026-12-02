@@ -7,6 +7,7 @@
 #   POST .../finish summarises; POST .../retake holds the misses.
 #   POST /study/quiz-items/{id}/to-card answers 201, 409 or 422, never 500.
 #   A section that is not in the document is 404 (I-70), never the whole document.
+#   Outside Cloud mode every create is 409, naming the mode.
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 smoke_requires_local_model
@@ -54,6 +55,14 @@ smoke_wait_complete "$DOC" || fail "the fixture did not finish ingesting"
 code=$(curl -s -o "$TMP" -w '%{http_code}' -X POST "$BASE/study/quizzes" \
     -H 'Content-Type: application/json' \
     -d "{\"document_id\":\"$DOC\",\"scope_type\":\"section\",\"scope_ref\":\"no-such-section\"}")
+if [ "$code" = "409" ]; then
+    # Quizzes are written only in Cloud mode; any other mode refuses before reading the request.
+    [ "$(field 'd.get("engine_mode", "")')" != "cloud" ] || fail "Cloud mode refused a quiz"
+    grep -q "Cloud mode" "$TMP" || fail "the refusal does not name Cloud mode: $(cat "$TMP")"
+    smoke_partial_skip "quizzes need Cloud mode; this backend runs $(field 'd["engine_mode"]')"
+    echo "PASS: S265 -- quiz refused outside Cloud mode"
+    exit 0
+fi
 [ "$code" = "404" ] || fail "a section outside the document returned $code"
 
 code=$(curl -s -o "$TMP" -w '%{http_code}' -X POST "$BASE/study/quizzes" \

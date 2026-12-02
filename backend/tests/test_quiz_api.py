@@ -16,6 +16,7 @@ from app.models import (
     FlashcardModel,
     MisconceptionModel,
     QuizItemModel,
+    QuizModel,
     QuizOptionModel,
     ReviewEventModel,
     StudySessionModel,
@@ -146,6 +147,26 @@ async def _call(method: str, url: str, **kwargs):
 async def _settle():
     while quiz_service._background_tasks:
         await asyncio.gather(*list(quiz_service._background_tasks))
+
+
+@pytest.fixture(autouse=True)
+def cloud_mode():
+    """Quizzes are written only in Cloud mode; every test here runs in it unless it says not."""
+    with patch.object(quiz_service, "_engine_mode", return_value="cloud"):
+        yield
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["private", "hybrid"])
+async def test_no_quiz_is_written_outside_cloud_mode(library, stub, mode):
+    body = {"document_id": library["doc"].id, "difficulty": "medium", "question_kinds": "single"}
+    with patch.object(quiz_service, "_engine_mode", return_value=mode):
+        resp = await _call("POST", "/study/quizzes", json=body)
+    assert resp.status_code == 409
+    assert "Cloud mode" in resp.text and resp.json()["engine_mode"] == mode
+    assert stub.calls == 0
+    async with library["factory"]() as session:
+        assert (await session.execute(select(QuizModel))).first() is None
 
 
 @pytest.fixture

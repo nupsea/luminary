@@ -2,7 +2,9 @@
 
 A multiple-choice quiz written from the learner's own documents: single-answer (radio) and
 multi-answer (checkbox) questions, at a level that sets how close the wrong options sit to the
-truth. Backend only so far; the screens follow the approved prototype.
+truth. Backend only, and **written only in Cloud mode**: `POST /study/quizzes` answers 409
+naming the engine mode in `private` and `hybrid` (`quiz_service.QUIZ_MODES`), because no
+on-device writer met the review bar (Measured, below). No screen ships yet.
 
 Code lives in `services/quiz_builder.py` (writing items), `quiz_material.py` (passages and key
 sentences, pure), `quiz_parsers.py` (the structural gates), `quiz_nli.py` (entailment),
@@ -78,7 +80,7 @@ A question is refused whole (`quiz_reject_<kind>`); a wrong answer is dropped al
 | Question refused | When |
 |---|---|
 | `unparsed`, `shape` | no JSON; a stem that is not a question; answer count other than asked; the prompt's placeholder |
-| `points_at_source` | the stem needs its source in view (I-50's rule), credits "the story", "the discussion", "the introduction", or says "mentioned" |
+| `points_at_source` | the stem needs its source in view (I-50's rule), credits "the story", "the discussion", "the introduction", or says "mentioned". "The narrator" stands only in a narrative book, when code finds the key told as "I" outside quoted speech with no one else in it and the separate judge agrees the narrator speaks; the answer is then checked against the key with "I" written "the narrator" |
 | `invented_name` | the stem names someone the passage never does |
 | `vague_subject` | the stem says someone, people, a person and the like where its key sentence names who |
 | `why_without_reason` | a "why" stem over keys that give no reason |
@@ -124,7 +126,7 @@ its own brackets.
 
 | Route | Does |
 |---|---|
-| `POST /study/quizzes` | create; 201 while `building`. A chapter or section outside the document is 404 (I-70) |
+| `POST /study/quizzes` | create; 201 while `building`; 409 outside Cloud mode. A chapter or section outside the document is 404 (I-70) |
 | `GET /study/quizzes/{id}` | the quiz, the questions written so far, `results` once complete |
 | `POST /study/quizzes/{id}/answers` | one answer per question (409 on a second); feedback in practice mode |
 | `POST /study/quizzes/{id}/finish` | complete it, end its session, return the results |
@@ -158,5 +160,19 @@ against its whole passage and the document around it.
 - Most frequent refusals per run: guessable 13 to 26, right_is_longest 10 to 18, too_few_wrong 11
   to 16; drops: wrong_absolute 54 to 72, wrong_entailed 37 to 58.
 
+2026-12-02, the same harness on the Mac Studio, runs 12 to 17 and offline probes:
+
+| Tried | Result |
+|---|---|
+| Writer `qwen3:14b` / `qwen3.5:9b` | 2 / 8 and 4 / 10 kept |
+| A judge's review of each wrong option (defensible, same claim), runs 15 to 17 | 9 / 29 kept, 6 items with a true wrong option; picking "tempting" options first put 48% of them at cosine 0.85 or more to the right answer |
+| Wrong options built from other sentences of the book | 0 / 8 kept; 6 of 8 guessed without the passage |
+| Embedding cosine, centrality, bart and DeBERTa NLI, bespoke-minicheck as screens | none separates true from false wrong options; every NLI model scores role swaps as entailed |
+
+The wrong option is the wall: close enough to tempt is close enough to be true, and every screen
+misses about 3 in 10. Kept from these runs: the wider vague-subject check and "the narrator" for a
+first-person narrator whose key the separate judge confirms (`quiz_material.narrated`). 263 reviewed
+wrong options (25 true or defensible) are kept off-repo as the held-out set for a trained screen.
+
 The bar before people rate a sample is 8 in 10 kept on two runs; the people-rated gate is 6 in 10.
-Neither is met, and Quiz is not on by default.
+Neither is met, which is why Quiz is limited to Cloud mode and has no screen.

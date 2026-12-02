@@ -73,7 +73,27 @@ def kind_for(kinds: QuizKinds, position: int) -> QuizKind:
     return kinds
 
 
+# On-device writers never reached the review bar: about half the questions kept, and one in ten
+# carried a wrong option that is true (docs/quiz.md). Cloud models are not yet measured either;
+# Cloud mode is where that measurement happens. Re-enable for a mode only on a reviewed run that
+# keeps 8 in 10 twice.
+QUIZ_MODES = frozenset({"cloud"})
+
+
+def _engine_mode() -> str:
+    from app.services.settings_service import active_routing  # noqa: PLC0415
+
+    return active_routing()[0]
+
+
 async def create(session: AsyncSession, req: QuizCreateRequest) -> QuizResponse:
+    mode = _engine_mode()
+    if mode not in QUIZ_MODES:
+        raise Conflict(
+            "Quizzes are written only in Cloud mode for now: the on-device models write wrong "
+            "answers that turn out to be true too often.",
+            engine_mode=mode,
+        )
     doc = await DocumentRepo(session).get_or_404(req.document_id)
     scope_ref = doc.id if req.scope_type == "document" else (req.scope_ref or "")
     # Resolved now, so a scope that names nothing in the document fails the request (I-70).
