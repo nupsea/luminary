@@ -265,15 +265,22 @@ def _vague_subject(stem: str, keys: Sequence[str]) -> str | None:
 _NARRATOR = re.compile(r"\bthe\s+narrator\b", re.I)
 
 
-def _stem_refusal(
-    stem: str, keys: Sequence[str], passage: str, *, narrator: bool = False
-) -> QuizRefusal | None:
+def _points_at_source(stem: str, narrator: bool) -> QuizRefusal | None:
     pointing = _pointing_message(_NARRATOR.sub("he", stem) if narrator else stem)
     if pointing:
         return QuizRefusal(REFUSE_POINTING, pointing)
     story = _STORY_SOURCE.search(stem)
     if story:
         return QuizRefusal(REFUSE_POINTING, f"question points at its source ({story.group(0)!r})")
+    return None
+
+
+def _stem_refusal(
+    stem: str, keys: Sequence[str], passage: str, *, narrator: bool = False
+) -> QuizRefusal | None:
+    pointing = _points_at_source(stem, narrator)
+    if pointing:
+        return pointing
     invented = names_not_in(stem, passage)
     if invented:
         return QuizRefusal(REFUSE_INVENTED_NAME, f"the question names {', '.join(invented)}")

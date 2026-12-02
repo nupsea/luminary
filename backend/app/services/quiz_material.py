@@ -181,34 +181,42 @@ _AS_NARRATOR = (
 )
 
 
-def _spoken(passage: str, key: str) -> list[tuple[str, bool]] | None:
-    """*key* in runs of narration (False) and quoted speech (True), with a quotation it opens
-    inside carried from earlier in its paragraph; None when *key* is not in *passage*."""
-    # The key's spaces may be the passage's line breaks.
-    found = re.search(r"\s+".join(map(re.escape, key.split())), passage)
-    if not found:
-        return None
-    # Counted from the passage's start: a blank line may be a chunk join inside a speech (Stubb's
-    # "Damn\n\nme"). A closing mark after the key before any opening one means it is quoted too.
-    before = passage[: found.start()]
-    after = re.search(r"[“”]", passage[found.end() :])
-    inside = (
+def _opens_quoted(passage: str, start: int, end: int) -> bool:
+    """Whether the text at *start*..*end* of *passage* begins inside a quotation. Counted from the
+    passage's start: a blank line may be a chunk join inside a speech (Stubb's "Damn\n\nme"). A
+    closing mark after it before any opening one means it is quoted too."""
+    before = passage[:start]
+    after = re.search(r"[“”]", passage[end:])
+    return (
         before.count("“") > before.count("”")
         or before.count('"') % 2 == 1
         or (after is not None and after.group(0) == "”")
     )
+
+
+def _spoken(passage: str, key: str) -> list[tuple[str, bool]] | None:
+    """*key* in runs of narration (False) and quoted speech (True); None when *key* is not in
+    *passage*."""
+    # The key's spaces may be the passage's line breaks.
+    found = re.search(r"\s+".join(map(re.escape, key.split())), passage)
+    if not found:
+        return None
+    return _runs(key, _opens_quoted(passage, found.start(), found.end()))
+
+
+_QUOTE_MARK = re.compile(r'([“”"])')
+
+
+def _runs(key: str, inside: bool) -> list[tuple[str, bool]]:
+    """*key* split at its quotation marks; each mark counts as quoted."""
     runs: list[tuple[str, bool]] = []
-    run = ""
-    for ch in key:
-        opens = ch == "“" or (ch == '"' and not inside)
-        closes = ch == "”" or (ch == '"' and inside)
-        if opens or closes:
-            runs.append((run + ch if closes else run, inside))
-            run, inside = ("" if closes else ch), opens
+    for part in filter(None, _QUOTE_MARK.split(key)):
+        if _QUOTE_MARK.fullmatch(part):
+            runs.append((part, True))
+            inside = part == "“" or (part == '"' and not inside)
         else:
-            run += ch
-    runs.append((run, inside))
-    return [r for r in runs if r[0]]
+            runs.append((part, inside))
+    return runs
 
 
 # Anyone else in the sentence. Entailment cannot tell who acted when two parties are in it ("the
