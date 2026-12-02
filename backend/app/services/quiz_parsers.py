@@ -48,15 +48,12 @@ DROP_REFERS_TO_OPTIONS = "wrong_refers_to_options"
 DROP_REPEATED = "wrong_repeated"
 DROP_FIRST_PERSON = "wrong_first_person"
 DROP_UNTESTED_ITEM = "wrong_untested_item"
-DROP_DEFENSIBLE = "wrong_defensible"
-DROP_UNREVIEWED = "wrong_unreviewed"
 
 # Code decides the counts (single: 4 options, 1 right; multi: 5 options, 2 or 3 right).
 OPTION_COUNT: dict[QuizKind, int] = {"single": 4, "multi": 5}
 RIGHT_COUNTS: dict[QuizKind, tuple[int, ...]] = {"single": (1,), "multi": (2, 3)}
-# Wrong answers asked for beyond those needed: drops do not cost a call, and the judge's review
-# has candidates to choose between rather than the first that pass.
-SPARE_WRONG = 5
+# Wrong answers asked for beyond those needed, so one dropped does not cost a call.
+SPARE_WRONG = 3
 
 # Words a test-wise reader takes as the mark of a wrong option (Haladyna's item-writing
 # guidelines); allowed in a wrong answer only when the right answer uses one too.
@@ -209,43 +206,12 @@ def parse_letters(raw: str | None, n_options: int) -> set[int]:
     }
 
 
-@dataclass(frozen=True)
-class OptionReview:
-    defensible: bool
-    same_as: int | None
-    tempting: bool
-
-
 def parse_speaker(raw: str | None) -> bool:
     """Whether the judge said the narrator speaks; anything else, unparsed included, is no."""
     try:
         return _text(_reply(raw).get("speaker")).lower() == "narrator"
     except QuizRefusal:
         return False
-
-
-def parse_review(raw: str | None, n: int) -> list[OptionReview | None]:
-    """The judge's review of each of *n* candidates, None for one it did not review. A boolean
-    it did not give as one counts against the candidate, never for it."""
-    reviews: list[OptionReview | None] = [None] * n
-    try:
-        entries = _reply(raw).get("candidates")
-    except QuizRefusal:
-        return reviews
-    for entry in entries if isinstance(entries, list) else []:
-        if not isinstance(entry, dict):
-            continue
-        letter = str(entry.get("letter", "")).strip().upper()[:1]
-        if not letter or letter not in LETTERS[:n]:
-            continue
-        i = LETTERS.index(letter)
-        same = str(entry.get("same_as") or "").strip().upper()[:1]
-        reviews[i] = OptionReview(
-            defensible=entry.get("defensible") is not False,
-            same_as=LETTERS.index(same) if same and same in LETTERS[:i] else None,
-            tempting=entry.get("tempting") is True,
-        )
-    return reviews
 
 
 # A "why" question about a sentence that gives no reason makes up its premise: "Why does the whale

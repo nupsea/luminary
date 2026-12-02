@@ -29,7 +29,6 @@ from app.services.quiz_parsers import (
     REFUSE_UNPARSED,
     REFUSE_UNSUPPORTED_WHY,
     REFUSE_VAGUE_SUBJECT,
-    OptionReview,
     ParsedItem,
     ParsedOption,
     QuizRefusal,
@@ -39,7 +38,6 @@ from app.services.quiz_parsers import (
     drop_reason,
     parse_letters,
     parse_question,
-    parse_review,
     parse_wrong,
 )
 
@@ -224,26 +222,6 @@ def test_a_stand_in_for_the_one_the_question_is_about_is_refused():
         [general],
         PASSAGE + " " + general,
     )
-
-
-def test_a_review_counts_anything_but_a_plain_false_against_the_candidate():
-    raw = json.dumps(
-        {
-            "candidates": [
-                {"letter": "A", "defensible": False, "same_as": None, "tempting": True},
-                {"letter": "B", "defensible": "no", "same_as": "A", "tempting": "yes"},
-                {"letter": "C", "defensible": False, "same_as": "D", "tempting": False},
-                {"letter": "Z", "defensible": False},
-            ]
-        }
-    )
-    a, b, c, d = parse_review(raw, 4)
-    assert a == OptionReview(defensible=False, same_as=None, tempting=True)
-    assert b == OptionReview(defensible=True, same_as=0, tempting=False)
-    # same_as names only an earlier candidate.
-    assert c is not None and c.same_as is None
-    assert d is None
-    assert parse_review("not json", 2) == [None, None]
 
 
 def test_a_modified_stand_in_is_still_a_stand_in():

@@ -135,32 +135,6 @@ Return only JSON: {{"wrong": [
 
 _WRONG_SLOT = '{{"mistake": "{code}", "text": "<wrong answer>"}}'
 
-_REVIEW = """MATERIAL:
-\"\"\"
-{passage}
-\"\"\"
-
-QUESTION: {question}
-{right_label}:
-{rights}
-
-Candidate wrong answers:
-{options}
-
-Review each candidate as an examiner who has read the material:
-- "defensible": true if the material states it, implies it, or gives a careful reader grounds to \
-argue it answers the question correctly; false if the material shows it is wrong.
-- "same_as": the letter of an earlier candidate that makes the same claim in other words, else null.
-- "tempting": true if someone who half-remembers the material might choose it; false if anyone \
-who knows the subject at all rejects it at once.
-
-Return only JSON: {{"candidates": [
-  {slots}
-]}}"""
-
-_REVIEW_SLOT = '{{"letter": "{letter}", "defensible": <true|false>, "same_as": <letter|null>, \
-"tempting": <true|false>}}'
-
 _SPEAKER = """MATERIAL:
 \"\"\"
 {passage}
@@ -191,7 +165,7 @@ PROMPT_PLACEHOLDERS = frozenset(
     {"<question>", "<answer>", "<wrong answer>", "<code>", "<letter>", "<narrator|character>"}
 )
 
-LETTERS = "ABCDEFGHIJ"
+LETTERS = "ABCDE"
 
 
 def level_codes(level: QuizLevel) -> tuple[str, ...]:
@@ -248,18 +222,6 @@ def wrong_prompt(
         rule=rule,
         codes="\n".join(f'- "{c}": {_CODE_MEANING[c]}' for c in codes),
         slots=",\n  ".join(_WRONG_SLOT.format(code=c) for c in slot_codes(level, n)),
-    )
-
-
-def review_prompt(passage: str, question: str, rights: Sequence[str], wrong: Sequence[str]) -> str:
-    """The judge's read of each candidate wrong answer, which code ranks to pick those shown."""
-    return _REVIEW.format(
-        passage=passage,
-        question=question,
-        right_label="RIGHT ANSWER" if len(rights) == 1 else "RIGHT ANSWERS",
-        rights="\n".join(f"- {r}" for r in rights),
-        options="\n".join(f"{LETTERS[i]}. {w}" for i, w in enumerate(wrong)),
-        slots=",\n  ".join(_REVIEW_SLOT.format(letter=LETTERS[i]) for i in range(len(wrong))),
     )
 
 
