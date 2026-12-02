@@ -21,7 +21,7 @@ from app.models import (
     StudySessionModel,
 )
 from app.services import llm_output_stats, quiz_builder, quiz_nli, quiz_service
-from app.services.quiz_parsers import ParsedItem, ParsedOption, QuizRefusal
+from app.services.quiz_parsers import OptionReview, ParsedItem, ParsedOption, QuizRefusal
 from tests.factories import make_card, make_chunk, make_document, make_section
 
 TOPICS = ["replication", "partitioning", "transactions", "consistency"]
@@ -73,7 +73,18 @@ class StubLLM:
             return self._question(prompt)
         if "wrong answers to this question" in prompt:
             return self._wrong(prompt)
+        if "Candidate wrong answers" in prompt:
+            return self._review(prompt)
         return self._answer(prompt)
+
+    def _review(self, prompt: str) -> str:
+        """Finds the oak case defensible and every other candidate false."""
+        candidates = re.findall(r"^([A-J])\. (.*)$", prompt, re.MULTILINE)
+        reviews = [
+            {"letter": c, "defensible": " oak " in t, "same_as": None, "tempting": True}
+            for c, t in candidates
+        ]
+        return json.dumps({"candidates": reviews})
 
     def _question(self, prompt: str) -> str:
         self.questions += 1
@@ -588,6 +599,53 @@ async def test_the_judge_supports_only_the_right_answers_and_never_its_own_writi
     assert caught.value.kind == "not_answerable"
     assert await _judged(["A", "B"], checker="same", writer="same") == "unchecked"
     assert await _judged(["A", "B"], checker="") == "unchecked"
+
+
+@pytest.mark.asyncio
+async def test_a_wrong_answer_the_judge_finds_defensible_never_reaches_the_bank(library):
+    with (
+        _model(StubLLM()),
+        patch.object(quiz_builder, "factuality_model", return_value="judge"),
+        patch.object(quiz_builder, "effective_generation_model", return_value="writer"),
+    ):
+        quiz = await _quiz(library, question_count=1)
+    options = await _options(library)
+    texts = [options[o["id"]].text for o in quiz["questions"][0]["options"]]
+    assert len(texts) == 4 and not any(" oak " in t for t in texts)
+    assert quiz["questions"][0]["support_check"] == "supported"
+
+
+def _candidates(n: int) -> list[ParsedOption]:
+    return [ParsedOption(f"wrong {i}", False) for i in range(n)]
+
+
+def test_the_review_drops_defensible_wrong_answers_and_repeated_claims():
+    wrong = _candidates(5)
+    reviews = [
+        OptionReview(defensible=True, same_as=None, tempting=True),
+        OptionReview(defensible=False, same_as=None, tempting=True),
+        OptionReview(defensible=False, same_as=1, tempting=True),
+        None,
+        OptionReview(defensible=False, same_as=None, tempting=False),
+    ]
+    assert [o.text for o in quiz_builder.select_wrong(wrong, reviews, 2)] == ["wrong 1", "wrong 4"]
+    # Wrong 2 repeats wrong 1's claim; it is skipped, not counted.
+    # Too few left is not padded with what the review refused.
+    assert len(quiz_builder.select_wrong(wrong, reviews, 3)) == 2
+
+
+def test_the_review_does_not_reorder_the_candidates_by_how_tempting_they_are():
+    wrong = _candidates(4)
+    reviews = [
+        OptionReview(defensible=False, same_as=None, tempting=t) for t in (False, True, False, True)
+    ]
+    chosen = quiz_builder.select_wrong(wrong, reviews, 3)
+    assert [o.text for o in chosen] == ["wrong 0", "wrong 1", "wrong 2"]
+
+
+def test_without_a_separate_judge_the_first_candidates_stand():
+    wrong = _candidates(5)
+    assert quiz_builder.select_wrong(wrong, None, 3) == wrong[:3]
 
 
 @pytest.mark.asyncio

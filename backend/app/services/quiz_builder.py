@@ -43,8 +43,10 @@ from app.services.quiz_material import (
     untested_items,
 )
 from app.services.quiz_parsers import (
+    DROP_DEFENSIBLE,
     DROP_ENTAILED,
     DROP_TRUE_ELSEWHERE,
+    DROP_UNREVIEWED,
     OPTION_COUNT,
     REFUSE_DUPLICATE,
     REFUSE_GUESSABLE,
@@ -53,6 +55,7 @@ from app.services.quiz_parsers import (
     REFUSE_TOO_FEW_WRONG,
     RIGHT_COUNTS,
     SPARE_WRONG,
+    OptionReview,
     ParsedItem,
     ParsedOption,
     QuizRefusal,
@@ -62,12 +65,14 @@ from app.services.quiz_parsers import (
     drop_reason,
     parse_letters,
     parse_question,
+    parse_review,
     parse_wrong,
 )
 from app.services.quiz_prompts import (
     QUIZ_SYSTEM,
     answer_prompt,
     question_prompt,
+    review_prompt,
     slot_codes,
     wrong_prompt,
 )
@@ -379,7 +384,49 @@ async def _wrong_answers(
         raise QuizRefusal(REFUSE_TOO_FEW_WRONG, f"{len(passed)} of {need} wrong answers passed")
     # The ones nearest the right answers' length, so no option stands out by its length.
     mean = sum(len(r) for r in rights) / len(rights)
-    return sorted(passed, key=lambda o: abs(len(o.text) - mean))[:need]
+    passed.sort(key=lambda o: abs(len(o.text) - mean))
+    reviews = await _review_wrong(writer, window.text, stem, rights, passed)
+    chosen = select_wrong(passed, reviews, need)
+    if len(chosen) < need:
+        raise QuizRefusal(REFUSE_TOO_FEW_WRONG, f"{len(chosen)} of {need} survived the review")
+    return chosen
+
+
+async def _review_wrong(
+    writer: _Writer, passage: str, stem: str, rights: list[str], wrong: list[ParsedOption]
+) -> list[OptionReview | None] | None:
+    """The judge's read of each candidate; None when there is no separate judge."""
+    checker = factuality_model()
+    if not checker or is_self_judging(checker, effective_generation_model()):
+        return None
+    texts = [o.text for o in wrong]
+    raw = await writer.ask(review_prompt(passage, stem, rights, texts), model=checker)
+    return parse_review(raw, len(texts))
+
+
+def select_wrong(
+    candidates: Sequence[ParsedOption], reviews: Sequence[OptionReview | None] | None, need: int
+) -> list[ParsedOption]:
+    """*need* of *candidates*, in their order, after the judge's review: none it finds defensible
+    or left unreviewed, none repeating the claim of one already chosen. Choosing tempting ones
+    first pulled the wrong options onto the right one (cosine >= 0.85: 9-14% of options in runs
+    8 to 11, 22% and 48% in runs 15 and 16), so the review's `tempting` does not order them."""
+    if reviews is None:
+        return list(candidates[:need])
+    open_ = []
+    for i, review in enumerate(reviews):
+        if review is None or review.defensible:
+            reason = DROP_UNREVIEWED if review is None else DROP_DEFENSIBLE
+            llm_output_stats.record_quiz_drop(reason)
+            logger.info("quiz: dropped a wrong answer (%s): %s", reason, candidates[i].text[:80])
+        else:
+            open_.append(i)
+    same = {frozenset((i, r.same_as)) for i, r in enumerate(reviews) if r and r.same_as is not None}
+    chosen: list[int] = []
+    for i in open_:
+        if len(chosen) < need and not any(frozenset((i, j)) in same for j in chosen):
+            chosen.append(i)
+    return [candidates[i] for i in sorted(chosen)]
 
 
 def _shown(item: ParsedItem, rng: random.Random) -> tuple[list[str], set[int]]:

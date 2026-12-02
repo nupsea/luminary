@@ -27,6 +27,7 @@ from app.services.quiz_parsers import (
     REFUSE_UNPARSED,
     REFUSE_UNSUPPORTED_WHY,
     REFUSE_VAGUE_SUBJECT,
+    OptionReview,
     ParsedItem,
     ParsedOption,
     QuizRefusal,
@@ -36,6 +37,7 @@ from app.services.quiz_parsers import (
     drop_reason,
     parse_letters,
     parse_question,
+    parse_review,
     parse_wrong,
 )
 
@@ -216,6 +218,40 @@ def test_a_stand_in_for_the_one_the_question_is_about_is_refused():
     general = "People who run several replicas send each write to all of them in parallel."
     check_question(
         "What do people who run several replicas do with a write?",
+        [ANSWER],
+        [general],
+        PASSAGE + " " + general,
+    )
+
+
+def test_a_review_counts_anything_but_a_plain_false_against_the_candidate():
+    raw = json.dumps(
+        {
+            "candidates": [
+                {"letter": "A", "defensible": False, "same_as": None, "tempting": True},
+                {"letter": "B", "defensible": "no", "same_as": "A", "tempting": "yes"},
+                {"letter": "C", "defensible": False, "same_as": "D", "tempting": False},
+                {"letter": "Z", "defensible": False},
+            ]
+        }
+    )
+    a, b, c, d = parse_review(raw, 4)
+    assert a == OptionReview(defensible=False, same_as=None, tempting=True)
+    assert b == OptionReview(defensible=True, same_as=0, tempting=False)
+    # same_as names only an earlier candidate.
+    assert c is not None and c.same_as is None
+    assert d is None
+    assert parse_review("not json", 2) == [None, None]
+
+
+def test_a_modified_stand_in_is_still_a_stand_in():
+    for vague in ("the person", "the unnamed person", "a homeless person"):
+        stem = f"How does {vague} write data under leaderless replication?"
+        refusal = _refused(check_question, stem, [ANSWER], [KEY], PASSAGE)
+        assert refusal.kind == REFUSE_VAGUE_SUBJECT and vague in refusal.message
+    general = "A careful person sends each write to all of the replicas in parallel."
+    check_question(
+        "What does the careful person do with a write?",
         [ANSWER],
         [general],
         PASSAGE + " " + general,
