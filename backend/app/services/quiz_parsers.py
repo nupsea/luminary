@@ -216,6 +216,14 @@ class OptionReview:
     tempting: bool
 
 
+def parse_speaker(raw: str | None) -> bool:
+    """Whether the judge said the narrator speaks; anything else, unparsed included, is no."""
+    try:
+        return _text(_reply(raw).get("speaker")).lower() == "narrator"
+    except QuizRefusal:
+        return False
+
+
 def parse_review(raw: str | None, n: int) -> list[OptionReview | None]:
     """The judge's review of each of *n* candidates, None for one it did not review. A boolean
     it did not give as one counts against the candidate, never for it."""
@@ -256,7 +264,7 @@ _STORY_SOURCE = re.compile(
     r"(?:story|account|discussion|narrative|description|tale|reading|introduction)\b"
     r"|\bmentioned\b"
     r"|\bthe\s+(?:story|account|discussion|narrative|narrator|author|writer)\s+"
-    r"(?:says|said|describes|described|mentions|mentioned|suggests|tells|claims)\b"
+    r"(?:says?|said|describe[sd]?|mention(?:s|ed)?|suggest(?:s|ed)?|tells?|claim(?:s|ed)?)\b"
     # The source as the one acting, with verbs the card check lacks: "What comparison does the
     # text make", "What events does the text use" (run 10). "The document model makes" stands.
     r"|\bthe\s+(?:text|passage|excerpt|material|book|chapter|author|writer|narrator)\s+"
@@ -286,8 +294,15 @@ def _vague_subject(stem: str, keys: Sequence[str]) -> str | None:
     return found.group(0)
 
 
-def _stem_refusal(stem: str, keys: Sequence[str], passage: str) -> QuizRefusal | None:
-    pointing = _pointing_message(stem)
+# Allowed as the subject only when code found the key told by the narrator as "I"; "the narrator
+# says" still points at the telling (_STORY_SOURCE).
+_NARRATOR = re.compile(r"\bthe\s+narrator\b", re.I)
+
+
+def _stem_refusal(
+    stem: str, keys: Sequence[str], passage: str, *, narrator: bool = False
+) -> QuizRefusal | None:
+    pointing = _pointing_message(_NARRATOR.sub("he", stem) if narrator else stem)
     if pointing:
         return QuizRefusal(REFUSE_POINTING, pointing)
     story = _STORY_SOURCE.search(stem)
@@ -315,11 +330,14 @@ def _answer_refusal(answer: str, stem_words: set[str], passage: str) -> QuizRefu
     return None
 
 
-def check_question(stem: str, answers: Sequence[str], keys: Sequence[str], passage: str) -> None:
+def check_question(
+    stem: str, answers: Sequence[str], keys: Sequence[str], passage: str, *, narrator: bool = False
+) -> None:
     """A question that stands alone, names only people the material names, asks why only of a
     reason, and whose answers are not stated by the stem. That each answer says what its key
-    sentence says needs the entailment model (`quiz_builder`)."""
-    refusal = _stem_refusal(stem, keys, passage)
+    sentence says needs the entailment model (`quiz_builder`). *narrator*: the key is told by a
+    first-person narrator, who may be called "the narrator"."""
+    refusal = _stem_refusal(stem, keys, passage, narrator=narrator)
     stem_words = _content(stem)
     for answer in answers:
         refusal = refusal or _answer_refusal(answer, stem_words, passage)

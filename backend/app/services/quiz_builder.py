@@ -35,8 +35,10 @@ from app.services.llm_admission import awaited
 from app.services.llm_errors import describe
 from app.services.quiz_material import (
     CANDIDATES,
+    as_narrator,
     join_chunks,
     key_candidates,
+    narrated,
     pick_keys,
     pick_list,
     unfit_reason,
@@ -66,6 +68,7 @@ from app.services.quiz_parsers import (
     parse_letters,
     parse_question,
     parse_review,
+    parse_speaker,
     parse_wrong,
 )
 from app.services.quiz_prompts import (
@@ -74,6 +77,7 @@ from app.services.quiz_prompts import (
     question_prompt,
     review_prompt,
     slot_codes,
+    speaker_prompt,
     wrong_prompt,
 )
 from app.types import QuizKind, QuizLevel, QuizScopeType
@@ -485,24 +489,34 @@ async def _check_keys(answers: Sequence[str], keys: Sequence[str]) -> None:
 
 
 async def _asked(
-    writer: _Writer, window: Window, keys: list[str], lead_in: str, refused: str
+    writer: _Writer, window: Window, keys: list[str], lead_in: str, refused: str, narrator: bool
 ) -> tuple[str, list[str]]:
-    raw = await writer.ask(question_prompt(window.text, keys, lead_in, refused))
+    raw = await writer.ask(question_prompt(window.text, keys, lead_in, refused, narrator=narrator))
     stem, answers = parse_question(raw, len(keys))
-    check_question(stem, answers, keys, window.text)
-    await _check_keys(answers, keys)
+    check_question(stem, answers, keys, window.text, narrator=narrator)
+    # The answer says "the narrator" where the key says "I": checked against the key in those words.
+    await _check_keys(answers, [as_narrator(window.text, k) for k in keys] if narrator else keys)
     return stem, answers
 
 
+async def _told_by_narrator(writer: _Writer, passage: str, key: str) -> bool:
+    """The separate judge's read of who says "I" in *key*: code cannot tell an unquoted
+    soliloquy from narration. False without a separate judge, so no stem names "the narrator"."""
+    checker = factuality_model()
+    if not checker or is_self_judging(checker, effective_generation_model()):
+        return False
+    return parse_speaker(await writer.ask(speaker_prompt(passage, key), model=checker))
+
+
 async def _question(
-    writer: _Writer, window: Window, keys: list[str], lead_in: str
+    writer: _Writer, window: Window, keys: list[str], lead_in: str, narrator: bool
 ) -> tuple[str, list[str]]:
     """The question and its answers, asked again once with the reason a first one was refused."""
     try:
-        return await _asked(writer, window, keys, lead_in, "")
+        return await _asked(writer, window, keys, lead_in, "", narrator)
     except QuizRefusal as refusal:
         llm_output_stats.record_quiz_drop(f"retried_{refusal.kind}")
-        return await _asked(writer, window, keys, lead_in, refusal.message)
+        return await _asked(writer, window, keys, lead_in, refusal.message, narrator)
 
 
 async def _compose(
@@ -512,8 +526,15 @@ async def _compose(
     lead_in: str,
     level: QuizLevel,
     kind: QuizKind,
+    narrative: bool = False,
 ) -> tuple[ParsedItem, list[float | None], str]:
-    stem, answers = await _question(writer, window, keys, lead_in)
+    narrator = (
+        narrative
+        and kind == "single"
+        and narrated(window.text, keys[0])
+        and await _told_by_narrator(writer, window.text, keys[0])
+    )
+    stem, answers = await _question(writer, window, keys, lead_in, narrator)
     need = OPTION_COUNT[kind] - len(keys)
     untested = untested_items(window.text, keys) if kind == "multi" else []
     wrong = await _wrong_answers(writer, window, stem, answers, level, need, untested)
@@ -548,6 +569,8 @@ async def write_item(
     cards = await QuizRepo(session).grounded_cards(document_id)
     writer = _Writer(llm=llm, model=model, document_id=document_id)
     summaries = await _summaries(session, document_id)
+    document = await DocumentRepo(session).get(document_id)
+    narrative = document is not None and document.register == "narrative"
     for _ in range(CALLS_PER_QUESTION):
         taken = await _take(candidates, kind, summaries)
         if taken is None and kind == "multi":
@@ -558,7 +581,9 @@ async def write_item(
             break
         window, keys, lead_in = taken
         try:
-            item, similarities, support = await _compose(writer, window, keys, lead_in, level, kind)
+            item, similarities, support = await _compose(
+                writer, window, keys, lead_in, level, kind, narrative
+            )
         except ModelNotDownloaded as exc:
             # Without the entailment model no wrong answer can be shown false: no question at all.
             raise ModelUnavailable(str(exc)) from exc

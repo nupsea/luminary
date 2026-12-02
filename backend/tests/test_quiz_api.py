@@ -643,6 +643,41 @@ def test_the_review_does_not_reorder_the_candidates_by_how_tempting_they_are():
     assert [o.text for o in chosen] == ["wrong 0", "wrong 1", "wrong 2"]
 
 
+class _Speaker:
+    def __init__(self, reply: str) -> None:
+        self.reply = reply
+        self.prompts: list[str] = []
+
+    async def generate(self, prompt: str, system: str = "", **kwargs) -> str:
+        self.prompts.append(prompt)
+        return self.reply
+
+
+async def _told(reply, checker="judge", writer="writer"):
+    llm = _Speaker(reply)
+    with (
+        patch.object(quiz_builder, "factuality_model", return_value=checker),
+        patch.object(quiz_builder, "effective_generation_model", return_value=writer),
+    ):
+        told = await quiz_builder._told_by_narrator(
+            quiz_builder._Writer(llm=llm, model=None, document_id="d"), "passage", "I went."
+        )
+    return told, llm.prompts
+
+
+@pytest.mark.asyncio
+async def test_the_narrator_is_named_only_when_a_separate_judge_says_the_narrator_speaks():
+    assert (await _told('{"speaker": "narrator"}'))[0] is True
+    assert (await _told('{"speaker": "character"}'))[0] is False
+    assert (await _told('{"speaker": "<narrator|character>"}'))[0] is False
+    assert (await _told("not json"))[0] is False
+    for no_judge in (
+        await _told('{"speaker": "narrator"}', checker=""),
+        await _told('{"speaker": "narrator"}', checker="same", writer="same"),
+    ):
+        assert no_judge == (False, [])
+
+
 def test_without_a_separate_judge_the_first_candidates_stand():
     wrong = _candidates(5)
     assert quiz_builder.select_wrong(wrong, None, 3) == wrong[:3]

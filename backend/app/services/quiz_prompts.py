@@ -57,6 +57,12 @@ _SOURCE_RULE = (
     "and never says passage, text, author, document, book, chapter, excerpt, material, "
     '"the narrator" or "this".'
 )
+# Only when code found the key sentence told by the narrator as "I" (quiz_material.narrated).
+_SOURCE_RULE_NARRATOR = (
+    'The key sentence is told by the narrator, who speaks as "I": call them "the narrator", never '
+    '"I", "me" or "the person". The question never says passage, text, author, document, book, '
+    'chapter, excerpt, material or "this".'
+)
 
 _QUESTION_SINGLE = """MATERIAL:
 \"\"\"
@@ -155,6 +161,23 @@ Return only JSON: {{"candidates": [
 _REVIEW_SLOT = '{{"letter": "{letter}", "defensible": <true|false>, "same_as": <letter|null>, \
 "tempting": <true|false>}}'
 
+_SPEAKER = """MATERIAL:
+\"\"\"
+{passage}
+\"\"\"
+
+SENTENCE, from the material:
+\"\"\"
+{key}
+\"\"\"
+
+Who is "I" in this sentence?
+- "narrator": the narrator of the book, telling the story.
+- "character": a character speaking, praying, preaching or thinking aloud, or a letter, song or \
+document the narrator quotes, even without quotation marks.
+
+Return only JSON: {{"speaker": "<narrator|character>"}}"""
+
 _ANSWER = """{material}QUESTION: {question}
 
 {options}
@@ -164,7 +187,9 @@ _ANSWER = """{material}QUESTION: {question}
 Return only JSON: {{"answer": ["<letter>"]}}"""
 
 # The JSON skeletons' placeholders: an answer equal to one is the prompt's text, not the model's.
-PROMPT_PLACEHOLDERS = frozenset({"<question>", "<answer>", "<wrong answer>", "<code>", "<letter>"})
+PROMPT_PLACEHOLDERS = frozenset(
+    {"<question>", "<answer>", "<wrong answer>", "<code>", "<letter>", "<narrator|character>"}
+)
 
 LETTERS = "ABCDEFGHIJ"
 
@@ -173,12 +198,20 @@ def level_codes(level: QuizLevel) -> tuple[str, ...]:
     return _WRONG_RULE[level][1]
 
 
-def question_prompt(passage: str, keys: Sequence[str], lead_in: str = "", refused: str = "") -> str:
+def question_prompt(
+    passage: str,
+    keys: Sequence[str],
+    lead_in: str = "",
+    refused: str = "",
+    *,
+    narrator: bool = False,
+) -> str:
     """A single-answer question about one key sentence, or a multi-answer one about list items.
-    *refused* is why the previous question about these keys was refused."""
+    *refused* is why the previous question about these keys was refused; *narrator* that the key
+    is told by a first-person narrator."""
     context = {
         "passage": passage,
-        "source_rule": _SOURCE_RULE,
+        "source_rule": _SOURCE_RULE_NARRATOR if narrator else _SOURCE_RULE,
         "refused": f"\nYour last question about this was refused: {refused}. Write a new one.\n"
         if refused
         else "",
@@ -228,6 +261,11 @@ def review_prompt(passage: str, question: str, rights: Sequence[str], wrong: Seq
         options="\n".join(f"{LETTERS[i]}. {w}" for i, w in enumerate(wrong)),
         slots=",\n  ".join(_REVIEW_SLOT.format(letter=LETTERS[i]) for i in range(len(wrong))),
     )
+
+
+def speaker_prompt(passage: str, key: str) -> str:
+    """The judge's read of whether the narrator or a character says "I" in *key*."""
+    return _SPEAKER.format(passage=passage, key=key)
 
 
 def answer_prompt(question: str, options: Sequence[str], n_right: int, passage: str | None) -> str:

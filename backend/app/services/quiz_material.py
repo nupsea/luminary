@@ -170,6 +170,85 @@ def untested_items(passage: str, keys: Sequence[str]) -> list[str]:
     return []
 
 
+# A first-person narrator's own words. Quoted speech belongs to whoever says it: in "“I shan’t
+# sleep with him,” said I" only "said I" is narration.
+_NARRATING = re.compile(r"\b(?:I|[Mm]e|[Mm]y|[Mm]yself)\b")
+_AS_NARRATOR = (
+    (re.compile(r"\bI(?:\s+am|['’]m)\b"), "the narrator is"),
+    (re.compile(r"\bI\s+have\b"), "the narrator has"),
+    (re.compile(r"\bI\b|\b[Mm]e\b|\b[Mm]yself\b"), "the narrator"),
+    (re.compile(r"\b[Mm]y\b"), "the narrator's"),
+)
+
+
+def _spoken(passage: str, key: str) -> list[tuple[str, bool]] | None:
+    """*key* in runs of narration (False) and quoted speech (True), with a quotation it opens
+    inside carried from earlier in its paragraph; None when *key* is not in *passage*."""
+    # The key's spaces may be the passage's line breaks.
+    found = re.search(r"\s+".join(map(re.escape, key.split())), passage)
+    if not found:
+        return None
+    # Counted from the passage's start: a blank line may be a chunk join inside a speech (Stubb's
+    # "Damn\n\nme"). A closing mark after the key before any opening one means it is quoted too.
+    before = passage[: found.start()]
+    after = re.search(r"[“”]", passage[found.end() :])
+    inside = (
+        before.count("“") > before.count("”")
+        or before.count('"') % 2 == 1
+        or (after is not None and after.group(0) == "”")
+    )
+    runs: list[tuple[str, bool]] = []
+    run = ""
+    for ch in key:
+        opens = ch == "“" or (ch == '"' and not inside)
+        closes = ch == "”" or (ch == '"' and inside)
+        if opens or closes:
+            runs.append((run + ch if closes else run, inside))
+            run, inside = ("" if closes else ch), opens
+        else:
+            run += ch
+    runs.append((run, inside))
+    return [r for r in runs if r[0]]
+
+
+# Anyone else in the sentence. Entailment cannot tell who acted when two parties are in it ("the
+# narrator told the landlord his house was full" scored 0.949 against the landlord telling him),
+# and a sentence addressed to "thee" is a speaker's, not the narrator's: Ahab's unquoted
+# soliloquies ("my heat has melted thee").
+_OTHER_PARTY = re.compile(
+    r"\b(?:he|she|him|her|his|hers|they|them|their|you|your|ye|thou|thee|thy|we|us|our)\b", re.I
+)
+# A numbered heading's "I." is a Roman numeral: "I. A Fast-Fish belongs to the party fast to it."
+_NUMERAL = re.compile(r"^\s*[IVXLC]+\.\s+")
+# A name: a capitalised word that does not open the sentence or follow its punctuation.
+_NAME = re.compile(r"(?<=[a-z,;:—-]\s)(?!I\b)[A-Z][a-z]+")
+
+
+def narrated(passage: str, key: str) -> bool:
+    """Whether *key* is the narrator telling, as "I", outside anyone's quoted speech, with no other
+    party in it: then an answer about "the narrator" cannot give them someone else's act."""
+    runs = _spoken(passage, key)
+    if not runs or any(quoted for _text, quoted in runs):
+        return False
+    told = _NUMERAL.sub("", key)
+    return bool(
+        _NARRATING.search(told) and not _OTHER_PARTY.search(told) and not _NAME.search(told)
+    )
+
+
+def as_narrator(passage: str, key: str) -> str:
+    """*key* with the narrator's "I", "me" and "my" outside quoted speech named "the narrator",
+    so a question's answer about the narrator can be checked against it."""
+    out = []
+    for run, quoted in _spoken(passage, key) or [(key, True)]:
+        text = run
+        if not quoted:
+            for pattern, name in _AS_NARRATOR:
+                text = pattern.sub(name, text)
+        out.append(text)
+    return "".join(out)
+
+
 def _items(lines: Sequence[str]) -> list[str]:
     """A list's items from its first line. A wrapped line opens in lower case ("ing very large
     datasets"); a line that opens in upper case is the paragraph after the list."""

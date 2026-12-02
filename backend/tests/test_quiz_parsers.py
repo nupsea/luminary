@@ -5,7 +5,9 @@ import json
 import pytest
 
 from app.services.quiz_material import (
+    as_narrator,
     join_chunks,
+    narrated,
     pick_keys,
     pick_list,
     unfit_reason,
@@ -256,6 +258,62 @@ def test_a_modified_stand_in_is_still_a_stand_in():
         [general],
         PASSAGE + " " + general,
     )
+
+
+TOLD = (
+    "It had a careless look, as if it were meant for the uses of the public; so, entering, the "
+    "first thing I did was to stumble over an ash-box in the porch.\n\n"
+    "“Landlord! I’ve changed my mind about that harpooneer.—I shan’t sleep with him. "
+    "He may be a quiet man,” said the landlord to the crowd.\n\n"
+    "“The house is full,” he said. “I have no bed for a stranger tonight, but I can "
+    "offer the bench.”"
+)
+NARRATED = (
+    "It had a careless look, as if it were meant for the uses of the public; so, entering, the "
+    "first thing I did was to stumble over an ash-box in the porch."
+)
+
+
+def test_the_narrator_is_found_only_outside_quoted_speech():
+    assert narrated(TOLD, NARRATED)
+    # "I" inside a quotation that opened in an earlier sentence of the paragraph is a speaker's.
+    assert not narrated(TOLD, "He may be a quiet man,” said the landlord to the crowd.")
+    assert not narrated(TOLD, "“I have no bed for a stranger tonight, but I can offer the bench.”")
+    assert not narrated(TOLD, "A sentence the passage does not hold, which I made up.")
+    # Another party in the sentence: entailment cannot tell who acted.
+    sought = (
+        "I sought the landlord, and telling him I desired to be accommodated with a room, "
+        "received for answer that his house was full."
+    )
+    assert not narrated(sought, sought)
+    named = "So next morning, Queequeg and I took a very early start."
+    assert not narrated(named, named)
+    # A chunk join's blank line inside a speech is not a new paragraph, and a closing mark after
+    # the key shows it is quoted even when the opening one fell before the passage.
+    musing = "Here goes for a snooze. Damn\n\nme, I fell asleep. And now that I think of it, I nap."
+    stubb = "“It’s very queer. " + musing + " Damn me, but all things are queer.”"
+    assert not narrated(stubb, "And now that I think of it, I nap.")
+    assert not narrated(musing + "” muttered the mate.", "And now that I think of it, I nap.")
+    numbered = "I. A loose fish is fair game for anybody who can soonest catch it."
+    assert not narrated(numbered, numbered)
+    # Addressed to "thee": a speaker's, quoted or not.
+    soliloquy = "So, so; thou reddenest and palest; my heat has melted thee to anger-glow."
+    assert not narrated(soliloquy, soliloquy)
+    rewritten = as_narrator(TOLD, NARRATED)
+    assert "the first thing the narrator did was to stumble" in rewritten
+    assert " I " not in rewritten
+
+
+def test_the_narrator_may_name_the_subject_only_when_the_key_is_narrated():
+    stem = "What did the narrator stumble over on entering the inn's porch?"
+    answer = "The narrator stumbled over an ash-box in the porch."
+    refusal = _refused(check_question, stem, [answer], [NARRATED], TOLD)
+    assert refusal.kind == REFUSE_POINTING
+    check_question(stem, [answer], [NARRATED], TOLD, narrator=True)
+    telling = "What does the narrator say he stumbled over on entering the porch?"
+    with pytest.raises(QuizRefusal) as told:
+        check_question(telling, [answer], [NARRATED], TOLD, narrator=True)
+    assert told.value.kind == REFUSE_POINTING and "narrator say" in told.value.message
 
 
 def test_why_is_asked_only_of_a_sentence_that_gives_a_reason():
