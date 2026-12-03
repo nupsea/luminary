@@ -1,6 +1,7 @@
 import { BookOpen, Brain, ChevronDown, ChevronRight, StickyNote } from "lucide-react"
 import { memo } from "react"
 
+import { Button, IconButton } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 import { ChapterProgressRing } from "./ChapterGoalsPanel"
@@ -16,9 +17,9 @@ export type SectionHeatmapItem = components["schemas"]["SectionHeatmapItem"]
 
 function fragilityBorderClass(score: number | null): string {
   if (score === null) return ""
-  if (score <= 0.3) return "border-l-4 border-l-green-500"
-  if (score <= 0.6) return "border-l-4 border-l-yellow-500"
-  return "border-l-4 border-l-red-500"
+  if (score <= 0.3) return "border-l-4 border-l-positive"
+  if (score <= 0.6) return "border-l-4 border-l-caution"
+  return "border-l-4 border-l-negative"
 }
 
 function RetentionChip({ heatmap }: { heatmap: SectionHeatmapItem | null }) {
@@ -26,15 +27,15 @@ function RetentionChip({ heatmap }: { heatmap: SectionHeatmapItem | null }) {
   const retentionPct = heatmap.avg_retention_pct ?? Math.round((1 - heatmap.fragility_score) * 100)
   const tone =
     heatmap.fragility_score <= 0.3
-      ? "bg-green-500/15 text-green-700 dark:text-green-400"
+      ? "bg-positive-soft text-positive-fg"
       : heatmap.fragility_score <= 0.6
-        ? "bg-yellow-500/15 text-yellow-700 dark:text-yellow-400"
-        : "bg-red-500/15 text-red-700 dark:text-red-400"
+        ? "bg-caution-soft text-caution-fg"
+        : "bg-negative-soft text-negative-fg"
   const label = `Retention ${Math.round(retentionPct)}%`
   return (
     <span
       title={`${label}${heatmap.due_card_count > 0 ? ` | ${heatmap.due_card_count} due` : ""}`}
-      className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${tone}`}
+      className={cn(PILL, tone)}
     >
       {Math.round(retentionPct)}%
       {heatmap.due_card_count > 0 && (
@@ -62,20 +63,24 @@ function formatRelativeTime(iso: string): string {
 }
 
 const ADMONITION_STYLES: Record<string, string> = {
-  note:      "border-l-4 border-l-blue-500 bg-blue-50/40 dark:bg-blue-950/20",
-  warning:   "border-l-4 border-l-red-500 bg-red-50/40 dark:bg-red-950/20",
-  tip:       "border-l-4 border-l-green-500 bg-green-50/40 dark:bg-green-950/20",
-  caution:   "border-l-4 border-l-orange-500 bg-orange-50/40 dark:bg-orange-950/20",
-  important: "border-l-4 border-l-purple-500 bg-purple-50/40 dark:bg-purple-950/20",
+  note:      "border-l-4 border-l-info bg-info-soft/40",
+  warning:   "border-l-4 border-l-negative bg-negative-soft/40",
+  tip:       "border-l-4 border-l-positive bg-positive-soft/40",
+  caution:   "border-l-4 border-l-caution bg-caution-soft/40",
+  important: "border-l-4 border-l-brand bg-brand/5",
 }
 
 const ADMONITION_LABEL_COLORS: Record<string, string> = {
-  note:      "#3b82f6",
-  warning:   "#ef4444",
-  tip:       "#22c55e",
-  caution:   "#f97316",
-  important: "#a855f7",
+  note:      "text-info-fg",
+  warning:   "text-negative-fg",
+  tip:       "text-positive-fg",
+  caution:   "text-caution-fg",
+  important: "text-brand",
 }
+
+const PILL = "shrink-0 rounded-full px-1.5 py-0.5 text-eyebrow font-semibold tracking-normal tabular-nums"
+const SECTION_ACTION = "h-6 gap-1 px-2 text-caption [&_svg]:size-3"
+const META_LINK = "h-auto px-0 text-caption font-normal tabular-nums text-ink-2 hover:bg-transparent hover:text-ink-1"
 
 function admonitionClass(type: string | null): string {
   if (!type) return ""
@@ -157,8 +162,10 @@ export const SectionListItem = memo(({
     <span className="min-w-0 flex-1 truncate">
       {section.admonition_type && (
         <span
-          className="mr-1 rounded px-1 py-0.5 text-[10px] font-bold uppercase tracking-wide"
-          style={{ color: ADMONITION_LABEL_COLORS[section.admonition_type] ?? "inherit" }}
+          className={cn(
+            "mr-1 rounded-sm px-1 py-0.5 text-eyebrow font-bold uppercase",
+            ADMONITION_LABEL_COLORS[section.admonition_type],
+          )}
         >
           {section.admonition_type}
         </span>
@@ -174,79 +181,77 @@ export const SectionListItem = memo(({
       data-section-id={section.id}
       title={tooltipText}
       className={cn(
-        "group rounded-md border p-3 min-h-[50px] transition-colors",
+        "group min-h-12 rounded-lg border p-3 transition-colors",
         isActive
-          ? "border-primary/50 bg-primary/5"
-          : "border-border hover:border-border/80 hover:bg-muted/40",
+          ? "border-action/50 bg-hover"
+          : "border-hairline hover:border-line-strong hover:bg-hover/40",
         section.admonition_type && sectionBorderClass,
-        searchHit && "ring-2 ring-primary",
+        searchHit && "ring-2 ring-focus",
       )}
     >
       <div
-        className="flex items-center gap-2 text-sm font-semibold text-foreground"
+        className="flex items-center gap-2 text-body font-semibold text-ink-1"
         style={{ paddingLeft: `${Math.max(0, section.level - 1) * 12}px` }}
       >
         {childCount > 0 ? (
-          <button
-            type="button"
+          <IconButton
+            label={isCollapsed ? `Expand ${childCount} subsections` : "Collapse subsections"}
+            aria-expanded={!isCollapsed}
             onClick={(e) => {
               e.stopPropagation()
               onToggleCollapsed(section.id)
             }}
-            title={isCollapsed ? `Expand ${childCount} subsections` : "Collapse subsections"}
-            className="-ml-1 shrink-0 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="-ml-1 size-5 [&_svg]:size-3.5"
           >
-            {isCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
-          </button>
+            {isCollapsed ? <ChevronRight /> : <ChevronDown />}
+          </IconButton>
         ) : (
-          <span className="-ml-1 inline-block w-[18px] shrink-0" aria-hidden />
+          <span className="-ml-1 inline-block w-5 shrink-0" aria-hidden />
         )}
-        <button
-          type="button"
+        <Button
+          variant="ghost"
           onClick={() => onRead(section.id)}
-          className="flex min-w-0 flex-1 items-center gap-2 text-left hover:text-primary"
           title="Read this section"
+          className="h-auto min-w-0 flex-1 justify-start whitespace-normal px-0 py-0 text-left text-body font-semibold text-ink-1 hover:bg-transparent hover:underline"
         >
           {headingNode}
-        </button>
+        </Button>
         {isCollapsed && childCount > 0 && (
-          <span
-            className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground"
-            title={`${childCount} hidden subsections`}
-          >
+          <span className={cn(PILL, "bg-sunken text-ink-2")} title={`${childCount} hidden subsections`}>
             +{childCount}
           </span>
         )}
         <RetentionChip heatmap={heatmapItem} />
         {progressPct !== undefined && (
-          <button
+          <IconButton
+            label={`${Math.round(progressPct)}% objectives covered`}
             onClick={() => onShowGoals(section.id)}
-            title={`${Math.round(progressPct)}% objectives covered`}
-            className="shrink-0"
+            className="size-5"
           >
             <ChapterProgressRing pct={progressPct} size={12} />
-          </button>
+          </IconButton>
         )}
         {hasNote && (
-          <span title="Has note" className="shrink-0 text-primary">
-            <StickyNote size={12} />
+          <span title="Has note" className="shrink-0 text-ink-2">
+            <StickyNote aria-label="Has note" size={12} />
           </span>
         )}
       </div>
 
       {(lastPracticedLabel || mediaStartTime !== null || (doc.format === "pdf" && section.page_start > 0)) && (
         <div
-          className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground"
+          className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-ink-2"
           style={{ paddingLeft: `${Math.max(0, section.level - 1) * 12}px` }}
         >
           {lastPracticedLabel && (
             <span className="inline-flex items-center gap-1">
-              <Brain size={10} />
+              <Brain aria-hidden size={10} />
               <span>Practiced {lastPracticedLabel}</span>
             </span>
           )}
           {doc.format === "pdf" && section.page_start > 0 && (
-            <button
+            <Button
+              variant="ghost"
               onClick={() => onPdfJump(section.page_start)}
               // The number printed on the page when the book numbers its front
               // matter separately, so the contents agree with the page and with
@@ -257,10 +262,10 @@ export const SectionListItem = memo(({
                   ? `Open PDF at page ${section.page_label_start} (sheet ${section.page_start})`
                   : `Open PDF at page ${section.page_start}`
               }
-              className="tabular-nums hover:text-foreground"
+              className={META_LINK}
             >
               p.{section.page_label_start || section.page_start}
-            </button>
+            </Button>
           )}
           {mediaStartTime !== null && (
             isYouTube && doc?.source_url ? (
@@ -269,18 +274,19 @@ export const SectionListItem = memo(({
                 target="_blank"
                 rel="noopener noreferrer"
                 title={`Open YouTube at ${formatMmSs(mediaStartTime)}`}
-                className="tabular-nums hover:text-foreground"
+                className="tabular-nums hover:text-ink-1"
               >
                 {formatMmSs(mediaStartTime)}
               </a>
             ) : (
-              <button
+              <Button
+                variant="ghost"
                 onClick={() => onMediaJump(mediaStartTime)}
                 title={`Play from ${formatMmSs(mediaStartTime)}`}
-                className="tabular-nums hover:text-foreground"
+                className={META_LINK}
               >
                 {formatMmSs(mediaStartTime)}
-              </button>
+              </Button>
             )
           )}
         </div>
@@ -290,34 +296,26 @@ export const SectionListItem = memo(({
         className="mt-2 flex flex-wrap items-center gap-1.5"
         style={{ paddingLeft: `${Math.max(0, section.level - 1) * 12}px` }}
       >
-        <button
-          onClick={() => onRead(section.id)}
-          title="Read from this section"
-          className="inline-flex items-center gap-1 rounded border border-border bg-background px-2 py-0.5 text-[11px] font-medium text-muted-foreground hover:border-primary/50 hover:text-foreground"
-        >
-          <BookOpen size={11} />
-          <span>Read</span>
-        </button>
+        <Button onClick={() => onRead(section.id)} title="Read from this section" className={SECTION_ACTION}>
+          <BookOpen aria-hidden />
+          Read
+        </Button>
         {feynmanEnabled && (
-          <button
+          <Button
             onClick={() => onFeynman(section.id)}
             onMouseEnter={() => onPrefetchFeynman(section.id)}
             onFocus={() => onPrefetchFeynman(section.id)}
             title="Explain this section in your own words (Feynman technique)"
-            className="inline-flex items-center gap-1 rounded bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/20"
+            className={cn(SECTION_ACTION, "border-mode-explain/40 text-ink-1")}
           >
-            <Brain size={11} />
-            <span>Practice</span>
-          </button>
+            <Brain aria-hidden />
+            Practice
+          </Button>
         )}
-        <button
-          onClick={() => onToggleNote(section.id)}
-          title={hasNote ? "Edit note" : "Add note"}
-          className="inline-flex items-center gap-1 rounded border border-border bg-background px-2 py-0.5 text-[11px] font-medium text-muted-foreground hover:border-primary/50 hover:text-foreground"
-        >
-          <StickyNote size={11} />
-          <span>{hasNote ? "Note" : "Note"}</span>
-        </button>
+        <Button onClick={() => onToggleNote(section.id)} title={hasNote ? "Edit note" : "Add note"} className={SECTION_ACTION}>
+          <StickyNote aria-hidden />
+          Note
+        </Button>
       </div>
 
       {section.preview && (

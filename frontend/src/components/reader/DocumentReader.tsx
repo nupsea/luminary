@@ -15,6 +15,15 @@ import { useTimeOnTask } from "@/lib/useTimeOnTask"
 import type { Chapter } from "@/lib/chapterApi"
 import { cn, stripMarkdown } from "@/lib/utils"
 import { useAppStore } from "@/store"
+import { Button, IconButton } from "@/components/ui/button"
+
+const HEADER_ACTION = "h-8 gap-1.5 px-2 text-ui text-ink-2 [&_svg]:size-3.5"
+const HEADER_BUTTON = "h-8 gap-1.5 px-2.5 text-caption [&_svg]:size-3.5"
+const TAB = "h-9 flex-1 rounded-none border-b-2 text-caption font-medium hover:bg-transparent"
+const BAR_ICON = "h-9 w-8 rounded-none [&_svg]:size-3.5"
+const TINY_ACTION = "h-6 px-1.5 text-eyebrow tracking-normal"
+const TINY_LINK = "h-6 px-1.5 text-caption"
+const ROW_BUTTON = "h-auto min-w-0 flex-1 justify-start whitespace-normal px-3 text-left font-normal"
 
 import { ChapterGoalsPanel } from "./ChapterGoalsPanel"
 import { ChapterEndPrompt } from "./ChapterEndPrompt"
@@ -106,32 +115,26 @@ class DocumentReaderErrorBoundary extends React.Component<
   render() {
     if (this.state.error) {
       return (
-        <div className="flex flex-col items-center justify-center h-full p-8 text-center bg-background text-foreground">
-          <div className="p-4 rounded-full bg-destructive/10 text-destructive mb-4">
-            <X size={32} />
+        <div className="flex h-full flex-col items-center justify-center p-8 text-center">
+          <div className="mb-4 rounded-full bg-negative-soft p-4 text-negative-fg">
+            <X aria-hidden className="size-8" />
           </div>
-          <h2 className="text-xl font-bold mb-2">Something went wrong</h2>
-          <p className="text-sm text-muted-foreground mb-4 max-w-md">
+          <h2 className="mb-2 text-h2 font-semibold text-ink-1">Something went wrong</h2>
+          <p className="mb-4 max-w-md text-body text-ink-2">
             The document reader encountered a runtime error. Details: {this.state.error.message}
           </p>
           {this.state.componentStack && (
-            <pre className="mb-4 max-h-48 max-w-xl overflow-auto rounded border border-border bg-muted/40 p-2 text-left font-mono text-[10px] text-muted-foreground">
+            <pre className="mb-4 max-h-48 max-w-xl overflow-auto rounded-md border border-hairline bg-sunken p-2 text-left font-mono text-eyebrow tracking-normal text-ink-2">
               {this.state.componentStack.trim().split("\n").slice(0, 12).join("\n")}
             </pre>
           )}
           <div className="flex gap-2">
-            <button
-              onClick={() => this.setState({ error: null, componentStack: "" })}
-              className="rounded bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-            >
+            <Button variant="primary" size="md" onClick={() => this.setState({ error: null, componentStack: "" })}>
               Try again
-            </button>
-            <button
-              onClick={() => window.location.reload()}
-              className="rounded px-4 py-2 text-sm text-muted-foreground hover:text-foreground"
-            >
+            </Button>
+            <Button variant="ghost" size="md" onClick={() => window.location.reload()}>
               Reload application
-            </button>
+            </Button>
           </div>
         </div>
       )
@@ -248,7 +251,10 @@ function DocumentReaderBase({ documentId, onBack, initialSectionId, initialChunk
   const [citationTrigger, setCitationTrigger] = useState(0)
   const { words: citationWords, page: citationPdfPage, chunkId: citedChunkId } =
     resolveInPlaceCitation(inPlaceCitation, initialCitationWords, initialChunkId ?? null)
-  const focusOnCitation = citationOwnsScroll && !insightsRestored
+  // A phone-width window has no room beside the text, so it opens on the document; the panel
+  // then swaps in for it (CSS below) rather than squeezing it. Same transient rule as above.
+  const [narrowStart] = useState(() => window.matchMedia?.("(max-width: 639px)").matches ?? false)
+  const focusOnCitation = (citationOwnsScroll || narrowStart) && !insightsRestored
   const insightsCollapsed = insights.collapsed || focusOnCitation
   const toggleInsights = useCallback(() => {
     setInsightsRestored(true)
@@ -1212,22 +1218,16 @@ function DocumentReaderBase({ documentId, onBack, initialSectionId, initialChunk
   if (isError) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-4">
-        <p className="text-sm text-muted-foreground">
+        <p className="text-body text-ink-2">
           Couldn't load this document. The backend may be starting up or unreachable.
         </p>
         <div className="flex items-center gap-3">
-          <button
-            onClick={() => void refetch()}
-            className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-          >
+          <Button variant="primary" size="md" onClick={() => void refetch()}>
             Retry
-          </button>
-          <button
-            onClick={onBack}
-            className="rounded-lg border border-border px-4 py-2 text-sm text-muted-foreground hover:bg-accent"
-          >
+          </Button>
+          <Button size="md" onClick={onBack}>
             Back to library
-          </button>
+          </Button>
         </div>
       </div>
     )
@@ -1246,43 +1246,37 @@ function DocumentReaderBase({ documentId, onBack, initialSectionId, initialChunk
   const renderedHighlightItems = (docAnnotations ?? []).map((ann) => {
     const sectionHeading = sectionMap.get(ann.section_id)?.heading ?? ""
     return (
-      <li key={ann.id} className="flex items-start gap-2 px-3 py-2 hover:bg-accent/50 group">
-        <span className={cn("mt-1 h-2.5 w-2.5 shrink-0 rounded-full", COLOR_CLASSES[ann.color] ?? COLOR_CLASSES.yellow)} />
-        <button
+      <li key={ann.id} className="group flex items-start gap-2 px-3 py-2 hover:bg-hover/60">
+        <span aria-hidden className={cn("mt-1 size-2.5 shrink-0 rounded-full", COLOR_CLASSES[ann.color] ?? COLOR_CLASSES.yellow)} />
+        <Button
+          variant="ghost"
           onClick={() => navigateToHighlight(ann)}
-          className="min-w-0 flex-1 text-left"
+          className={cn(ROW_BUTTON, "flex-col items-stretch gap-0 rounded-sm px-0 py-0 hover:bg-transparent")}
         >
-          <p className="truncate text-xs text-foreground" title={ann.selected_text}>
+          <span className="truncate text-caption text-ink-1" title={ann.selected_text}>
             {ann.selected_text.length > 50 ? `${ann.selected_text.slice(0, 50)}...` : ann.selected_text}
-          </p>
+          </span>
           {sectionHeading && (
-            <p className="truncate text-[10px] text-muted-foreground">{sectionHeading}</p>
+            <span className="truncate text-eyebrow tracking-normal text-ink-2">{sectionHeading}</span>
           )}
-        </button>
+        </Button>
         {confirmingHighlightId === ann.id ? (
           <span className="flex shrink-0 items-center gap-1">
-            <button
-              onClick={() => setConfirmingHighlightId(null)}
-              className="rounded border border-border px-1.5 py-0.5 text-[10px] hover:bg-accent"
-            >
+            <Button onClick={() => setConfirmingHighlightId(null)} className={TINY_ACTION}>
               Keep
-            </button>
-            <button
-              onClick={() => void handleDeleteHighlight(ann.id)}
-              className="rounded bg-destructive px-1.5 py-0.5 text-[10px] font-medium text-destructive-foreground hover:bg-destructive/90"
-            >
+            </Button>
+            <Button variant="danger" onClick={() => void handleDeleteHighlight(ann.id)} className={TINY_ACTION}>
               Remove
-            </button>
+            </Button>
           </span>
         ) : (
-          <button
+          <IconButton
+            label="Remove highlight"
             onClick={() => setConfirmingHighlightId(ann.id)}
-            title="Remove highlight"
-            aria-label="Remove highlight"
-            className="shrink-0 mt-0.5 text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-destructive transition-opacity"
+            className="size-5 shrink-0 opacity-0 transition-opacity hover:text-danger focus-visible:opacity-100 group-hover:opacity-100 [&_svg]:size-3"
           >
-            <Trash2 size={12} />
-          </button>
+            <Trash2 />
+          </IconButton>
         )}
       </li>
     )
@@ -1291,80 +1285,65 @@ function DocumentReaderBase({ documentId, onBack, initialSectionId, initialChunk
   return (
     <div className="flex h-full flex-col overflow-hidden">
       {/* Back button + Compare my notes */}
-      <div className="flex items-center justify-between border-b border-border px-6 py-3">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={backAction}
-            className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
-          >
-            <ArrowLeft size={14} />
-            {backLabel}
-          </button>
-          <span className="text-muted-foreground/40">·</span>
-          <button
+      <div className="flex items-center justify-between gap-2 border-b border-hairline px-3 py-2 sm:px-6">
+        <div className="flex min-w-0 items-center gap-1">
+          <Button variant="ghost" onClick={backAction} className={cn(HEADER_ACTION, "min-w-0")}>
+            <ArrowLeft aria-hidden />
+            <span className="truncate">{backLabel}</span>
+          </Button>
+          <span aria-hidden className="text-ink-3">·</span>
+          <Button
+            variant="ghost"
             onClick={goBack}
             disabled={historyDepth === 0}
             title={historyDepth === 0 ? "No previous view" : "Back to previous view (Cmd/Ctrl+[)"}
-            className={cn(
-              "flex items-center gap-1.5 text-sm transition-colors",
-              historyDepth === 0
-                ? "cursor-not-allowed text-muted-foreground/40"
-                : "text-muted-foreground hover:text-foreground",
-            )}
+            className={HEADER_ACTION}
           >
-            <ChevronLeft size={14} />
+            <ChevronLeft aria-hidden />
             Back
-          </button>
+          </Button>
         </div>
-        <div data-testid="reader-header-actions" className="flex items-center gap-2">
+        <div data-testid="reader-header-actions" className="flex shrink-0 items-center gap-2">
           {/* Practice and Chat used to sit here and did nothing the panel's own
               tabs do not: both showed a face already in the tab bar, and
               Practice's extra trick -- arming the whole document -- is the
               panel's own "Use the whole document" control. */}
-          <button
-            type="button"
+          <Button
             onClick={() => toggleFavoriteMutation.mutate(!doc.is_favorite)}
             aria-label={doc.is_favorite ? "Remove from favorites" : "Add to favorites"}
             aria-pressed={Boolean(doc.is_favorite)}
-            className={cn(
-              "flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium transition-colors",
-              doc.is_favorite
-                ? "text-amber-500 hover:text-amber-600 border-amber-300/40 dark:border-amber-500/30"
-                : "text-muted-foreground hover:text-amber-500 hover:bg-accent",
-            )}
             title={doc.is_favorite ? "Remove from favorites" : "Add to favorites"}
+            className={cn(HEADER_BUTTON, doc.is_favorite ? "text-caution" : "text-ink-2 hover:text-caution")}
           >
-            <Star
-              size={14}
-              className={doc.is_favorite ? "fill-amber-400 text-amber-500" : ""}
-            />
-            <span>{doc.is_favorite ? "Favorited" : "Favorite"}</span>
-          </button>
+            <Star aria-hidden className={cn(doc.is_favorite && "fill-current")} />
+            <span className="hidden sm:inline">{doc.is_favorite ? "Favorited" : "Favorite"}</span>
+          </Button>
           <div className="relative">
-            <button
+            <Button
               onClick={() => {
                 setConfirmDelete((open) => !open)
                 setDeleteNotesToo(false)
               }}
-              className="flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-destructive/10 hover:text-destructive hover:border-destructive/30 transition-colors"
+              aria-expanded={confirmDelete}
               title="Delete this document"
+              className={cn(HEADER_BUTTON, "text-ink-2 hover:border-danger/40 hover:text-danger")}
             >
-              <Trash2 size={14} />
-              Delete
-            </button>
+              <Trash2 aria-hidden />
+              <span className="hidden sm:inline">Delete</span>
+            </Button>
             {confirmDelete && (
-              <div className="absolute right-0 top-full z-50 mt-2 w-72 rounded-md border border-destructive/30 bg-popover px-3 py-2.5 shadow-lg">
-                <p className="mb-2 text-xs text-foreground">
+              <div className="absolute right-0 top-full z-50 mt-2 w-72 rounded-lg border border-danger/30 bg-raised px-3 py-2.5 shadow-overlay">
+                <p className="mb-2 text-caption text-ink-1">
                   Delete <span className="font-semibold">{doc.title}</span>?
                 </p>
-                <p className="mb-2 text-xs text-muted-foreground">
+                <p className="mb-2 text-caption text-ink-2">
                   This deletes the uploaded file, its highlights, cards and
                   search index. It cannot be undone.
                   {(docNotes?.length ?? 0) > 0 && !deleteNotesToo &&
                     " Your notes on it are kept in Notes."}
                 </p>
                 {(docNotes?.length ?? 0) > 0 && (
-                  <label className="mb-2 flex items-center gap-2 text-xs text-foreground">
+                  <label className="mb-2 flex items-center gap-2 text-caption text-ink-1">
                     <input
                       type="checkbox"
                       checked={deleteNotesToo}
@@ -1374,16 +1353,17 @@ function DocumentReaderBase({ documentId, onBack, initialSectionId, initialChunk
                   </label>
                 )}
                 <div className="flex justify-end gap-2">
-                  <button
+                  <Button
                     onClick={() => {
                       setConfirmDelete(false)
                       setDeleteNotesToo(false)
                     }}
-                    className="rounded border border-border px-2.5 py-1 text-xs hover:bg-accent"
+                    className="h-7 px-2.5 text-caption"
                   >
                     Cancel
-                  </button>
-                  <button
+                  </Button>
+                  <Button
+                    variant="danger"
                     onClick={() => {
                       setConfirmDelete(false)
                       deleteDocumentMutation.mutate({
@@ -1392,28 +1372,23 @@ function DocumentReaderBase({ documentId, onBack, initialSectionId, initialChunk
                       })
                     }}
                     disabled={deleteDocumentMutation.isPending}
-                    className="rounded bg-destructive px-2.5 py-1 text-xs font-medium text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50"
+                    className="h-7 px-2.5 text-caption"
                   >
                     {deleteDocumentMutation.isPending ? "Deleting..." : "Delete"}
-                  </button>
+                  </Button>
                 </div>
               </div>
             )}
           </div>
           {(docNotes?.length ?? 0) > 0 && (
-            <button
-              // The notes on this document are in the panel beside it, not on
-              // another page.
-              onClick={openNotes}
-              className="flex items-center gap-1.5 rounded-full border border-border bg-background px-2.5 py-0.5 text-xs font-medium text-foreground/80 hover:bg-muted transition-colors"
-              title="Notes on this document"
-            >
-              <StickyNote size={12} />
-              {docNotes?.length ?? 0} note{(docNotes?.length ?? 0) === 1 ? "" : "s"}
-            </button>
+            // The notes on this document are in the panel beside it, not on another page.
+            <Button onClick={openNotes} title="Notes on this document" className="h-7 gap-1.5 rounded-full px-2.5 text-caption [&_svg]:size-3">
+              <StickyNote aria-hidden />
+              {docNotes?.length ?? 0}<span className="hidden sm:inline"> note{(docNotes?.length ?? 0) === 1 ? "" : "s"}</span>
+            </Button>
           )}
           {(docNotes?.length ?? 0) >= 3 && (
-            <button
+            <Button
               onClick={() => {
                 setChatPreload({
                   text: "compare my notes with this book",
@@ -1423,11 +1398,11 @@ function DocumentReaderBase({ documentId, onBack, initialSectionId, initialChunk
                 })
                 openAsk()
               }}
-              className="flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted transition-colors"
+              className={cn(HEADER_BUTTON, "hidden md:inline-flex")}
             >
-              <GitCompareArrows size={14} />
+              <GitCompareArrows aria-hidden />
               Compare my notes
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -1435,7 +1410,10 @@ function DocumentReaderBase({ documentId, onBack, initialSectionId, initialChunk
       {/* Two-panel layout; capturing a note docks into the panel, over nothing */}
       <div className="relative flex flex-1 overflow-hidden">
         {/* Left panel — 60%; relative for SelectionActionBar absolute positioning */}
-        <div ref={readerContainerRef} className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+        <div
+          ref={readerContainerRef}
+          className={cn("relative flex min-w-0 flex-1 flex-col overflow-hidden", !insightsCollapsed && "max-sm:hidden")}
+        >
           {/* Fixed to the window, so it shows over every tab. */}
           {chapterEnd.offer && (
             <ChapterEndPrompt
@@ -1454,10 +1432,10 @@ function DocumentReaderBase({ documentId, onBack, initialSectionId, initialChunk
               above the text. */}
           {leftTab !== "pdfview" && leftTab !== "bookview" && (
             <>
-              <div className="px-6 py-4">
-                <h1 className="text-lg font-bold text-foreground">{doc.title}</h1>
-                <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
-                  <Icon size={14} />
+              <div className="px-4 py-4 sm:px-6">
+                <h1 className="text-h3 font-semibold text-ink-1">{doc.title}</h1>
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-caption text-ink-2">
+                  <Icon aria-hidden size={14} />
                   <span>{KIND_LABELS[doc.kind]}</span>
                   <span>·</span>
                   <span>{formatWordCount(doc.word_count)}</span>
@@ -1483,15 +1461,18 @@ function DocumentReaderBase({ documentId, onBack, initialSectionId, initialChunk
           )}
 
           {/* Left panel tab bar — Sections / Read / PDF View (PDF only) / Book View (EPUB only) + highlight toggle */}
-          <div className="flex border-b border-border">
+          <div role="tablist" aria-label="Reading view" className="flex border-b border-hairline">
             {(doc.format === "pdf"
               ? (["sections", "read", "pdfview"] as const)
               : doc.format === "epub"
                 ? (["sections", "read", "bookview"] as const)
                 : (["sections", "read"] as const)
             ).map((tab) => (
-              <button
+              <Button
                 key={tab}
+                variant="ghost"
+                role="tab"
+                aria-selected={leftTab === tab}
                 onClick={() => {
                   if (leftTab !== tab) {
                     pushHistory()
@@ -1499,10 +1480,8 @@ function DocumentReaderBase({ documentId, onBack, initialSectionId, initialChunk
                   }
                 }}
                 className={cn(
-                  "flex-1 py-2 text-xs font-medium transition-colors",
-                  leftTab === tab
-                    ? "border-b-2 border-primary text-foreground"
-                    : "text-muted-foreground hover:text-foreground",
+                  TAB,
+                  leftTab === tab ? "border-action text-ink-1" : "border-transparent text-ink-2 hover:text-ink-1",
                 )}
               >
                 {tab === "pdfview"
@@ -1512,67 +1491,58 @@ function DocumentReaderBase({ documentId, onBack, initialSectionId, initialChunk
                     : tab === "read"
                       ? "Read"
                       : "Sections"}
-              </button>
+              </Button>
             ))}
             {/* Search — the only affordance for it was Cmd+F, which is
                 undiscoverable and unreachable on a touch device. PDF View has
                 its own search, so the button follows the tabs that use this one. */}
             {(leftTab === "sections" || leftTab === "read") && (
-              <button
-                onClick={() => (searchOpen ? closeReaderSearch() : openReaderSearch())}
-                title="Search in document (⌘F)"
-                aria-label="Search in document"
+              <IconButton
+                label="Search in document (⌘F)"
                 aria-pressed={searchOpen}
-                className={cn(
-                  "flex items-center justify-center px-2 py-2 text-xs transition-colors",
-                  searchOpen
-                    ? "text-primary"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
+                onClick={() => (searchOpen ? closeReaderSearch() : openReaderSearch())}
+                className={cn(BAR_ICON, searchOpen && "text-ink-1")}
               >
-                <Search size={14} />
-              </button>
+                <Search />
+              </IconButton>
             )}
             <PanelZoomResetButton panelId="reader" />
             {/* Highlight visibility toggle + dropdown */}
             <div className="relative flex items-center">
-              <button
+              <IconButton
+                label={highlightsVisible ? "Hide highlights" : "Show highlights"}
+                aria-pressed={highlightsVisible}
                 onClick={() => setHighlightsVisible((v) => !v)}
-                title={highlightsVisible ? "Hide highlights" : "Show highlights"}
-                className={cn(
-                  "relative flex items-center justify-center px-2 py-2 text-xs transition-colors",
-                  highlightsVisible
-                    ? "text-yellow-600 dark:text-yellow-400"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
+                className={cn(BAR_ICON, "relative", highlightsVisible && "text-caution")}
               >
-                <Highlighter size={14} />
+                <Highlighter />
                 {(docAnnotations ?? []).length > 0 && (
-                  <span className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-primary px-0.5 text-[9px] font-bold text-primary-foreground">
+                  <span className="absolute -right-0.5 -top-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-action px-0.5 text-eyebrow font-bold tracking-normal text-action-fg">
                     {(docAnnotations ?? []).length}
                   </span>
                 )}
-              </button>
+              </IconButton>
               {(docAnnotations ?? []).length > 0 && (
-                <button
+                <IconButton
                   ref={highlightsToggleRef}
+                  label="Manage highlights"
+                  aria-expanded={highlightsPanelOpen}
                   onClick={() => setHighlightsPanelOpen((v) => !v)}
-                  title="Manage highlights"
-                  className="flex items-center justify-center px-1 py-2 text-muted-foreground hover:text-foreground"
+                  className="h-8 w-5 [&_svg]:size-2.5"
                 >
-                  <ChevronRight size={10} className={cn("transition-transform", highlightsPanelOpen && "rotate-90")} />
-                </button>
+                  <ChevronRight className={cn("transition-transform", highlightsPanelOpen && "rotate-90")} />
+                </IconButton>
               )}
               {/* Highlights dropdown panel */}
               {highlightsPanelOpen && (docAnnotations ?? []).length > 0 && (
                 <div
                   ref={highlightsPanelRef}
-                  className="absolute top-full right-0 z-50 mt-1 w-72 max-h-64 overflow-auto rounded-lg border border-border bg-background shadow-xl"
+                  className="absolute right-0 top-full z-50 mt-1 max-h-64 w-72 overflow-auto rounded-lg border border-hairline bg-raised shadow-overlay"
                 >
-                  <div className="px-3 py-2 border-b border-border">
-                    <p className="text-xs font-medium text-foreground">{(docAnnotations ?? []).length} highlight{(docAnnotations ?? []).length !== 1 ? "s" : ""}</p>
+                  <div className="border-b border-hairline px-3 py-2">
+                    <p className="text-caption font-medium text-ink-1">{(docAnnotations ?? []).length} highlight{(docAnnotations ?? []).length !== 1 ? "s" : ""}</p>
                   </div>
-                  <ul className="divide-y divide-border">
+                  <ul className="divide-y divide-hairline">
                     {renderedHighlightItems}
                   </ul>
                 </div>
@@ -1729,52 +1699,41 @@ function DocumentReaderBase({ documentId, onBack, initialSectionId, initialChunk
                     has engaged with a section via any action. Lets them jump
                     back after the section list scrolls away from focus. */}
                 {activeSectionId && sectionMap.has(activeSectionId) && (
-                  <div className="sticky top-0 z-10 -mb-px border-b border-border bg-background/95 px-6 py-2 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+                  <div className="sticky top-0 z-10 -mb-px border-b border-hairline bg-raised/95 px-4 py-1.5 backdrop-blur sm:px-6">
                     <div className="flex items-center gap-2">
-                      <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                        Current
-                      </span>
-                      <button
-                        type="button"
+                      <span className="lum-eyebrow shrink-0">Current</span>
+                      <Button
+                        variant="ghost"
                         onClick={() => scrollActiveSectionIntoView(activeSectionId)}
-                        className="flex-1 truncate text-left text-sm font-medium text-foreground hover:text-primary"
                         title="Jump to this section in the list"
+                        className="h-7 min-w-0 flex-1 justify-start px-1.5 text-body font-medium text-ink-1"
                       >
-                        {sectionMap.get(activeSectionId)?.heading || "(Untitled section)"}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setActiveSectionId(null)}
-                        className="shrink-0 text-xs text-muted-foreground hover:text-foreground"
-                        title="Clear current section"
-                      >
+                        <span className="truncate">{sectionMap.get(activeSectionId)?.heading || "(Untitled section)"}</span>
+                      </Button>
+                      <Button variant="ghost" onClick={() => setActiveSectionId(null)} title="Clear current section" className={TINY_LINK}>
                         Clear
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 )}
                 {notesError && (
-                  <p className="mb-2 px-6 pt-3 text-xs text-muted-foreground">
+                  <p className="mb-2 px-4 pt-3 text-caption text-ink-2 sm:px-6">
                     Note indicators unavailable — could not load notes.
                   </p>
                 )}
-                <div className="px-6 pt-3">
+                <div className="px-4 pt-3 sm:px-6">
                   {doc.sections.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">No sections detected.</p>
+                    <p className="text-body text-ink-2">No sections detected.</p>
                   ) : (
                     <>
                       {sectionTree.childrenOf.size > 0 && (
-                        <div className="mb-2 flex items-center justify-end gap-3 text-[11px] text-muted-foreground">
-                          <button
-                            type="button"
-                            onClick={() => setCollapsedParents(new Set())}
-                            className="hover:text-foreground"
-                          >
+                        <div className="mb-2 flex items-center justify-end gap-1 text-caption text-ink-2">
+                          <Button variant="ghost" onClick={() => setCollapsedParents(new Set())} className={TINY_LINK}>
                             Expand all
-                          </button>
-                          <span>·</span>
-                          <button
-                            type="button"
+                          </Button>
+                          <span aria-hidden>·</span>
+                          <Button
+                            variant="ghost"
                             onClick={() => {
                               const next = new Set<string>()
                               for (const s of doc.sections) {
@@ -1782,10 +1741,10 @@ function DocumentReaderBase({ documentId, onBack, initialSectionId, initialChunk
                               }
                               setCollapsedParents(next)
                             }}
-                            className="hover:text-foreground"
+                            className={TINY_LINK}
                           >
                             Collapse all
-                          </button>
+                          </Button>
                         </div>
                       )}
                       <ul className="space-y-3">
@@ -1795,13 +1754,10 @@ function DocumentReaderBase({ documentId, onBack, initialSectionId, initialChunk
                   )}
                   {doc.sections.length > listLimit && (
                     <div className="mt-6 flex justify-center pb-10">
-                      <button
-                        onClick={() => setListLimit((prev) => prev + 500)}
-                        className="flex items-center gap-2 rounded-md border border-border bg-background px-4 py-2 text-sm font-medium text-foreground hover:bg-muted transition-colors shadow-sm"
-                      >
-                        <RefreshCw size={14} className={isLoading ? "animate-spin" : ""} />
+                      <Button size="md" onClick={() => setListLimit((prev) => prev + 500)}>
+                        <RefreshCw aria-hidden className={isLoading ? "animate-spin" : ""} />
                         Load next 500 sections
-                      </button>
+                      </Button>
                     </div>
                   )}
                 </div>
@@ -1810,60 +1766,54 @@ function DocumentReaderBase({ documentId, onBack, initialSectionId, initialChunk
           </div>
         </div>
 
-        <PanelResizer
-          onPointerDown={insights.onPointerDown}
-          dragging={insights.dragging}
-          label="Resize insights panel"
-        />
+        <div className="contents max-sm:hidden">
+          <PanelResizer
+            onPointerDown={insights.onPointerDown}
+            dragging={insights.dragging}
+            label="Resize insights panel"
+          />
+        </div>
 
         {insightsCollapsed && (
-          <button
-            type="button"
+          <IconButton
+            label="Show insights"
             onClick={toggleInsights}
-            aria-label="Show insights"
-            title="Show insights"
-            className="flex w-8 shrink-0 items-start justify-center border-l border-border pt-4 text-muted-foreground hover:bg-accent hover:text-foreground"
+            className="h-auto w-8 shrink-0 items-start rounded-none border-l border-hairline pt-4"
           >
-            <PanelRightOpen size={16} />
-          </button>
+            <PanelRightOpen />
+          </IconButton>
         )}
         {/* Hidden rather than unmounted: collapsing the panel is a layout
             change, and it may not cost a streaming answer or an unsaved note
             draft. */}
         <div
           data-zoom-ignore=""
-          className={`flex shrink-0 flex-col overflow-hidden ${insightsCollapsed ? "hidden" : ""}`}
+          // Full width below sm: the important flag beats the inline drag width.
+          className={cn("flex shrink-0 flex-col overflow-hidden max-sm:!w-full", insightsCollapsed && "hidden")}
           ref={attachInsights}
           style={{ width: insights.width }}
         >
-          <div className="flex items-center gap-1 border-b border-border px-3 py-2">
+          <div className="flex items-center gap-1 border-b border-hairline px-3 py-1.5">
             <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
             {panelTabs.map(({ id, label, Icon }) => (
-              <button
+              <Button
                 key={id}
-                type="button"
+                variant="ghost"
                 onClick={() => setInsightsTab(id)}
                 aria-pressed={insightsTab === id}
-                className={`flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs transition-colors ${
-                  insightsTab === id
-                    ? "bg-accent font-medium text-foreground"
-                    : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
-                }`}
+                className={cn(
+                  "h-7 gap-1.5 px-2 text-caption [&_svg]:size-3.5",
+                  insightsTab === id && "bg-hover font-semibold text-ink-1",
+                )}
               >
-                <Icon size={13} />
+                <Icon aria-hidden />
                 {label}
-              </button>
+              </Button>
             ))}
             </div>
-            <button
-              type="button"
-              onClick={toggleInsights}
-              aria-label="Hide insights"
-              title="Hide insights"
-              className="ml-1 shrink-0 text-muted-foreground hover:text-foreground"
-            >
-              <PanelRightClose size={16} />
-            </button>
+            <IconButton label="Hide insights" onClick={toggleInsights} className="ml-1 size-7">
+              <PanelRightClose />
+            </IconButton>
           </div>
           {/* Both stay mounted: a docked conversation that unmounted on every tab
               switch would drop a streaming answer. */}
@@ -1910,84 +1860,73 @@ function DocumentReaderBase({ documentId, onBack, initialSectionId, initialChunk
               />
             ) : (
               <div className="flex h-full min-h-0 flex-col overflow-auto p-4">
-                <button
-                  type="button"
+                <Button
                   onClick={() => {
                     tabBefore.current = "note"
                     setDocNoteOpen(true)
                   }}
-                  className="mb-3 flex w-fit items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted transition-colors"
+                  className="mb-3 w-fit gap-1.5 px-3 [&_svg]:size-3.5"
                 >
-                  <StickyNote size={13} />
+                  <StickyNote aria-hidden />
                   New note
-                </button>
+                </Button>
                 {notesLoading ? (
                   <div className="space-y-2">
                     {Array.from({ length: 3 }).map((_, i) => (
-                      <div key={i} className="h-12 animate-pulse rounded bg-muted" />
+                      <div key={i} className="h-12 animate-pulse rounded-md bg-sunken" />
                     ))}
                   </div>
                 ) : notesError ? (
-                  <p className="text-xs text-destructive">Could not load notes for this document.</p>
+                  <p role="alert" className="text-caption text-negative-fg">Could not load notes for this document.</p>
                 ) : (docNotes?.length ?? 0) === 0 ? (
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-caption text-ink-2">
                     No notes on this document yet. Start one above.
                   </p>
                 ) : (
                   <ul data-testid="docked-notes-list" className="space-y-2">
                     {docNotes?.map((n) => (
-                      <li key={n.id} className="rounded-md border border-border transition-colors hover:border-muted-foreground/30">
+                      <li key={n.id} className="rounded-lg border border-hairline transition-colors hover:border-line-strong">
                         <div className="group flex items-center">
-                          <button
-                            type="button"
+                          <Button
+                            variant="ghost"
                             // A note opened from a document is edited beside it.
                             onClick={() => {
                               tabBefore.current = "note"
                               setOpenNoteId(n.id)
                             }}
-                            className="min-w-0 flex-1 rounded-tl-md px-3 py-2 text-left hover:bg-muted/50"
+                            className={cn(ROW_BUTTON, "rounded-none rounded-tl-lg py-2")}
                           >
-                            <p className="truncate text-xs text-foreground">
+                            <span className="truncate text-caption text-ink-1">
                               {n.title?.trim() || stripMarkdown(n.content).slice(0, 90) || "Untitled note"}
-                            </p>
-                          </button>
+                            </span>
+                          </Button>
                           {confirmingNoteId === n.id ? (
                             <span className="flex shrink-0 items-center gap-1 pr-2">
-                              <button
-                                type="button"
-                                onClick={() => setConfirmingNoteId(null)}
-                                className="rounded border border-border px-1.5 py-0.5 text-[10px] hover:bg-accent"
-                              >
+                              <Button onClick={() => setConfirmingNoteId(null)} className={TINY_ACTION}>
                                 Keep
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => void handleDeleteNote(n.id)}
-                                className="rounded bg-destructive px-1.5 py-0.5 text-[10px] font-medium text-destructive-foreground hover:bg-destructive/90"
-                              >
+                              </Button>
+                              <Button variant="danger" onClick={() => void handleDeleteNote(n.id)} className={TINY_ACTION}>
                                 Delete note
-                              </button>
+                              </Button>
                             </span>
                           ) : (
-                            <button
-                              type="button"
+                            <IconButton
+                              label="Delete this note"
                               onClick={() => setConfirmingNoteId(n.id)}
-                              className="mr-1 shrink-0 rounded p-1.5 text-muted-foreground opacity-0 transition-opacity hover:text-destructive focus:opacity-100 group-hover:opacity-100"
-                              title="Delete this note"
-                              aria-label="Delete this note"
+                              className="mr-1 size-6 shrink-0 opacity-0 transition-opacity hover:text-danger focus-visible:opacity-100 group-hover:opacity-100 [&_svg]:size-3"
                             >
-                              <Trash2 size={12} />
-                            </button>
+                              <Trash2 />
+                            </IconButton>
                           )}
                         </div>
                         {n.section_id && (
-                          <button
-                            type="button"
+                          <Button
+                            variant="ghost"
                             onClick={() => goToSection(n.section_id!)}
-                            className="w-full truncate rounded-b-md border-t border-border/60 px-3 py-1 text-left text-[10px] text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+                            className={cn(ROW_BUTTON, "w-full rounded-none rounded-b-lg border-t border-hairline py-1 text-eyebrow tracking-normal")}
                           >
-                            Go to {sectionMap.get(n.section_id)?.heading ?? "the passage"}
-                          </button>
+                            <span className="truncate">Go to {sectionMap.get(n.section_id)?.heading ?? "the passage"}</span>
+                          </Button>
                         )}
                       </li>
                     ))}

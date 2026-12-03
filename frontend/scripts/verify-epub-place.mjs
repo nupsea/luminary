@@ -112,12 +112,12 @@ async function run() {
 
   // A hidden Book View has no layout, and once saved its last block as the place.
   const beforeHiding = pos.last_epub_block_index
-  await page.getByRole("button", { name: "Read", exact: true }).first().click()
+  await page.getByRole("tab", { name: "Read", exact: true }).first().click()
   await settle()
   pos = await (await api("/position")).json()
   check("hiding the Book View leaves the saved place alone", pos.last_epub_block_index === beforeHiding,
     `block ${beforeHiding} -> ${pos.last_epub_block_index}`)
-  await page.getByRole("button", { name: "Book View", exact: true }).first().click()
+  await page.getByRole("tab", { name: "Book View", exact: true }).first().click()
   await settle()
 
   await page.getByRole("button", { name: "Bookmark this place" }).click()
