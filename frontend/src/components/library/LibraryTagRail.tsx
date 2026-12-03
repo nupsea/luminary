@@ -4,9 +4,11 @@ import { useMemo, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { toast } from "sonner"
 
+import { Button } from "@/components/ui/button"
+import { Chip } from "@/components/ui/chip"
+import { Notice } from "@/components/ui/notice"
 import { Skeleton } from "@/components/ui/skeleton"
 import { apiGet, apiPost } from "@/lib/apiClient"
-import { cn } from "@/lib/utils"
 import { useAppStore } from "@/store"
 
 interface TagRow {
@@ -98,27 +100,25 @@ export function LibraryTagRail({
   const tags = filtered
 
   return (
-    <aside className="flex flex-col gap-2 rounded-lg border border-border bg-card p-3">
+    <aside className="flex flex-col gap-2 rounded-xl border border-hairline bg-raised p-3">
       <div className="flex items-center justify-between">
         <h3 className="lum-eyebrow">Tags</h3>
         {activeTag && (
-          <button
-            onClick={() => onSelect(null)}
-            className="text-[11px] text-muted-foreground hover:text-foreground underline-offset-2 hover:underline"
-          >
+          <Button variant="ghost" onClick={() => onSelect(null)} className="h-6 px-1.5 text-caption">
             Clear
-          </button>
+          </Button>
         )}
       </div>
 
       {!isLoading && !isError && allTags.length > collapsedLimit && (
         <div className="relative">
-          <Search size={11} className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <Search size={12} aria-hidden className="absolute left-2 top-1/2 -translate-y-1/2 text-ink-3" />
           <input
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             placeholder={`Search ${allTags.length} tags…`}
-            className="w-full rounded-md border border-border bg-background py-1 pl-6 pr-2 text-[11px] focus:border-primary focus:outline-none"
+            aria-label="Search tags"
+            className="h-7 w-full rounded-md border border-hairline bg-sunken pl-7 pr-2 text-caption text-ink-1 placeholder:text-ink-3 focus:border-focus focus:outline-none"
           />
         </div>
       )}
@@ -132,24 +132,21 @@ export function LibraryTagRail({
       )}
 
       {isError && (
-        <div className="flex flex-col gap-2 rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
-          <span>Could not load tags</span>
-          <button
-            onClick={() => void refetch()}
-            className="self-start rounded border border-amber-300 bg-white px-2 py-0.5 text-xs text-amber-700 hover:bg-amber-50 dark:border-amber-800 dark:bg-transparent dark:text-amber-300 dark:hover:bg-amber-900/40"
-          >
-            Retry
-          </button>
-        </div>
+        <Notice
+          className="px-2 py-1.5 text-caption"
+          action={<Button onClick={() => void refetch()} className="h-6 px-2 text-caption">Retry</Button>}
+        >
+          Could not load tags
+        </Notice>
       )}
 
       {!isLoading && !isError && allTags.length === 0 && (
         <div className="flex flex-col gap-2 py-1">
-          <p className="text-xs text-muted-foreground">No tags yet</p>
-          <button
+          <p className="text-caption text-ink-2">No tags yet</p>
+          <Button
             onClick={() => retagAll.mutate()}
             disabled={retagAll.isPending || retagDone}
-            className="self-start rounded-md border border-border bg-background px-2 py-1 text-[11px] text-foreground/80 hover:bg-accent disabled:opacity-60"
+            className="h-7 self-start px-2 text-caption"
             title="Run auto-tagger across every completed document. Uses graph entities (no LLM calls for the entity path)."
           >
             {retagAll.isPending
@@ -157,12 +154,12 @@ export function LibraryTagRail({
               : retagDone
                 ? "Job queued — tags appear shortly"
                 : "Auto-tag all documents"}
-          </button>
+          </Button>
         </div>
       )}
 
       {!isLoading && !isError && allTags.length > 0 && tags.length === 0 && isFiltering && (
-        <p className="py-1 text-[11px] text-muted-foreground">
+        <p className="py-1 text-caption text-ink-2">
           No tags match &ldquo;{filter}&rdquo;.
         </p>
       )}
@@ -179,7 +176,7 @@ export function LibraryTagRail({
               />
             ))}
             {overflow && (
-              <span className="text-[11px] text-muted-foreground hover:text-foreground underline-offset-2 hover:underline">
+              <span className="text-caption text-ink-2 underline-offset-2 hover:text-ink-1 hover:underline">
                 show all {tags.length} →
               </span>
             )}
@@ -200,22 +197,20 @@ export function LibraryTagRail({
       )}
 
       {activeTag && crossCounts && crossCounts.note_count > 0 && (
-        <button
-          type="button"
+        <Button
+          variant="ghost"
           onClick={() => {
             // Set the store tag so Notes' tree highlights it on arrival
             // and the notes list pre-filters; nav follows.
             setActiveTagInStore(activeTag)
             navigate(`/notes?tag=${encodeURIComponent(activeTag)}`, { state: { from: "/library" } })
           }}
-          className="mt-1 flex items-center gap-1 self-start rounded-md border border-dashed border-border bg-background px-2 py-1 text-[11px] text-muted-foreground hover:border-primary/40 hover:text-foreground"
+          className="mt-1 h-7 gap-1 self-start border border-dashed border-hairline px-2 text-caption [&_svg]:size-3"
           title={`Open Notes filtered to #${activeTag}`}
         >
-          <span>
-            Also in {crossCounts.note_count} note{crossCounts.note_count === 1 ? "" : "s"}
-          </span>
-          <ArrowRight size={11} />
-        </button>
+          Also in {crossCounts.note_count} note{crossCounts.note_count === 1 ? "" : "s"}
+          <ArrowRight aria-hidden />
+        </Button>
       )}
     </aside>
   )
@@ -231,25 +226,14 @@ function TagChip({
   onSelect: (tag: string | null) => void
 }) {
   return (
-    <button
+    <Chip
+      selected={active}
+      count={tag.scoped_count}
       onClick={() => onSelect(active ? null : tag.id)}
-      className={cn(
-        "flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs transition-colors",
-        active
-          ? "border-primary bg-primary/15 text-primary"
-          : "border-border bg-background text-foreground/80 hover:bg-accent",
-      )}
-      title={`${tag.scoped_count} document${tag.scoped_count === 1 ? "" : "s"} (${tag.usage_count} total)`}
+      tip={`${tag.scoped_count} document${tag.scoped_count === 1 ? "" : "s"} (${tag.usage_count} total)`}
+      className="h-6 px-2 text-caption"
     >
-      <span className="truncate max-w-[12rem]">{tag.id}</span>
-      <span
-        className={cn(
-          "rounded-full px-1 text-[10px]",
-          active ? "text-primary/80" : "text-muted-foreground",
-        )}
-      >
-        {tag.scoped_count}
-      </span>
-    </button>
+      <span className="max-w-48 truncate">{tag.id}</span>
+    </Chip>
   )
 }
