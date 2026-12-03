@@ -380,7 +380,8 @@ export default function Viz() {
 
   return (
     <VizErrorBoundary>
-      <div className="flex h-full flex-col bg-canvas" style={{ height: "100vh", overflow: "hidden" }}>
+      {/* Fills the shell's main, never the viewport: 100vh ran the canvas under the phone nav. */}
+      <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-canvas">
 
         <HeaderBar
           viewModes={viewModes}
@@ -422,7 +423,7 @@ export default function Viz() {
 
         <div className="flex flex-1 overflow-hidden" style={{ minHeight: 0 }}>
           {viewMode !== "tags" && (
-            <aside className="hidden w-64 shrink-0 border-r border-hairline sm:flex sm:flex-col">{sidebar}</aside>
+            <aside className="hidden w-72 shrink-0 border-r border-hairline sm:flex sm:flex-col">{sidebar}</aside>
           )}
 
           <VizCanvas

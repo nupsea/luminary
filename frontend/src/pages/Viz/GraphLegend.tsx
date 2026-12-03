@@ -49,12 +49,14 @@ export function GraphLegend({ showRetention, hasGraph, typeCounts }: GraphLegend
           .filter(([t]) => t !== "cluster" && t !== "note")
           .sort((a, b) => b[1] - a[1])
           .slice(0, 8)
-          .map(([type, count]) => (
-            <Swatch
-              key={type}
-              color={TYPE_COLORS[type as EntityType] ?? DEFAULT_COLOR}
-              label={`${type.toLowerCase().replace(/_/g, " ")} (${count})`}
-            />
+          .map(([type, count], i) => (
+            // A phone shows the four largest types, so the legend never covers half the graph.
+            <span key={type} className={i >= 4 ? "max-sm:hidden" : undefined}>
+              <Swatch
+                color={TYPE_COLORS[type as EntityType] ?? DEFAULT_COLOR}
+                label={`${type.toLowerCase().replace(/_/g, " ")} (${count})`}
+              />
+            </span>
           ))}
       </div>
     </div>
