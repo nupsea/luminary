@@ -34,11 +34,11 @@ describe("applySearchTerm", () => {
   })
 
   it("still marks body text that sits alongside an annotation mark", () => {
-    const withAnnotation = `alpha <mark class="bg-yellow-200">beta</mark> alpha`
+    const withAnnotation = `alpha <mark class="bg-mark-yellow">beta</mark> alpha`
     const out = applySearchTerm(withAnnotation, "alpha")
-    expect(out.match(/<mark class="bg-sky/g)).toHaveLength(2)
+    expect(out.split(`<mark class="${SEARCH_MARK_CLASS}">`)).toHaveLength(3)
     // The annotation mark survives intact.
-    expect(out).toContain(`<mark class="bg-yellow-200">beta</mark>`)
+    expect(out).toContain(`<mark class="bg-mark-yellow">beta</mark>`)
   })
 
   it("returns the input unchanged when the term is absent", () => {
@@ -168,8 +168,9 @@ describe("setActiveSearchMark", () => {
   })
 
   it("adds active classes to target index and removes from others", () => {
-    const classSet1 = new Set(["bg-sky-200"])
-    const classSet2 = new Set(["bg-sky-200"])
+    // mark1 starts active, as after a previous search step; moving on must clear all of it.
+    const classSet1 = new Set(["luminary-search-active-mark", "ring-2", "ring-caution", "bg-caution-soft", "text-caution-fg"])
+    const classSet2 = new Set(["bg-info-soft", "text-info-fg"])
     const mark1 = {
       classList: {
         add: (...cls: string[]) => cls.forEach((c) => classSet1.add(c)),
@@ -193,8 +194,9 @@ describe("setActiveSearchMark", () => {
     expect(res.total).toBe(2)
     expect(res.activeEl).toBe(mark2)
     expect(res.sectionId).toBe("beta")
-    expect(classSet2.has("ring-amber-500")).toBe(true)
-    expect(classSet1.has("ring-amber-500")).toBe(false)
+    expect(classSet2.has("ring-caution")).toBe(true)
+    expect(classSet2.has("bg-info-soft")).toBe(false)
+    expect([...classSet1].sort()).toEqual(["bg-info-soft", "text-info-fg"])
   })
 })
 

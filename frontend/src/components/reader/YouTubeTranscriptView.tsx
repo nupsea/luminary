@@ -7,6 +7,7 @@ import { TranscriptFixForm } from "./TranscriptFixForm"
 import type { ChunkItem, DocumentDetail } from "./types"
 import { relativeDate } from "@/components/library/utils"
 import { cn } from "@/lib/utils"
+import { Button, IconButton } from "@/components/ui/button"
 import { CITATION_MARK_TOKEN, formatTimestamp, settleIntoView } from "@/lib/citation"
 import { usePanelZoomStore } from "@/store/panelZoomStore"
 
@@ -34,7 +35,7 @@ function highlightText(text: string, term: string): React.ReactNode {
   while (idx >= 0) {
     if (idx > cursor) parts.push(text.slice(cursor, idx))
     parts.push(
-      <mark key={idx} className="bg-yellow-200/80 dark:bg-yellow-500/40 rounded-sm px-0.5">
+      <mark key={idx} className="rounded-sm bg-info-soft px-0.5 text-info-fg">
         {text.slice(idx, idx + term.length)}
       </mark>
     )
@@ -193,13 +194,14 @@ export function YouTubeTranscriptView({
             <span title={correctionsTitle || undefined}>{sourceLabel}</span>
           )}
           {(doc.stage === "complete" || doc.stage === "enriching") && !fixOpen && (
-            <button
+            <Button
+              variant="ghost"
               onClick={openFix}
-              className="inline-flex items-center gap-1 text-primary hover:underline"
+              className="h-auto gap-1 px-0 text-caption text-ink-1 hover:bg-transparent hover:underline [&_svg]:size-3"
             >
-              <PenLine size={11} />
+              <PenLine aria-hidden />
               Fix a term
-            </button>
+            </Button>
           )}
         </div>
         {fixOpen && (
@@ -228,17 +230,14 @@ export function YouTubeTranscriptView({
               {matchingChunkIds?.size ?? 0} match{matchingChunkIds?.size !== 1 ? "es" : ""}
             </span>
           )}
-          <button
-            onClick={closeSearch}
-            className="text-muted-foreground hover:text-foreground"
-          >
-            <X size={14} />
-          </button>
+          <IconButton label="Close search" onClick={closeSearch} className="size-6 [&_svg]:size-3.5">
+            <X />
+          </IconButton>
         </div>
       )}
 
       {/* Transcript content */}
-      <div ref={contentRef} style={{ fontSize: `${readerZoom * 0.875}rem` }} className="flex-1 overflow-auto px-8 py-6">
+      <div ref={contentRef} style={{ fontSize: `${readerZoom * 0.875}rem` }} className="flex-1 overflow-auto px-4 py-6 sm:px-8">
         <div className="max-w-3xl mx-auto">
           {isLoading && (
             <div className="flex items-center justify-center py-12">
@@ -276,8 +275,7 @@ export function YouTubeTranscriptView({
                       // One element per chunk, so the citation is marked by id, not by
                       // matching words. It stays until the next citation: the reader is still reading.
                       chunk.id === citedChunkId &&
-                        `${CITATION_MARK_TOKEN} -mx-2 rounded-md bg-amber-200/70 px-2 py-1 ` +
-                          "ring-1 ring-amber-400/60 dark:bg-amber-500/25 dark:ring-amber-400/40",
+                        `${CITATION_MARK_TOKEN} -mx-2 rounded-md bg-caution-soft px-2 py-1 ring-1 ring-caution/50`,
                     )}
                   >
                     {chunk.start_time != null && (

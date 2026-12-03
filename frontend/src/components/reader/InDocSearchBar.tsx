@@ -3,6 +3,9 @@ import { useEffect, useRef, useState } from "react"
 
 import { useDebounce } from "@/hooks/useDebounce"
 import { apiGet } from "@/lib/apiClient"
+import { IconButton } from "@/components/ui/button"
+
+const BAR_ICON = "size-6 shrink-0 [&_svg]:size-3"
 
 export interface DocumentSectionSearchResult {
   section_id: string
@@ -113,7 +116,7 @@ export function InDocSearchBar({
 
   return (
     <div className="mb-3 flex flex-col gap-1">
-      <div className="flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1">
+      <div className="flex items-center gap-1 rounded-md border border-hairline bg-raised px-2 py-0.5 focus-within:ring-2 focus-within:ring-focus">
         {loading ? (
           <Loader2 size={12} className="shrink-0 animate-spin text-muted-foreground" />
         ) : (
@@ -146,61 +149,38 @@ export function InDocSearchBar({
             : `section ${hitIndex + 1} of ${totalHits}`
 
           return (
-            <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+            <span role="status" className="shrink-0 text-caption tabular-nums text-ink-2">
               {label}
             </span>
           )
         })()}
         {(totalHits > 0 || (totalMatches !== undefined && totalMatches > 0)) && (
           <>
-            <button
+            <IconButton
+              label={totalMatches !== undefined && totalMatches > 0 ? "Previous match (Shift+Enter)" : "Previous matching section"}
               onClick={onPrev}
-              title={
-                totalMatches !== undefined && totalMatches > 0
-                  ? "Previous match (Shift+Enter)"
-                  : "Previous matching section"
-              }
-              className="shrink-0 text-muted-foreground hover:text-foreground"
-              aria-label={
-                totalMatches !== undefined && totalMatches > 0
-                  ? "Previous match"
-                  : "Previous matching section"
-              }
+              className={BAR_ICON}
             >
-              <ChevronUp size={12} />
-            </button>
-            <button
+              <ChevronUp />
+            </IconButton>
+            <IconButton
+              label={totalMatches !== undefined && totalMatches > 0 ? "Next match (Enter)" : "Next matching section"}
               onClick={onNext}
-              title={
-                totalMatches !== undefined && totalMatches > 0
-                  ? "Next match (Enter)"
-                  : "Next matching section"
-              }
-              className="shrink-0 text-muted-foreground hover:text-foreground"
-              aria-label={
-                totalMatches !== undefined && totalMatches > 0
-                  ? "Next match"
-                  : "Next matching section"
-              }
+              className={BAR_ICON}
             >
-              <ChevronDown size={12} />
-            </button>
+              <ChevronDown />
+            </IconButton>
           </>
         )}
-        <button
-          onClick={onClose}
-          title="Close search"
-          className="shrink-0 text-muted-foreground hover:text-foreground"
-          aria-label="Close search"
-        >
-          <X size={12} />
-        </button>
+        <IconButton label="Close search" onClick={onClose} className={BAR_ICON}>
+          <X />
+        </IconButton>
       </div>
       {error && (
-        <p className="text-xs text-destructive">{error}</p>
+        <p role="alert" className="text-caption text-negative-fg">{error}</p>
       )}
       {!loading && !error && debouncedQuery.trim() && totalHits === 0 && (
-        <p className="text-xs text-muted-foreground">No matches in this document</p>
+        <p className="text-caption text-ink-2">No matches in this document</p>
       )}
     </div>
   )

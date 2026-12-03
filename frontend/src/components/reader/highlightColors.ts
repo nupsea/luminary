@@ -4,8 +4,8 @@
  */
 
 export const COLOR_CLASSES: Record<string, string> = {
-  yellow: "bg-yellow-200 dark:bg-yellow-900/50",
-  green: "bg-green-200 dark:bg-green-900/50",
-  blue: "bg-blue-200 dark:bg-blue-900/50",
-  pink: "bg-pink-200 dark:bg-pink-900/50",
+  yellow: "bg-mark-yellow dark:bg-mark-yellow/50",
+  green: "bg-mark-green dark:bg-mark-green/50",
+  blue: "bg-mark-blue dark:bg-mark-blue/50",
+  pink: "bg-mark-pink dark:bg-mark-pink/50",
 }

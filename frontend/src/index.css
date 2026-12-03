@@ -57,6 +57,13 @@
     --lum-chart-6: 337 35.4% 47.3%;
     --lum-chart-7: 95 29.1% 43.1%;
     --lum-chart-8: 220 8.9% 46.1%;
+    /* Highlighter marks: the user picks them by name, so each keeps its hue in both themes */
+    --lum-mark-yellow: 53 98% 77%;
+    --lum-mark-green: 141 79% 85%;
+    --lum-mark-blue: 213 97% 87%;
+    --lum-mark-pink: 326 85% 90%;
+    /* The reader's optional "Paper" background */
+    --lum-paper: 43 58.3% 95.3%;
 
     /* shadcn names, kept as aliases so untouched components follow the tokens */
     --background: var(--lum-canvas);
@@ -193,6 +200,11 @@
     --lum-chart-6: 337 45% 66%;
     --lum-chart-7: 95 30% 58%;
     --lum-chart-8: 217 17.5% 65.3%;
+    --lum-mark-yellow: 28 73% 26%;
+    --lum-mark-green: 144 61% 20%;
+    --lum-mark-blue: 224 64% 33%;
+    --lum-mark-pink: 336 69% 30%;
+    --lum-paper: 30 8% 9.8%;
     /* Headings sit a touch above body so they read as structure without glare. */
     --heading: 213 22% 88%;
   }

@@ -1,6 +1,7 @@
 import { Pause, Play } from "lucide-react"
 import type React from "react"
 
+import { IconButton } from "@/components/ui/button"
 import { formatMmSs } from "./mediaUtils"
 
 interface AudioMiniPlayerProps {
@@ -38,13 +39,15 @@ export function AudioMiniPlayer({
         onEnded={onEnded}
       />
 
-      <button
+      <IconButton
+        label={playing ? "Pause" : "Play"}
+        tooltip={false}
+        variant="primary"
         onClick={onPlayPause}
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground hover:bg-primary/90"
-        aria-label={playing ? "Pause" : "Play"}
+        className="rounded-full [&_svg]:size-3.5"
       >
-        {playing ? <Pause size={14} /> : <Play size={14} />}
-      </button>
+        {playing ? <Pause /> : <Play />}
+      </IconButton>
 
       <span className="w-10 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
         {formatMmSs(currentTime)}

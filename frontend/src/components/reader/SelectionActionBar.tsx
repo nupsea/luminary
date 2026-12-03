@@ -19,10 +19,10 @@ export type ExplainMode = "define" | "plain" | "eli5" | "analogy"
 export type HighlightColor = "yellow" | "green" | "blue" | "pink"
 
 const HIGHLIGHT_SWATCHES: { color: HighlightColor; bg: string }[] = [
-  { color: "yellow", bg: "bg-yellow-300" },
-  { color: "green", bg: "bg-green-300" },
-  { color: "blue", bg: "bg-blue-300" },
-  { color: "pink", bg: "bg-pink-300" },
+  { color: "yellow", bg: "bg-mark-yellow" },
+  { color: "green", bg: "bg-mark-green" },
+  { color: "blue", bg: "bg-mark-blue" },
+  { color: "pink", bg: "bg-mark-pink" },
 ]
 
 export interface SourceRef {

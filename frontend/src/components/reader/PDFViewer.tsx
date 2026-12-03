@@ -9,6 +9,13 @@ import { useIsDark } from "@/hooks/useIsDark"
 import { useResizablePanel } from "@/hooks/useResizablePanel"
 import { PanelResizer } from "./PanelResizer"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Button, IconButton } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
+
+const TOOL = "size-7"
+const TOC_ITEM = "h-auto w-full justify-start px-2 py-1 text-left text-caption font-normal"
+const TOC_ACTIVE = "bg-hover font-medium text-ink-1"
+const ZOOM_ITEM = "h-7 w-full justify-start px-3 text-caption font-normal"
 import { toast } from "sonner"
 import { registerCustomZoomHandler } from "@/store/panelZoomStore"
 import type { AnnotationItem, SectionItem } from "./types"
@@ -778,34 +785,25 @@ export const PDFViewer = forwardRef<PDFViewerHandle, PDFViewerProps>(
     return (
       <div data-zoom-panel="reader" className="flex h-full">
         {toc.collapsed ? (
-          <button
-            type="button"
+          <IconButton
+            label="Show contents"
             onClick={toc.toggle}
-            aria-label="Show contents"
-            title="Show contents"
-            className="flex h-full w-8 shrink-0 items-start justify-center border-r pt-3 text-muted-foreground hover:bg-accent hover:text-foreground"
+            className="h-full w-8 shrink-0 items-start rounded-none border-r border-hairline pt-3 max-sm:hidden"
           >
-            <PanelLeftOpen size={16} />
-          </button>
+            <PanelLeftOpen />
+          </IconButton>
         ) : (
         <div
-          className="shrink-0 border-r overflow-y-auto p-2"
+          // Below sm the Sections tab is the contents; a sidebar would leave the page no room.
+          className="shrink-0 overflow-y-auto border-r border-hairline p-2 max-sm:hidden"
           ref={attachToc}
           style={{ width: toc.width }}
         >
           <div className="mb-2 flex items-center justify-between px-1">
-            <p className="text-xs font-semibold uppercase text-muted-foreground">
-              Contents
-            </p>
-            <button
-              type="button"
-              onClick={toc.toggle}
-              aria-label="Hide contents"
-              title="Hide contents"
-              className="text-muted-foreground hover:text-foreground"
-            >
-              <PanelLeftClose size={14} />
-            </button>
+            <p className="lum-eyebrow">Contents</p>
+            <IconButton label="Hide contents" onClick={toc.toggle} className="size-6 [&_svg]:size-3.5">
+              <PanelLeftClose />
+            </IconButton>
           </div>
           {useOutline ? (
             <ul className="space-y-0.5">
@@ -822,26 +820,23 @@ export const PDFViewer = forwardRef<PDFViewerHandle, PDFViewerProps>(
                 }
                 return (
                   <li key={`outline-${idx}`}>
-                    <button
-                      className={`w-full text-left text-xs px-2 py-1 rounded truncate ${isActive
-                          ? "bg-accent text-foreground font-medium"
-                          : navigable
-                            ? "text-muted-foreground hover:bg-accent"
-                            : "text-muted-foreground/50 cursor-default"
-                        }`}
+                    <Button
+                      variant="ghost"
+                      aria-current={isActive ? "page" : undefined}
+                      className={cn(TOC_ITEM, isActive && TOC_ACTIVE, !navigable && "disabled:opacity-50")}
                       style={{ paddingLeft: `${(entry.level - 1) * 8 + 8}px` }}
                       onClick={() => navigable && turnTo(entry.page)}
                       title={navigable ? `p.${entry.page} — ${entry.title}` : entry.title}
                       disabled={!navigable}
                     >
-                      {entry.title}
-                    </button>
+                      <span className="truncate">{entry.title}</span>
+                    </Button>
                   </li>
                 )
               })}
             </ul>
           ) : tocSections.length === 0 ? (
-            <p className="text-xs text-muted-foreground px-1">No sections</p>
+            <p className="px-1 text-caption text-ink-2">No sections</p>
           ) : (() => {
             const hasPageNums = tocSections.some((s) => s.page_start > 0)
             // Normalize levels: shift so the minimum level present = 1.
@@ -862,18 +857,19 @@ export const PDFViewer = forwardRef<PDFViewerHandle, PDFViewerProps>(
                       : idx === tocSections.length - 1 || Math.max(1, Math.round(((idx + 2) / tocSections.length) * totalPages)) > currentPage)
                   return (
                     <li key={sec.id}>
-                      <button
-                        className={`w-full text-left text-xs px-2 py-1 rounded hover:bg-accent truncate ${isActive ? "bg-accent text-foreground font-medium" : "text-muted-foreground"
-                          }`}
+                      <Button
+                        variant="ghost"
+                        aria-current={isActive ? "page" : undefined}
+                        className={cn(TOC_ITEM, isActive && TOC_ACTIVE)}
                         style={{ paddingLeft: `${(displayLevel - 1) * 8 + 8}px` }}
                         onClick={() => turnTo(targetPage)}
                         title={hasPageNums ? `p.${targetPage} -- ${sec.heading}` : `~p.${targetPage} -- ${sec.heading}`}
                       >
-                        {sec.heading}
+                        <span className="truncate">{sec.heading}</span>
                         {!hasPageNums && (
-                          <span className="ml-1 text-muted-foreground opacity-60">~p.{targetPage}</span>
+                          <span className="ml-1 shrink-0 text-ink-3">~p.{targetPage}</span>
                         )}
-                      </button>
+                      </Button>
                     </li>
                   )
                 })}
@@ -883,11 +879,13 @@ export const PDFViewer = forwardRef<PDFViewerHandle, PDFViewerProps>(
         </div>
         )}
         {!toc.collapsed && (
-          <PanelResizer
-            onPointerDown={toc.onPointerDown}
-            dragging={toc.dragging}
-            label="Resize contents panel"
-          />
+          <div className="contents max-sm:hidden">
+            <PanelResizer
+              onPointerDown={toc.onPointerDown}
+              dragging={toc.dragging}
+              label="Resize contents panel"
+            />
+          </div>
         )}
 
         {/* Main viewer */}
@@ -941,23 +939,22 @@ export const PDFViewer = forwardRef<PDFViewerHandle, PDFViewerProps>(
           </div>
 
           {/* Toolbar (moved to bottom) */}
-          <div className="flex items-center gap-1 px-3 py-1.5 border-t bg-background flex-shrink-0">
-            <button
-              className="p-1 rounded hover:bg-accent disabled:opacity-40"
+          <div className="flex shrink-0 items-center gap-1 border-t border-hairline bg-raised px-3 py-1">
+            <IconButton
+              label="Previous page (←)"
               onClick={() => turnTo(currentPage - 1)}
               disabled={currentPage <= 1}
-              title="Previous page (←)"
-              aria-label="Previous page"
+              className={TOOL}
             >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
+              <ChevronLeft />
+            </IconButton>
             <input
               // Text, not number: a printed page can be `xiv`, which a numeric
               // field cannot hold. The spinner arrows go with it; the prev/next
               // chevrons on either side already do that job.
               type="text"
               // w-12 clipped a three-digit sheet: a 386-page book showed "34".
-              className="w-16 text-center text-sm tabular-nums border rounded px-1 py-0.5"
+              className="h-7 w-16 rounded-md border border-hairline bg-raised px-1 text-center text-ui tabular-nums text-ink-1 focus:outline-none focus:ring-2 focus:ring-focus"
               value={pageInput}
               onChange={(e) => handlePageInputChange(e.target.value)}
               onBlur={commitPageInputNow}
@@ -965,132 +962,116 @@ export const PDFViewer = forwardRef<PDFViewerHandle, PDFViewerProps>(
               title="Sheet number, or p19 for the page printed 19"
               aria-label="Current page: a sheet number, or p19 for the page printed 19"
             />
-            <span className="text-xs text-muted-foreground tabular-nums">/ {totalPages}</span>
+            <span className="text-caption tabular-nums text-ink-2">/ {totalPages}</span>
             {printedLabel && (
               <span
-                className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium tabular-nums text-foreground/80"
+                className="rounded-sm bg-sunken px-1.5 py-0.5 text-caption font-medium tabular-nums text-ink-2"
                 title="The number printed on this page. The box counts sheets in the file, which a book's separately numbered front matter makes differ."
               >
                 p.{printedLabel}
               </span>
             )}
-            <button
-              className="p-1 rounded hover:bg-accent disabled:opacity-40"
+            <IconButton
+              label="Next page (→)"
               onClick={() => turnTo(currentPage + 1)}
               disabled={currentPage >= totalPages}
-              title="Next page (→)"
-              aria-label="Next page"
+              className={TOOL}
             >
-              <ChevronRight className="h-4 w-4" />
-            </button>
+              <ChevronRight />
+            </IconButton>
             {onBookmarkChange && (
               <>
-                <button
-                  className={`p-1 rounded hover:bg-accent ml-1 ${bookmarkPage === currentPage ? "text-red-600" : ""}`}
-                  onClick={() => onBookmarkChange(bookmarkPage === currentPage ? null : currentPage)}
-                  title={bookmarkPage === currentPage ? "Remove bookmark" : bookmarkPage != null ? "Move bookmark to this page" : "Bookmark this page"}
-                  aria-label={bookmarkPage === currentPage ? "Remove bookmark" : "Bookmark this page"}
+                <IconButton
+                  label={bookmarkPage === currentPage ? "Remove bookmark" : bookmarkPage != null ? "Move bookmark to this page" : "Bookmark this page"}
                   aria-pressed={bookmarkPage === currentPage}
+                  onClick={() => onBookmarkChange(bookmarkPage === currentPage ? null : currentPage)}
+                  className={cn(TOOL, "ml-1", bookmarkPage === currentPage && "text-brand")}
                 >
-                  <Bookmark className="h-4 w-4" fill={bookmarkPage === currentPage ? "currentColor" : "none"} />
-                </button>
+                  <Bookmark fill={bookmarkPage === currentPage ? "currentColor" : "none"} />
+                </IconButton>
                 {bookmarkPage != null && bookmarkPage !== currentPage && (
-                  <button
-                    className="flex items-center gap-0.5 rounded px-1 py-0.5 text-xs font-medium tabular-nums text-red-600 hover:bg-accent"
+                  <Button
+                    variant="ghost"
                     onClick={() => turnTo(bookmarkPage)}
                     title={`Go to your bookmark (sheet ${bookmarkPage})`}
                     aria-label={`Go to your bookmark, sheet ${bookmarkPage}`}
+                    className="h-7 gap-0.5 px-1 text-caption tabular-nums text-brand [&_svg]:size-3.5"
                   >
-                    <Bookmark className="h-3.5 w-3.5" fill="currentColor" />
+                    <Bookmark aria-hidden fill="currentColor" />
                     {bookmarkPage}
-                  </button>
+                  </Button>
                 )}
               </>
             )}
-            <button
-              className="p-1 rounded hover:bg-accent ml-1"
-              onClick={() => setSearchOpen((v) => !v)}
-              title="Search in PDF (Ctrl+F)"
-              aria-label="Search in PDF"
-            >
-              <Search className="h-4 w-4" />
-            </button>
-            <button
-              className="p-1 rounded hover:bg-accent"
-              onClick={() => setDarkPage((v) => !v)}
-              title={darkPage ? "Show original page colors" : "Dark page (invert)"}
-              aria-label="Toggle dark page"
+            <IconButton label="Search in PDF (Ctrl+F)" aria-pressed={searchOpen} onClick={() => setSearchOpen((v) => !v)} className={cn(TOOL, "ml-1")}>
+              <Search />
+            </IconButton>
+            <IconButton
+              label={darkPage ? "Show original page colors" : "Dark page (invert)"}
               aria-pressed={darkPage}
+              onClick={() => setDarkPage((v) => !v)}
+              className={TOOL}
             >
-              {darkPage ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-            </button>
+              {darkPage ? <Sun /> : <Moon />}
+            </IconButton>
             {/* Zoom, as every PDF reader does it: the two common actions are one
                 click each and always visible, and the percentage opens the
                 presets. The old control was a popover slider capped at 200%,
                 which could not even represent the 287% that auto-fit produces --
                 so it showed a value it could not restore. */}
             <div className="ml-auto flex items-center gap-0.5" ref={zoomPopoverRef}>
-              <button
-                className="p-1 rounded hover:bg-accent disabled:opacity-40"
+              <IconButton
+                label="Zoom out (Ctrl -)"
                 onClick={() => { setZoomMode("manual"); setZoom(stepZoom(zoom, -1)) }}
                 disabled={zoom <= ZOOM_STOPS[0]}
-                title="Zoom out (Ctrl -)"
-                aria-label="Zoom out"
+                className={TOOL}
               >
-                <Minus className="h-4 w-4" />
-              </button>
+                <Minus />
+              </IconButton>
               <div className="relative">
-                <button
-                  className="min-w-[3.25rem] rounded px-1.5 py-1 text-xs tabular-nums hover:bg-accent"
+                <Button
+                  variant="ghost"
                   onClick={() => setZoomOpen((v) => !v)}
                   title="Zoom presets"
                   aria-label="Zoom presets"
                   aria-expanded={zoomOpen}
+                  className="h-7 min-w-14 px-1.5 text-caption font-normal tabular-nums"
                 >
                   {Math.round(zoom * 100)}%
-                </button>
+                </Button>
                 {zoomOpen && (
-                  <div className="absolute right-0 bottom-full mb-2 z-30 min-w-[9rem] overflow-hidden rounded-md border bg-background py-1 shadow-md">
-                    <button
-                      className="block w-full px-3 py-1.5 text-left text-xs hover:bg-accent"
-                      onClick={() => { setZoomMode("readable"); void fitTo("readable"); setZoomOpen(false) }}
-                    >
+                  <div className="absolute bottom-full right-0 z-30 mb-2 flex min-w-36 flex-col overflow-hidden rounded-lg border border-hairline bg-raised p-1 shadow-overlay">
+                    <Button variant="ghost" className={ZOOM_ITEM} onClick={() => { setZoomMode("readable"); void fitTo("readable"); setZoomOpen(false) }}>
                       Readable
-                    </button>
-                    <button
-                      className="block w-full px-3 py-1.5 text-left text-xs hover:bg-accent"
-                      onClick={() => { setZoomMode("manual"); fitToWidth(); setZoomOpen(false) }}
-                    >
+                    </Button>
+                    <Button variant="ghost" className={ZOOM_ITEM} onClick={() => { setZoomMode("manual"); fitToWidth(); setZoomOpen(false) }}>
                       Fit width
-                    </button>
-                    <button
-                      className="block w-full px-3 py-1.5 text-left text-xs hover:bg-accent"
-                      onClick={() => { setZoomMode("manual"); fitToPage(); setZoomOpen(false) }}
-                    >
+                    </Button>
+                    <Button variant="ghost" className={ZOOM_ITEM} onClick={() => { setZoomMode("manual"); fitToPage(); setZoomOpen(false) }}>
                       Fit page
-                    </button>
-                    <div className="my-1 border-t" />
+                    </Button>
+                    <div className="my-1 border-t border-hairline" />
                     {ZOOM_PRESETS.map((preset) => (
-                      <button
+                      <Button
                         key={preset}
-                        className="block w-full px-3 py-1.5 text-left text-xs tabular-nums hover:bg-accent"
+                        variant="ghost"
+                        className={cn(ZOOM_ITEM, "tabular-nums")}
                         onClick={() => { setZoomMode("manual"); setZoom(preset); setZoomOpen(false) }}
                       >
                         {Math.round(preset * 100)}%
-                      </button>
+                      </Button>
                     ))}
                   </div>
                 )}
               </div>
-              <button
-                className="p-1 rounded hover:bg-accent disabled:opacity-40"
+              <IconButton
+                label="Zoom in (Ctrl +)"
                 onClick={() => { setZoomMode("manual"); setZoom(stepZoom(zoom, 1)) }}
                 disabled={zoom >= ZOOM_STOPS[ZOOM_STOPS.length - 1]}
-                title="Zoom in (Ctrl +)"
-                aria-label="Zoom in"
+                className={TOOL}
               >
-                <Plus className="h-4 w-4" />
-              </button>
+                <Plus />
+              </IconButton>
             </div>
           </div>
         </div>
