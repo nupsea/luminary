@@ -11,8 +11,15 @@
 
 import { useState, useEffect } from "react"
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query"
-import { ExternalLink, RefreshCw, CheckCircle2, AlertCircle, Loader2 } from "lucide-react"
+import { ExternalLink, RefreshCw, CheckCircle2, AlertCircle, ChevronRight, Loader2 } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Notice } from "@/components/ui/notice"
 import { Skeleton } from "@/components/ui/skeleton"
+import { cn } from "@/lib/utils"
+
+const SMALL_ACTION = "h-7 gap-1 px-2 text-caption [&_svg]:size-3"
+const TIER_HEADING = "flex items-center gap-1 text-eyebrow font-semibold uppercase"
 
 import { apiGet, apiPost } from "@/lib/apiClient"
 
@@ -57,25 +64,20 @@ const QUALITY_LABEL: Record<SourceQuality, string> = {
   unknown: "Unknown",
 }
 
-const QUALITY_CLASS: Record<SourceQuality, string> = {
-  official_docs: "bg-green-100 text-green-800 dark:bg-green-950/40 dark:text-green-300",
-  spec: "bg-blue-100 text-blue-800 dark:bg-blue-950/40 dark:text-blue-300",
-  academic: "bg-purple-100 text-purple-800 dark:bg-purple-950/40 dark:text-purple-300",
-  encyclopedia: "bg-indigo-100 text-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-300",
-  wiki: "bg-gray-100 text-gray-800 dark:bg-gray-800/60 dark:text-gray-300",
-  tutorial: "bg-gray-100 text-gray-700 dark:bg-gray-800/60 dark:text-gray-300",
-  blog: "bg-gray-100 text-gray-600 dark:bg-gray-800/60 dark:text-gray-400",
-  unknown: "bg-gray-100 text-gray-500 dark:bg-gray-800/60 dark:text-gray-400",
+// Primary sources read as info; the rest stay neutral. The colour marks provenance, not truth.
+const QUALITY_VARIANT: Record<SourceQuality, "info" | "neutral"> = {
+  official_docs: "info",
+  spec: "info",
+  academic: "info",
+  encyclopedia: "neutral",
+  wiki: "neutral",
+  tutorial: "neutral",
+  blog: "neutral",
+  unknown: "neutral",
 }
 
 function QualityBadge({ quality }: { quality: SourceQuality }) {
-  return (
-    <span
-      className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${QUALITY_CLASS[quality]}`}
-    >
-      {QUALITY_LABEL[quality]}
-    </span>
-  )
+  return <Badge variant={QUALITY_VARIANT[quality]}>{QUALITY_LABEL[quality]}</Badge>
 }
 
 // Validation status badge
@@ -83,18 +85,18 @@ function QualityBadge({ quality }: { quality: SourceQuality }) {
 function ValidationBadge({ isValid, isValidating }: { isValid: boolean | null; isValidating: boolean }) {
   if (isValid === true) {
     return (
-      <span className="flex items-center gap-0.5 rounded bg-green-100 px-1.5 py-0.5 text-[10px] font-medium text-green-700 dark:bg-green-950/40 dark:text-green-300">
-        <CheckCircle2 size={9} />
+      <Badge variant="positive" className="gap-0.5">
+        <CheckCircle2 aria-hidden size={9} />
         Verified
-      </span>
+      </Badge>
     )
   }
   if (isValid === null) {
     return (
-      <span className="flex items-center gap-0.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
-        {isValidating ? <Loader2 size={9} className="animate-spin" /> : <AlertCircle size={9} />}
+      <Badge variant="caution" className="gap-0.5">
+        {isValidating ? <Loader2 aria-hidden size={9} className="animate-spin" /> : <AlertCircle aria-hidden size={9} />}
         {isValidating ? "Checking..." : "Unverified"}
-      </span>
+      </Badge>
     )
   }
   // is_valid === false -- shown in unavailable section, no badge needed inline
@@ -129,11 +131,11 @@ function ReferenceRow({
   }
 
   return (
-    <div className={`group flex flex-col gap-0.5 rounded-md border border-border p-2 text-xs ${unavailable ? "opacity-60" : ""}`}>
+    <div className={cn("group flex flex-col gap-0.5 rounded-lg border border-hairline p-2 text-caption", unavailable && "opacity-60")}>
       <div className="flex items-start justify-between gap-2">
         {unavailable ? (
-          <span className="flex min-w-0 items-center gap-1 font-medium text-muted-foreground line-through">
-            <ExternalLink size={11} className="shrink-0" />
+          <span className="flex min-w-0 items-center gap-1 font-medium text-ink-2 line-through">
+            <ExternalLink aria-hidden size={11} className="shrink-0" />
             <span className="truncate">{item.title}</span>
           </span>
         ) : (
@@ -141,9 +143,9 @@ function ReferenceRow({
             href={item.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex min-w-0 items-center gap-1 font-medium text-primary hover:underline"
+            className="flex min-w-0 items-center gap-1 font-medium text-ink-1 underline-offset-2 hover:underline"
           >
-            <ExternalLink size={11} className="shrink-0" />
+            <ExternalLink aria-hidden size={11} className="shrink-0 text-ink-3" />
             <span className="truncate">{item.title}</span>
           </a>
         )}
@@ -151,24 +153,24 @@ function ReferenceRow({
           <QualityBadge quality={item.source_quality} />
           <ValidationBadge isValid={item.is_valid} isValidating={isValidating} />
           {item.is_outdated && !unavailable && (
-            <button
+            <Button
               onClick={() => void handleRefresh()}
               title="Re-run extraction for this section"
-              className="flex items-center gap-0.5 rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-medium text-orange-700 hover:bg-orange-200 dark:bg-orange-950/40 dark:text-orange-300 dark:hover:bg-orange-900/50"
+              className="h-5 gap-0.5 border-caution/40 px-1.5 text-eyebrow tracking-normal text-caution-fg [&_svg]:size-2.5"
             >
-              <RefreshCw size={9} />
+              <RefreshCw aria-hidden />
               Outdated?
-            </button>
+            </Button>
           )}
         </div>
       </div>
       {item.term && (
-        <span className="text-[11px] text-muted-foreground">
-          Term: <span className="font-medium">{item.term}</span>
+        <span className="text-ink-2">
+          Term: <span className="font-medium text-ink-1">{item.term}</span>
         </span>
       )}
       {item.excerpt && !unavailable && (
-        <p className="text-[11px] text-muted-foreground line-clamp-2">{item.excerpt}</p>
+        <p className="line-clamp-2 text-ink-2">{item.excerpt}</p>
       )}
     </div>
   )
@@ -259,9 +261,7 @@ export function ReferencesPanel({ documentId }: ReferencesPanelProps) {
   // Error state
   if (isError) {
     return (
-      <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
-        References unavailable. Please try again later.
-      </div>
+      <Notice className="text-caption">References unavailable. Please try again later.</Notice>
     )
   }
 
@@ -269,8 +269,8 @@ export function ReferencesPanel({ documentId }: ReferencesPanelProps) {
   if (references.length === 0) {
     if (jobStatus === "pending" || jobStatus === "running") {
       return (
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <Loader2 size={12} className="animate-spin shrink-0" />
+        <div role="status" className="flex items-center gap-2 text-caption text-ink-2">
+          <Loader2 aria-hidden size={12} className="shrink-0 animate-spin" />
           Extracting references...
         </div>
       )
@@ -278,23 +278,23 @@ export function ReferencesPanel({ documentId }: ReferencesPanelProps) {
     if (jobStatus === "failed") {
       return (
         <div className="flex flex-col gap-2">
-          <p className="text-xs text-red-600">Reference extraction failed.</p>
-          <button
+          <p role="alert" className="text-caption text-negative-fg">Reference extraction failed.</p>
+          <Button
             onClick={() => {
               refreshMutation.mutate()
               void queryClient.invalidateQueries({ queryKey: ["doc-refs-job-status", documentId] })
             }}
             disabled={refreshMutation.isPending}
-            className="flex w-fit items-center gap-1 rounded-md border border-border px-2 py-1 text-[11px] font-medium text-muted-foreground hover:bg-accent disabled:opacity-50"
+            className={cn(SMALL_ACTION, "w-fit")}
           >
-            <RefreshCw size={11} className={refreshMutation.isPending ? "animate-spin" : ""} />
+            <RefreshCw aria-hidden className={refreshMutation.isPending ? "animate-spin" : ""} />
             Retry
-          </button>
+          </Button>
         </div>
       )
     }
     return (
-      <p className="text-xs text-muted-foreground">
+      <p className="text-caption text-ink-2">
         No references found for this document.
       </p>
     )
@@ -309,21 +309,17 @@ export function ReferencesPanel({ documentId }: ReferencesPanelProps) {
     <div className="flex flex-col gap-4">
       {/* Refresh button */}
       <div className="flex items-center justify-end">
-        <button
-          onClick={() => refreshMutation.mutate()}
-          disabled={refreshMutation.isPending}
-          className="flex items-center gap-1 rounded-md border border-border px-2 py-1 text-[11px] font-medium text-muted-foreground hover:bg-accent disabled:opacity-50"
-        >
-          <RefreshCw size={11} className={refreshMutation.isPending ? "animate-spin" : ""} />
+        <Button onClick={() => refreshMutation.mutate()} disabled={refreshMutation.isPending} className={SMALL_ACTION}>
+          <RefreshCw aria-hidden className={refreshMutation.isPending ? "animate-spin" : ""} />
           Refresh references
-        </button>
+        </Button>
       </div>
 
       {/* Verified tier */}
       {verified.length > 0 && (
         <div className="flex flex-col gap-2">
-          <h4 className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-green-700">
-            <CheckCircle2 size={11} />
+          <h4 className={cn(TIER_HEADING, "text-positive-fg")}>
+            <CheckCircle2 aria-hidden size={11} />
             Verified ({verified.length})
           </h4>
           {verified.map((ref) => (
@@ -335,8 +331,8 @@ export function ReferencesPanel({ documentId }: ReferencesPanelProps) {
       {/* Unchecked tier */}
       {unchecked.length > 0 && (
         <div className="flex flex-col gap-2">
-          <h4 className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-amber-700">
-            {isValidating ? <Loader2 size={11} className="animate-spin" /> : <AlertCircle size={11} />}
+          <h4 className={cn(TIER_HEADING, "text-caution-fg")}>
+            {isValidating ? <Loader2 aria-hidden size={11} className="animate-spin" /> : <AlertCircle aria-hidden size={11} />}
             {isValidating ? `Checking (${unchecked.length})` : `Unverified (${unchecked.length})`}
           </h4>
           {unchecked.map((ref) => (
@@ -348,15 +344,15 @@ export function ReferencesPanel({ documentId }: ReferencesPanelProps) {
       {/* Unavailable tier (collapsed accordion) */}
       {unavailable.length > 0 && (
         <div className="flex flex-col gap-2">
-          <button
+          <Button
+            variant="ghost"
+            aria-expanded={unavailableOpen}
             onClick={() => setUnavailableOpen((o) => !o)}
-            className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground hover:text-foreground"
+            className={cn(TIER_HEADING, "h-6 w-fit px-1 text-ink-2 [&_svg]:size-3")}
           >
-            <span className={`transition-transform ${unavailableOpen ? "rotate-90" : ""}`}>
-              &#9654;
-            </span>
+            <ChevronRight aria-hidden className={cn("transition-transform", unavailableOpen && "rotate-90")} />
             Unavailable ({unavailable.length})
-          </button>
+          </Button>
           {unavailableOpen &&
             unavailable.map((ref) => (
               <ReferenceRow
@@ -372,7 +368,7 @@ export function ReferencesPanel({ documentId }: ReferencesPanelProps) {
 
       {/* Validation/refresh error */}
       {(validateMutation.isError || refreshMutation.isError) && (
-        <p className="text-xs text-red-500">
+        <p role="alert" className="text-caption text-negative-fg">
           {validateMutation.isError ? "Validation failed." : "Refresh failed."} Please try again.
         </p>
       )}

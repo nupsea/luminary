@@ -22,6 +22,7 @@ import { useState } from "react"
 import { Loader2, Plus, RotateCcw } from "lucide-react"
 
 import { ApiError, apiPost } from "@/lib/apiClient"
+import { Button } from "@/components/ui/button"
 import { shortModelLabel } from "@/lib/chatSettingsUtils"
 import type { Flashcard } from "@/lib/studyApi"
 
@@ -159,33 +160,27 @@ export function CardGenerator({
               setCount(Math.max(1, Math.min(20, parseInt(e.target.value, 10) || 3)))
             }
             aria-label="How many cards to generate"
-            className="w-16 rounded-lg border border-border bg-background px-2.5 py-1.5 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+            className="h-9 w-16 rounded-md border border-hairline bg-raised px-2.5 text-body text-ink-1 focus:outline-none focus:ring-2 focus:ring-focus"
           />
           cards
         </label>
         {!exhausted && (
-          <button
-            onClick={() => void handleGenerate()}
-            disabled={busy}
-            className="flex items-center gap-2 rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
-          >
-            {generating ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
+          <Button size="md" onClick={() => void handleGenerate()} disabled={busy}>
+            {generating ? <Loader2 aria-hidden className="animate-spin" /> : <Plus aria-hidden />}
             {generating ? "Writing cards..." : "Generate"}
-          </button>
+          </Button>
         )}
-        <button
+        <Button
+          variant="ghost"
+          size="md"
           data-testid="regenerate-cards"
           onClick={() => setConfirmingReplace(true)}
           disabled={busy}
-          className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+          className="px-3"
         >
-          {replacing ? (
-            <Loader2 size={14} className="animate-spin" />
-          ) : (
-            <RotateCcw size={14} />
-          )}
+          {replacing ? <Loader2 aria-hidden className="animate-spin" /> : <RotateCcw aria-hidden />}
           {replacing ? "Writing a new set..." : "Start over"}
-        </button>
+        </Button>
       </div>
 
       {exhausted && !confirmingReplace && (
@@ -199,31 +194,26 @@ export function CardGenerator({
       {confirmingReplace && (
         <div
           data-testid="regenerate-confirm"
-          className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 dark:border-amber-800 dark:bg-amber-950/30"
+          role="group"
+          aria-label={`Replace every card on ${scopeName}?`}
+          className="rounded-lg border border-caution/40 bg-caution-soft px-4 py-3 text-caution-fg"
         >
-          <p className="text-sm font-medium text-amber-900 dark:text-amber-200">
+          <p className="text-body font-medium">
             Replace every card on {scopeName}?
           </p>
-          <p className="mt-1 text-sm text-amber-800 dark:text-amber-300">
+          <p className="mt-1 text-body">
             The current cards are deleted and {count} fresh questions are written
             from the start{model ? ` by ${shortModelLabel(model)}` : ""}. Any run
             left with no cards to practise goes with them -- your progress record
             (streak, reviews, accuracy) is kept. This cannot be undone.
           </p>
           <div className="mt-3 flex items-center gap-2">
-            <button
-              data-testid="regenerate-confirm-yes"
-              onClick={() => void handleReplace()}
-              className="rounded-lg bg-amber-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-amber-700"
-            >
+            <Button variant="danger" size="md" data-testid="regenerate-confirm-yes" onClick={() => void handleReplace()}>
               Replace them
-            </button>
-            <button
-              onClick={() => setConfirmingReplace(false)}
-              className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted"
-            >
+            </Button>
+            <Button size="md" onClick={() => setConfirmingReplace(false)}>
               Keep them
-            </button>
+            </Button>
           </div>
         </div>
       )}

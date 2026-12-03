@@ -34,6 +34,10 @@ import { InlineTeachbackFeedback } from "@/components/Teachback/InlineTeachbackF
 import { VoiceRecordButton } from "@/components/VoiceRecordButton"
 import { standingAttempts } from "@/components/Teachback/latestAttempts"
 import { MarkdownRenderer } from "@/components/MarkdownRenderer"
+import { Button, IconButton } from "@/components/ui/button"
+import { Notice } from "@/components/ui/notice"
+import { Progress } from "@/components/ui/progress"
+import { cn } from "@/lib/utils"
 import { useTeachbackPolling } from "@/components/Teachback/useTeachbackPolling"
 import { answerCheckNote, sourceNote } from "@/lib/cardSourceNote"
 import { type UseStudySessionInput, useStudySession } from "@/hooks/useStudySession"
@@ -448,11 +452,11 @@ export function RecallRunner({
 
   if (!currentCard) {
     return (
-      <div className="p-4 text-xs text-muted-foreground">
+      <div className="p-4 text-caption text-ink-2">
         This run has no cards left.{" "}
-        <button onClick={onDone} className="underline hover:no-underline">
+        <Button variant="ghost" onClick={onDone} className="h-auto px-0 text-caption font-normal text-ink-1 underline hover:bg-transparent hover:no-underline">
           Back to the deck
-        </button>
+        </Button>
       </div>
     )
   }
@@ -472,21 +476,11 @@ export function RecallRunner({
               {reviewed} of {total} reviewed
             </span>
           </div>
-          <button
-            onClick={() => void exit(onDone)}
-            aria-label="Leave this run"
-            title="Leave this run"
-            className="text-muted-foreground transition-colors hover:text-foreground"
-          >
-            <X size={16} />
-          </button>
+          <IconButton label="Leave this run" onClick={() => void exit(onDone)} className="size-7">
+            <X />
+          </IconButton>
         </div>
-        <div className="mx-auto mt-2 h-1.5 w-full max-w-2xl overflow-hidden rounded-full bg-secondary">
-          <div
-            className="h-full rounded-full bg-primary transition-all duration-300"
-            style={{ width: `${pct}%` }}
-          />
-        </div>
+        <Progress value={pct} label="Run progress" className="mx-auto mt-2 h-1.5 max-w-2xl" />
       </div>
 
       {/* The column, not a viewport breakpoint, is what handles width here: the
@@ -540,14 +534,14 @@ export function RecallRunner({
               </div>
               <div className="grid grid-cols-3 gap-2">
                 {PREDICTIONS.map((p) => (
-                  <button
+                  <Button
                     key={p.value}
                     data-testid={`predict-${p.value}`}
                     onClick={() => handlePredict(p.value)}
-                    className={`rounded-lg border px-3 py-3 text-sm font-medium transition-colors ${RATING_CLASS[p.value]}`}
+                    className={cn("h-auto whitespace-normal rounded-lg px-3 py-3 text-body", RATING_CLASS[p.value])}
                   >
                     {p.label}
-                  </button>
+                  </Button>
                 ))}
               </div>
             </div>
@@ -556,14 +550,14 @@ export function RecallRunner({
           {!revealed && mode === "teachback" && (
             <div className="flex flex-col gap-3">
               {previousAttempt && (
-                <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-950/30">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                <div className="rounded-lg border border-caution/40 bg-caution-soft p-4">
+                  <p className="lum-eyebrow text-caution-fg">
                     Your last attempt -- {previousAttempt.score}/100
                   </p>
                   <div className="mt-2">
                     <InlineTeachbackFeedback result={previousAttempt} />
                   </div>
-                  <p className="mt-3 text-xs text-amber-700 dark:text-amber-400">
+                  <p className="mt-3 text-caption text-caution-fg">
                     Say it again with that in mind.
                   </p>
                 </div>
@@ -586,16 +580,19 @@ export function RecallRunner({
                 onChange={(e) => setExplanation(e.target.value)}
                 rows={7}
                 placeholder="Say it the way you would to someone who has not read this."
-                className="w-full resize-y rounded-lg border border-border bg-background p-3 text-sm leading-relaxed text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                aria-label="Your explanation"
+                className="w-full resize-y rounded-lg border border-hairline bg-raised p-3 text-body leading-relaxed text-ink-1 placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-focus"
               />
-              <button
+              <Button
+                variant="primary"
+                size="md"
                 onClick={() => void handleSubmitExplanation()}
                 disabled={submitting || explanation.trim().length === 0}
-                className="flex items-center gap-2 self-start rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
+                className="self-start"
               >
-                {submitting ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
+                {submitting ? <Loader2 aria-hidden className="animate-spin" /> : <Send aria-hidden />}
                 Submit and compare
-              </button>
+              </Button>
             </div>
           )}
 
@@ -631,14 +628,15 @@ export function RecallRunner({
                       From the document
                     </p>
                     {jumpSection && (
-                      <button
+                      <Button
+                        variant="ghost"
                         data-testid="recall-jump"
                         onClick={() => onJumpToSource(jumpSection)}
-                        className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+                        className="h-6 gap-1.5 px-1.5 text-caption text-ink-1 [&_svg]:size-3"
                       >
-                        <Text size={12} />
+                        <Text aria-hidden />
                         Show me
-                      </button>
+                      </Button>
                     )}
                   </div>
                   <p className="mt-2 text-sm italic leading-relaxed text-muted-foreground">
@@ -670,22 +668,14 @@ export function RecallRunner({
                 // one as well would review the same card twice -- which is what
                 // the Study page's teach-back avoids by never offering a grade.
                 <div className="flex flex-wrap items-center gap-3">
-                  <button
-                    data-testid="teachback-next"
-                    onClick={() => advance(true)}
-                    className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-                  >
+                  <Button variant="primary" size="md" data-testid="teachback-next" onClick={() => advance(true)}>
                     {nextLabel}
-                    <ArrowRight size={14} />
-                  </button>
-                  <button
-                    data-testid="teachback-retry"
-                    onClick={answerAgain}
-                    className="flex items-center gap-2 rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted"
-                  >
-                    <RotateCcw size={14} />
+                    <ArrowRight aria-hidden />
+                  </Button>
+                  <Button size="md" data-testid="teachback-retry" onClick={answerAgain}>
+                    <RotateCcw aria-hidden />
                     Answer again
-                  </button>
+                  </Button>
                   {!cardResult && (
                     <p className="text-xs text-muted-foreground">
                       Still scoring. Move on -- the verdict is waiting for you at the end of the
@@ -694,13 +684,9 @@ export function RecallRunner({
                   )}
                 </div>
               ) : graded ? (
-                <button
-                  data-testid="recall-next"
-                  onClick={() => advance()}
-                  className="self-start rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-                >
+                <Button variant="primary" size="md" data-testid="recall-next" onClick={() => advance()} className="self-start">
                   {nextLabel}
-                </button>
+                </Button>
               ) : (
                 <div>
                   <p className="text-xs uppercase tracking-wider text-muted-foreground/70">
@@ -710,15 +696,15 @@ export function RecallRunner({
                     {RATING_ORDER.map((r) => {
                       const Icon = RATING_ICONS[r]
                       return (
-                        <button
+                        <Button
                           key={r}
                           data-testid={`grade-${r}`}
                           onClick={() => void handleGrade(r)}
-                          className={`flex flex-col items-center gap-1 rounded-lg border px-2 py-2.5 text-sm font-medium transition-colors ${RATING_CLASS[r]}`}
+                          className={cn("h-auto flex-col gap-1 rounded-lg px-2 py-2.5 text-body", RATING_CLASS[r])}
                         >
-                          <Icon size={15} />
+                          <Icon aria-hidden />
                           {RATING_LABELS[r]}
-                        </button>
+                        </Button>
                       )
                     })}
                   </div>
@@ -882,36 +868,25 @@ function Readout({
             </p>
             <div className="flex flex-wrap items-center gap-2">
               {[3, 5, 10].map((n) => (
-                <button
+                <Button
                   key={n}
+                  size="md"
                   data-testid={`readout-add-${n}`}
                   onClick={() => void onAddMore(n)}
                   disabled={addingCount !== null}
-                  className="flex items-center gap-2 rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
                 >
-                  {addingCount === n ? (
-                    <Loader2 size={14} className="animate-spin" />
-                  ) : (
-                    <Plus size={14} />
-                  )}
+                  {addingCount === n ? <Loader2 aria-hidden className="animate-spin" /> : <Plus aria-hidden />}
                   {n} more
-                </button>
+                </Button>
               ))}
             </div>
-            {addError && (
-              <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-                {addError}
-              </p>
-            )}
+            {addError && <Notice tone="negative">{addError}</Notice>}
           </div>
         )}
 
-        <button
-          onClick={onDone}
-          className="self-start rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-        >
+        <Button variant="primary" size="md" onClick={onDone} className="self-start">
           Back to the deck
-        </button>
+        </Button>
       </div>
     </div>
   )
@@ -977,23 +952,24 @@ function TeachbackAttempts({
               onToggle={() => setExpandedId(expandedId === p.id ? null : p.id)}
             />
             <div className="flex items-center gap-3">
-              <button
+              <Button
+                variant="ghost"
                 data-testid="readout-retry"
                 // The card, not the question text: two cards can ask nearly the
                 // same thing, and a check that compares wording cannot tell that
                 // from the same card listed twice.
                 data-card-id={p.flashcardId}
                 onClick={() => onReAnswer(p.flashcardId)}
-                className="flex items-center gap-1.5 self-start text-xs font-medium text-primary hover:underline"
+                className="h-6 gap-1.5 self-start px-1.5 text-caption text-ink-1 [&_svg]:size-3"
               >
-                <RotateCcw size={11} />
+                <RotateCcw aria-hidden />
                 Answer this one again
-              </button>
+              </Button>
               {attemptCount > 1 && (
                 // The replaced score is gone from the summary, but the fact of
                 // it is not: a 45 that arrived after a 10 is a different thing
                 // from a 45 first time.
-                <span className="text-xs text-muted-foreground">
+                <span className="text-caption text-ink-2">
                   Attempt {attemptCount}
                 </span>
               )}
@@ -1044,60 +1020,58 @@ function RecallAttempts({
 
               {showingAnswer && (
                 <div className="mt-2 rounded-md border border-border/60 bg-muted/20 p-2.5">
-                  <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                    Answer
-                  </div>
-                  <MarkdownRenderer className="text-xs text-foreground leading-relaxed prose-p:my-1 prose-ul:my-1">
+                  <div className="lum-eyebrow mb-1">Answer</div>
+                  <MarkdownRenderer className="text-caption leading-relaxed text-ink-1 prose-p:my-1 prose-ul:my-1">
                     {c.answer}
                   </MarkdownRenderer>
                   {c.sourceExcerpt && (
-                    <blockquote className="mt-2 border-l-2 border-primary/40 pl-2 text-[11px] italic text-muted-foreground">
+                    <blockquote className="mt-2 border-l-2 border-line-strong pl-2 text-caption italic text-ink-2">
                       {c.sourceExcerpt}
                     </blockquote>
                   )}
                 </div>
               )}
 
-              <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-caption text-ink-2">
                 {c.predicted && (
-                  <span className="rounded bg-muted/40 px-1.5 py-0.5">
+                  <span className="rounded-sm bg-sunken px-1.5 py-0.5">
                     Predicted: <strong className="capitalize">{c.predicted}</strong>
                   </span>
                 )}
                 {c.sectionId && (
-                  <button
-                    type="button"
+                  <Button
+                    variant="ghost"
                     onClick={() => onJumpToSource(c.sectionId!)}
-                    className="flex items-center gap-1 rounded bg-muted/40 px-1.5 py-0.5 hover:bg-accent hover:text-foreground transition-colors"
+                    className="h-6 gap-1 bg-sunken px-1.5 text-caption font-normal [&_svg]:size-2.5"
                   >
-                    <BookOpen size={10} />
+                    <BookOpen aria-hidden />
                     Jump to source
-                  </button>
+                  </Button>
                 )}
               </div>
             </div>
 
             <div className="flex shrink-0 flex-col items-end gap-2">
               <span
-                className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold ${RATING_CLASS[rating]}`}
+                className={cn("flex items-center gap-1 rounded-full border px-2 py-0.5 text-caption font-semibold", RATING_CLASS[rating])}
               >
-                <Icon size={11} />
+                <Icon aria-hidden size={11} />
                 {RATING_LABELS[rating]}
               </span>
-              <button
-                type="button"
+              <Button
+                aria-expanded={showingAnswer}
                 onClick={() =>
                   setShowAnswerFor((prev) => ({
                     ...prev,
                     [c.cardId]: !showingAnswer,
                   }))
                 }
-                className="flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-[11px] font-semibold text-muted-foreground hover:bg-accent hover:text-foreground"
+                className="h-6 gap-1 px-2 text-caption [&_svg]:size-3"
                 title={showingAnswer ? "Hide answer" : "Show answer"}
               >
-                <RotateCw size={11} />
+                <RotateCw aria-hidden />
                 {showingAnswer ? "Hide" : "Answer"}
-              </button>
+              </Button>
             </div>
           </div>
         )
