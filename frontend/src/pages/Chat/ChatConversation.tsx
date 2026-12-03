@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { AlertTriangle, ArrowLeft, BookMarked, BookOpen, History, PanelLeft, PanelLeftClose, RefreshCw, Send, Settings, Sparkles, Trash2, WifiOff, X, Zap } from "lucide-react"
+import { AlertTriangle, ArrowLeft, History, PanelLeft, PanelLeftClose, RefreshCw, Send, Settings, Sparkles, Trash2, WifiOff, X, Zap } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import { useBackNavigation } from "@/hooks/useBackNavigation"
@@ -57,7 +57,6 @@ import type {
   Citation,
   Confidence,
   QuizCardData,
-  SessionPlanResponse,
   TransparencyInfo,
   WebSearchSettings,
   WebSource,
@@ -150,7 +149,6 @@ export function ChatConversation({
   const [creativeEnabled, setCreativeEnabled] = useState(false)
   const [directEnabled, setDirectEnabled] = useState(false)
   const [webCallsUsed, setWebCallsUsed] = useState(0)
-  const [showPlanPanel, setShowPlanPanel] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
@@ -258,17 +256,6 @@ export function ChatConversation({
     refetchOnWindowFocus: false,
   })
 
-  const {
-    data: sessionPlan,
-    isLoading: planLoading,
-    isError: planError,
-    refetch: refetchPlan,
-  } = useQuery<SessionPlanResponse>({
-    queryKey: ["session-plan"],
-    queryFn: () => apiGet<SessionPlanResponse>("/study/session-plan", { minutes: 20 }),
-    enabled: showPlanPanel,
-    staleTime: 60_000,
-  })
 
   // Cloud models for the configured provider, so the header selector can offer
   // a frontier model per-conversation (the /qa model override routes to it
@@ -1224,72 +1211,6 @@ export function ChatConversation({
           />
         )}
 
-      {/* Session plan slide-up panel — positioned above the input area */}
-      <div
-        className={`border-t border-border bg-background transition-[max-height,opacity] duration-300 ease-in-out overflow-hidden ${showPlanPanel ? "max-h-96 opacity-100" : "max-h-0 opacity-0 pointer-events-none"}`}
-      >
-        {/* Panel header */}
-        <div className="flex items-center justify-between border-b border-border px-6 py-3">
-          <span className="text-sm font-medium">
-            Your study plan ({sessionPlan?.total_minutes ?? 20} min)
-          </span>
-          <button
-            onClick={() => setShowPlanPanel(false)}
-            className="rounded p-0.5 text-muted-foreground hover:bg-accent"
-            aria-label="Close plan panel"
-          >
-            <X size={14} />
-          </button>
-        </div>
-        {/* Panel body */}
-        <div className="px-6 py-3">
-          {planLoading ? (
-            <div className="flex flex-col gap-2">
-              <div className="h-10 animate-pulse rounded bg-muted" />
-              <div className="h-10 animate-pulse rounded bg-muted" />
-              <div className="h-10 animate-pulse rounded bg-muted" />
-            </div>
-          ) : planError ? (
-            <div className="flex items-center gap-3 text-sm text-destructive">
-              <span>Could not load your study plan. Try again.</span>
-              <button
-                onClick={() => void refetchPlan()}
-                className="rounded border border-destructive px-2 py-0.5 text-xs hover:bg-destructive/10"
-              >
-                Retry
-              </button>
-            </div>
-          ) : !sessionPlan || sessionPlan.items.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No study tasks found. You are all caught up!</p>
-          ) : (
-            <div className="flex flex-col gap-2">
-              {sessionPlan.items.map((item, idx) => (
-                <div key={idx} className="flex items-center justify-between rounded-md border border-border px-3 py-2">
-                  <div className="flex items-center gap-2">
-                    {item.type === "review" ? (
-                      <BookOpen size={14} className="shrink-0 text-blue-500" />
-                    ) : item.type === "gap" ? (
-                      <AlertTriangle size={14} className="shrink-0 text-amber-500" />
-                    ) : (
-                      <BookMarked size={14} className="shrink-0 text-green-500" />
-                    )}
-                    <span className="text-sm">{item.title}</span>
-                    <span className="rounded bg-muted px-1 text-xs text-muted-foreground">{item.minutes} min</span>
-                  </div>
-                  <button
-                    onClick={() => { navigate(item.action_target) }}
-                    className="ml-3 shrink-0 rounded border border-border px-2 py-0.5 text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground"
-                  >
-                    {item.action_label}
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Input area */}
       <div className="border-t border-hairline bg-canvas px-3 py-3 sm:px-6 sm:py-4">
         <div className="mx-auto w-full max-w-3xl">
           <div className="lum-composer flex items-end gap-2 rounded-xl border border-hairline bg-raised p-2 shadow-sm">
