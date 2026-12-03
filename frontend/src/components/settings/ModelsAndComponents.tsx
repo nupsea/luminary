@@ -18,7 +18,11 @@ import { useComponents } from "@/hooks/useSetup"
 import { localChatModelHint } from "@/lib/cloudModels"
 import { providerSetup } from "@/lib/engineOffer"
 import { formatBytes, uninstallComponent, type Component } from "@/lib/setupApi"
-import { cn } from "@/lib/utils"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Select } from "@/components/ui/input"
+import { Notice } from "@/components/ui/notice"
+import { Skeleton } from "@/components/ui/skeleton"
 
 interface ModelChoice {
   local_chat_model: string
@@ -51,30 +55,22 @@ function ComponentRow({ component }: { component: Component }) {
   })
 
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
+    <div className="flex flex-col gap-2 rounded-lg border border-hairline p-3">
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-medium text-foreground">{component.label}</span>
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-ui font-medium text-ink-1">{component.label}</span>
             {component.installed && (
-              <span className="inline-flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-500">
-                <Check size={12} /> Installed
-              </span>
+              <Badge variant="positive">
+                <Check aria-hidden className="size-3" /> Installed
+              </Badge>
             )}
-            {!component.installed && component.recommended && (
-              <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary">
-                Recommended
-              </span>
-            )}
+            {!component.installed && component.recommended && <Badge variant="brand">Recommended</Badge>}
           </div>
-          <p className="mt-0.5 text-xs text-muted-foreground">{component.description}</p>
-          {component.advice && !component.installed && (
-            <p className="mt-1 text-xs text-foreground/80">{component.advice}</p>
-          )}
+          <p className="text-caption text-ink-2">{component.description}</p>
+          {component.advice && !component.installed && <p className="text-caption text-ink-1">{component.advice}</p>}
         </div>
-        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-          {formatBytes(component.size_bytes)}
-        </span>
+        <span className="shrink-0 text-caption tabular-nums text-ink-2">{formatBytes(component.size_bytes)}</span>
       </div>
 
       {component.choices && component.choices.length > 1 && (
@@ -85,35 +81,25 @@ function ComponentRow({ component }: { component: Component }) {
       )}
 
       {component.enables.length > 0 && (
-        <p className="text-xs text-muted-foreground">Enables: {component.enables.join(", ")}</p>
+        <p className="text-caption text-ink-2">Enables: {component.enables.join(", ")}</p>
       )}
-      <p className="text-xs text-muted-foreground/70">{component.licence}</p>
+      <p className="text-caption text-ink-3">{component.licence}</p>
 
       {component.installed ? (
         confirming ? (
           <div className="flex items-center gap-2">
-            <button
-              onClick={() => remove.mutate()}
-              disabled={remove.isPending}
-              className="inline-flex items-center gap-1.5 rounded-md border border-red-300 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-60 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/30"
-            >
-              {remove.isPending && <Loader2 size={12} className="animate-spin" />}
+            <Button variant="danger" onClick={() => remove.mutate()} disabled={remove.isPending}>
+              {remove.isPending && <Loader2 aria-hidden className="animate-spin" />}
               Remove {component.ref}
-            </button>
-            <button
-              onClick={() => setConfirming(false)}
-              className="text-xs text-muted-foreground hover:text-foreground"
-            >
+            </Button>
+            <Button variant="ghost" onClick={() => setConfirming(false)}>
               Cancel
-            </button>
+            </Button>
           </div>
         ) : (
-          <button
-            onClick={() => setConfirming(true)}
-            className="inline-flex items-center gap-1.5 self-start text-xs text-muted-foreground hover:text-foreground"
-          >
-            <Trash2 size={12} /> Remove
-          </button>
+          <Button variant="ghost" onClick={() => setConfirming(true)} className="-ml-3 self-start">
+            <Trash2 aria-hidden /> Remove
+          </Button>
         )
       ) : (component.choices && component.choices.length > 1) ||
         component.dictation_choices?.length ? null : (
@@ -143,23 +129,18 @@ function ModelPicker({
   const choices = value && !options.includes(value) ? [value, ...options] : options
 
   return (
-    <div className="flex flex-col gap-1">
-      <label className="text-xs font-medium text-foreground">{label}</label>
-      <select
-        value={value}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.value)}
-        className="rounded-md border border-border bg-background px-2 py-1.5 text-sm text-foreground disabled:opacity-60"
-      >
+    <label className="flex flex-col gap-1.5">
+      <span className="text-ui font-medium text-ink-1">{label}</span>
+      <Select value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
         {choices.length === 0 && <option value="">No models installed</option>}
         {choices.map((m) => (
           <option key={m} value={m}>
             {m.replace(/^ollama\//, "")}
           </option>
         ))}
-      </select>
-      <p className="text-xs text-muted-foreground">{hint}</p>
-    </div>
+      </Select>
+      <span className="text-caption text-ink-2">{hint}</span>
+    </label>
   )
 }
 
@@ -191,13 +172,13 @@ export function ModelsAndComponents({ llm, narrowedDefaults, onSave }: Props) {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       <ModelDriftNotice
         narrowedDefaults={narrowedDefaults ?? {}}
         availableLocalModels={options}
         onSave={onSave}
       />
-      <div className="space-y-3">
+      <div className="flex flex-col gap-3">
         <ModelPicker
           label="Local chat model"
           hint={localChatModelHint(
@@ -218,30 +199,19 @@ export function ModelsAndComponents({ llm, narrowedDefaults, onSave }: Props) {
           disabled={!llm?.ollama_reachable}
         />
         {!llm?.ollama_reachable && (
-          <p className="text-xs text-amber-700 dark:text-amber-400">
-            The local model server isn't responding, so the installed models can't be listed.
-          </p>
+          <Notice tone="caution">The local model server isn't responding, so the installed models can't be listed.</Notice>
         )}
-        <button
-          onClick={() => void save()}
-          disabled={!dirty || saving}
-          className={cn(
-            "rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground",
-            "hover:bg-primary/90 disabled:opacity-50",
-          )}
-        >
+        <Button variant="primary" size="md" onClick={() => void save()} disabled={!dirty || saving}>
           {saving ? "Saving…" : "Save model choice"}
-        </button>
+        </Button>
       </div>
 
-      <div className="space-y-2">
-        <h4 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-          Downloadable components
-        </h4>
+      <div className="flex flex-col gap-2">
+        <h4 className="lum-eyebrow">Downloadable components</h4>
         {isLoading ? (
-          <div className="h-24 animate-pulse rounded-md bg-muted" />
+          <Skeleton className="h-24 w-full" />
         ) : components.length === 0 ? (
-          <p className="text-xs text-muted-foreground">Nothing optional to install.</p>
+          <p className="text-caption text-ink-2">Nothing optional to install.</p>
         ) : (
           components.map((c) => <ComponentRow key={c.id} component={c} />)
         )}
