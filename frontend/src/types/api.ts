@@ -5754,6 +5754,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/study/shelves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Shelves
+         * @description Collections, then books with cards, each with its due, unseen and mature counts.
+         */
+        get: operations["get_shelves_study_shelves_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/study/due": {
         parameters: {
             query?: never;
@@ -7700,6 +7720,11 @@ export interface components {
             held: number;
             /** Due */
             due: number;
+            /**
+             * Mature
+             * @default 0
+             */
+            mature: number;
         };
         /** ChapterList */
         ChapterList: {
@@ -12088,6 +12113,29 @@ export interface components {
             [key: string]: string;
         };
         /**
+         * ShelfItem
+         * @description A collection or a book as Study lists it, with its cards counted by `card_due`.
+         */
+        ShelfItem: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "collection" | "book";
+            /** Name */
+            name: string;
+            /** Cards */
+            cards: number;
+            /** Due */
+            due: number;
+            /** New */
+            new: number;
+            /** Mature */
+            mature: number;
+        };
+        /**
          * SourceContextResponse
          * @description Response schema for GET /flashcards/{card_id}/source-context
          */
@@ -12172,6 +12220,15 @@ export interface components {
         StudySettings: {
             /** New Cards Per Day */
             new_cards_per_day: number;
+            /** Days Per Week */
+            days_per_week: number;
+        };
+        /** StudySettingsPatch */
+        StudySettingsPatch: {
+            /** New Cards Per Day */
+            new_cards_per_day?: number | null;
+            /** Days Per Week */
+            days_per_week?: number | null;
         };
         /** StudyStatsResponse */
         StudyStatsResponse: {
@@ -22049,7 +22106,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["StudySettings"];
+                "application/json": components["schemas"]["StudySettingsPatch"];
             };
         };
         responses: {
@@ -22527,6 +22584,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_shelves_study_shelves_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShelfItem"][];
                 };
             };
         };

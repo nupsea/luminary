@@ -101,6 +101,7 @@ DEVICE_ROUTES = {
     ("GET", "/study/decay-debt", "read"),
     ("GET", "/study/due", "read"),
     ("GET", "/study/due-count", "read"),
+    ("GET", "/study/shelves", "read"),
     ("GET", "/study/gaps/{document_id}", "read"),
     ("GET", "/study/history", "read"),
     ("GET", "/study/misconception-stats", "read"),

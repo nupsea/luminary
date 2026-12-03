@@ -715,6 +715,17 @@ async def test_stored_cards_follow_their_section_into_the_current_chapter(moved_
     assert [(o.chapter.id, o.cards, o.held) for o in overview] == [("c1", 3, 3), ("c2", 0, 0)]
 
 
+async def test_a_chapter_counts_its_reviewed_cards_past_three_weeks_as_mature(moved_book):
+    async with moved_book.factory() as session:
+        for card_id, state, stability in (("old0", "review", 30.0), ("old1", "review", 20.0)):
+            card = await session.get(FlashcardModel, card_id)
+            card.fsrs_state, card.fsrs_stability = state, stability
+        await session.commit()
+        _, overview = await chapter_cards.chapter_overview("mv", session)
+
+    assert [(o.chapter.id, o.held, o.mature) for o in overview] == [("c1", 1, 1), ("c2", 0, 0)]
+
+
 async def test_practice_reaches_cards_stored_under_an_old_start(moved_book):
     async with moved_book.factory() as session:
         drawn = await chapter_cards.practise_chapter("mv", "c1", None, session)

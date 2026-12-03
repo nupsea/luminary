@@ -13,6 +13,7 @@ const chapter = {
   cards: 23,
   held: 13,
   due: 10,
+  mature: 0,
 }
 
 describe("ChapterPracticeSetup", () => {
