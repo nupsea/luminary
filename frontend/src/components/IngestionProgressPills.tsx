@@ -69,7 +69,7 @@ export function IngestionProgressPills() {
       {active.map((job) => (
         <div
           key={job.docId}
-          className="pointer-events-auto flex items-center gap-3 rounded-xl border border-border bg-background/95 px-4 py-3 shadow-lg backdrop-blur-md text-primary"
+          className="pointer-events-auto flex items-center gap-3 rounded-xl border border-hairline bg-raised/95 px-4 py-3 shadow-overlay backdrop-blur-md text-primary"
           style={{ minWidth: 320, maxWidth: 420 }}
         >
           <ProgressRing value={job.progressPct} size={38} />
@@ -81,7 +81,7 @@ export function IngestionProgressPills() {
               <span className="text-xs text-muted-foreground">
                 {withStagePct(STAGE_LABELS[job.stage] ?? job.stage, job.stagePct)}
               </span>
-              <span className="text-[10px] text-muted-foreground/60">
+              <span className="text-eyebrow tracking-normal text-ink-3">
                 {elapsed(job.startedAt)}
               </span>
             </div>

@@ -15,6 +15,7 @@ import {
 } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { useLocation } from "react-router-dom"
+import { Button, IconButton } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { logger } from "@/lib/logger"
 import {
@@ -41,6 +42,8 @@ import {
 } from "@/components/goals/goalTypeMeta"
 
 const POMODORO_STATS_KEY = ["pomodoro-stats"] as const
+// Icon controls inside the pill: round and small enough to sit in its 24px height.
+const PILL_ICON = "size-6 rounded-full [&_svg]:size-3"
 
 function playChime(volume = 0.25): void {
   if (typeof window === "undefined") return
@@ -329,8 +332,8 @@ export function FocusTimerPill() {
         className={cn(
           "flex items-center gap-1 rounded-full border px-2 py-1 text-xs shadow-sm transition-colors bg-background",
           phase === "focus" && "border-primary/60 bg-primary/5",
-          phase === "paused" && "border-amber-400/60 bg-amber-50 dark:bg-amber-950/20",
-          phase === "break" && "border-emerald-400/60 bg-emerald-50 dark:bg-emerald-950/20",
+          phase === "paused" && "border-caution/60 bg-caution-soft",
+          phase === "break" && "border-positive/60 bg-positive-soft",
           phase === "idle" && "border-border",
         )}
         role="group"
@@ -342,96 +345,64 @@ export function FocusTimerPill() {
         >
           {formatMmSs(secondsLeft)}
         </span>
-        <span className="text-[10px] uppercase tracking-wide text-muted-foreground hidden sm:inline">
+        <span className="hidden text-eyebrow uppercase text-ink-2 sm:inline">
           {phaseLabel[phase]}
         </span>
 
         {phase === "idle" && (
-          <button
-            type="button"
+          <Button
+            variant="primary"
             onClick={() => void handleStart()}
             disabled={startDisabled}
-            className="ml-1 rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+            className="ml-1 h-5 rounded-full px-2 text-caption"
             title="Start focus session"
           >
             Start
-          </button>
+          </Button>
         )}
 
         {phase === "focus" && (
           <>
-            <button
-              type="button"
-              onClick={() => void handlePause()}
-              className="ml-1 rounded-full p-1 text-foreground/70 hover:bg-accent"
-              title="Pause"
-              aria-label="Pause focus session"
-            >
-              <Pause size={12} />
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleStop()}
-              className="rounded-full p-1 text-foreground/70 hover:bg-accent"
-              title="Stop"
-              aria-label="Stop focus session"
-            >
-              <Square size={12} />
-            </button>
+            <IconButton label="Pause focus session" onClick={() => void handlePause()} className={cn(PILL_ICON, "ml-1")}>
+              <Pause />
+            </IconButton>
+            <IconButton label="Stop focus session" onClick={() => void handleStop()} className={PILL_ICON}>
+              <Square />
+            </IconButton>
           </>
         )}
 
         {phase === "paused" && (
           <>
-            <button
-              type="button"
-              onClick={() => void handleResume()}
-              className="ml-1 rounded-full p-1 text-foreground/70 hover:bg-accent"
-              title="Resume"
-              aria-label="Resume focus session"
-            >
-              <Play size={12} />
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleStop()}
-              className="rounded-full p-1 text-foreground/70 hover:bg-accent"
-              title="Stop"
-              aria-label="Stop focus session"
-            >
-              <Square size={12} />
-            </button>
+            <IconButton label="Resume focus session" onClick={() => void handleResume()} className={cn(PILL_ICON, "ml-1")}>
+              <Play />
+            </IconButton>
+            <IconButton label="Stop focus session" onClick={() => void handleStop()} className={PILL_ICON}>
+              <Square />
+            </IconButton>
           </>
         )}
 
         {phase === "break" && (
-          <button
-            type="button"
-            onClick={() => void handleStop()}
-            className="ml-1 rounded-full p-1 text-foreground/70 hover:bg-accent"
-            title="End break"
-            aria-label="End break"
-          >
-            <Square size={12} />
-          </button>
+          <IconButton label="End break" onClick={() => void handleStop()} className={cn(PILL_ICON, "ml-1")}>
+            <Square />
+          </IconButton>
         )}
 
-        <button
-          type="button"
+        <IconButton
+          label="Open focus stats"
           onClick={() => setPopoverOpen((o) => !o)}
-          aria-label="Open focus stats"
           aria-expanded={popoverOpen}
-          className="ml-0.5 rounded-full p-1 text-foreground/60 hover:bg-accent"
-          title="Stats and settings"
+          className={cn(PILL_ICON, "ml-0.5")}
         >
-          <ChevronDown size={12} />
-        </button>
+          <ChevronDown />
+        </IconButton>
       </div>
 
       {errorMessage && (
         <div
           role="alert"
-          className="rounded-md border border-destructive/40 bg-destructive/5 px-2 py-1 text-[11px] text-destructive max-w-xs"
+          className="max-w-xs rounded-md border border-negative/40 bg-negative-soft px-2 py-1 text-caption text-negative-fg"
         >
           {errorMessage}
         </div>
@@ -441,25 +412,19 @@ export function FocusTimerPill() {
         <div
           role="dialog"
           aria-label="Focus stats and settings"
-          className="absolute right-0 top-full z-40 mt-2 w-72 rounded-lg border border-border bg-background p-3 shadow-lg"
+          className="absolute right-0 top-full z-40 mt-2 w-72 rounded-lg border border-hairline bg-raised p-3 shadow-overlay"
         >
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-semibold text-foreground">Focus stats</h3>
-            <button
-              type="button"
-              onClick={() => setMuted(!muted)}
-              className="rounded-full p-1 text-foreground/60 hover:bg-accent"
-              title={muted ? "Unmute chime" : "Mute chime"}
-              aria-label={muted ? "Unmute chime" : "Mute chime"}
-            >
-              {muted ? <VolumeX size={12} /> : <Volume2 size={12} />}
-            </button>
+            <IconButton label={muted ? "Unmute chime" : "Mute chime"} onClick={() => setMuted(!muted)} className={PILL_ICON}>
+              {muted ? <VolumeX /> : <Volume2 />}
+            </IconButton>
           </div>
 
           {stats.isError ? (
             <div
               role="alert"
-              className="mt-2 rounded-md border border-destructive/40 bg-destructive/5 px-2 py-1 text-[11px] text-destructive"
+              className="mt-2 rounded-md border border-negative/40 bg-negative-soft px-2 py-1 text-caption text-negative-fg"
             >
               Could not load focus stats.
             </div>
@@ -471,7 +436,7 @@ export function FocusTimerPill() {
             </div>
           )}
 
-          <div className="mt-3 grid grid-cols-2 gap-2 text-[11px]">
+          <div className="mt-3 grid grid-cols-2 gap-2 text-caption">
             <label className="flex flex-col gap-0.5">
               <span className="text-muted-foreground">Focus min</span>
               <input
@@ -504,7 +469,7 @@ export function FocusTimerPill() {
             </label>
           </div>
 
-          <p className="mt-2 text-[10px] text-muted-foreground">
+          <p className="mt-2 text-eyebrow tracking-normal text-ink-2">
             Surface: <span className="font-mono">{surface}</span>
             {" -- inferred from the active tab."}
           </p>
@@ -513,7 +478,7 @@ export function FocusTimerPill() {
           <div className="mt-3 flex flex-col gap-1">
             <label
               htmlFor="focus-attach-goal"
-              className="text-[10px] uppercase tracking-wide text-muted-foreground"
+              className="text-eyebrow uppercase text-ink-2"
             >
               Attach to goal
             </label>
@@ -532,30 +497,25 @@ export function FocusTimerPill() {
               ))}
             </select>
             {goalsQuery.isError && (
-              <span role="alert" className="text-[10px] text-destructive">
+              <span role="alert" className="text-eyebrow tracking-normal text-negative-fg">
                 Could not load goals.
               </span>
             )}
             {mismatchWarning && (
               <div
                 role="alert"
-                className="mt-1 flex items-start gap-1 rounded-md border border-amber-300/60 bg-amber-50 px-2 py-1 text-[10px] text-amber-800 dark:bg-amber-950/20 dark:text-amber-200"
+                className="mt-1 flex items-start gap-1 rounded-md border border-caution/40 bg-caution-soft px-2 py-1 text-caption text-caution-fg"
               >
-                <AlertTriangle size={10} className="mt-[2px] shrink-0" />
+                <AlertTriangle size={10} className="mt-0.5 shrink-0" />
                 <span>{mismatchWarning}</span>
               </div>
             )}
           </div>
 
           {phase === "idle" && (
-            <button
-              type="button"
-              onClick={() => void handleStart()}
-              disabled={startDisabled}
-              className="mt-3 w-full rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-            >
+            <Button variant="primary" onClick={() => void handleStart()} disabled={startDisabled} className="mt-3 w-full">
               Start focus session
-            </button>
+            </Button>
           )}
         </div>
       )}
@@ -566,7 +526,7 @@ export function FocusTimerPill() {
 function StatBlock({ label, value, loading }: { label: string; value: number | undefined; loading: boolean }) {
   return (
     <div className="rounded-md bg-muted/40 px-2 py-1">
-      <div className="text-[9px] uppercase tracking-wide text-muted-foreground">{label}</div>
+      <div className="text-eyebrow uppercase text-ink-2">{label}</div>
       <div className="text-sm font-semibold tabular-nums text-foreground">
         {loading ? <Skeleton className="mx-auto h-4 w-6" /> : (value ?? 0)}
       </div>

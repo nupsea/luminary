@@ -65,13 +65,13 @@ export function StreakXPWidget() {
           className={cn(
             "transition-colors",
             streakCount === 0 && "text-muted-foreground/40",
-            streakCount > 0 && streakCount < 7 && "text-amber-500",
-            streakCount >= 7 && "text-orange-500",
+            streakCount > 0 && streakCount < 7 && "text-caution",
+            streakCount >= 7 && "text-caution-fg",
           )}
         />
         <span
           className={cn(
-            "text-[10px] font-semibold tabular-nums",
+            "text-eyebrow font-semibold tracking-normal tabular-nums",
             streakCount === 0 && "text-muted-foreground/40",
             streakCount > 0 && "text-foreground/70",
           )}
@@ -87,7 +87,7 @@ export function StreakXPWidget() {
       >
         <div className="flex items-center gap-0.5">
           <Zap size={10} className="text-primary/60" />
-          <span className="text-[9px] font-medium text-foreground/60">
+          <span className="text-eyebrow font-medium tracking-normal text-ink-2">
             Lv.{level}
           </span>
         </div>

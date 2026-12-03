@@ -19,7 +19,10 @@ import {
   type UnifiedSearchResult,
 } from "@/lib/unifiedSearch"
 import { MarkdownRenderer } from "@/components/MarkdownRenderer"
-import { cn } from "@/lib/utils"
+import { Button, IconButton } from "@/components/ui/button"
+import { Chip } from "@/components/ui/chip"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { SegmentedControl } from "@/components/ui/segmented-control"
 import { useAppStore } from "@/store"
 import { apiFetch } from "@/lib/apiClient"
 
@@ -149,15 +152,6 @@ export function SearchDialog({ open, onClose }: SearchDialogProps) {
     }
   }, [debouncedQuery, activeKinds])
 
-  useEffect(() => {
-    if (!open) return
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose()
-    }
-    window.addEventListener("keydown", onKeyDown)
-    return () => window.removeEventListener("keydown", onKeyDown)
-  }, [open, onClose])
-
   const handleResultClick = useCallback(
     (r: UnifiedSearchResult) => {
       pushRecentSeek(query)
@@ -201,45 +195,28 @@ export function SearchDialog({ open, onClose }: SearchDialogProps) {
     return c
   }, [results])
 
-  if (!open) return null
-
+  // Radix owns the scrim, Escape, outside clicks and the focus trap.
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 pt-[10vh]"
-      onClick={onClose}
-    >
-      <div
-        className="relative flex w-full max-w-xl flex-col overflow-hidden rounded-xl border border-border bg-background shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Mode tabs */}
-        <div className="flex items-center gap-0 border-b border-border px-4 pt-3 pb-0">
-          {(["search", "ask"] as const).map((m) => (
-            <button
-              key={m}
-              onClick={() => {
-                setDialogMode(m)
-                setTimeout(() => {
-                  if (m === "ask") askInputRef.current?.focus()
-                  else inputRef.current?.focus()
-                }, 50)
-              }}
-              className={cn(
-                "flex items-center gap-1.5 border-b-2 px-3 pb-2 text-sm font-medium transition-colors",
-                dialogMode === m
-                  ? "border-primary text-foreground"
-                  : "border-transparent text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {m === "search" ? <Search size={13} /> : <MessageCircle size={13} />}
-              {m === "search" ? "Search" : "Ask"}
-            </button>
-          ))}
-          <div className="ml-auto pb-2">
-            <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
-              esc
-            </kbd>
-          </div>
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="top-24 flex max-w-xl translate-y-0 flex-col gap-0 overflow-hidden rounded-xl p-0">
+        <DialogTitle className="sr-only">Search and ask</DialogTitle>
+        <DialogDescription className="sr-only">Search your library, or ask a question about it</DialogDescription>
+        <div className="border-b border-hairline px-4 py-3 pr-12">
+          <SegmentedControl
+            label="Mode"
+            value={dialogMode}
+            onChange={(m) => {
+              setDialogMode(m)
+              setTimeout(() => {
+                if (m === "ask") askInputRef.current?.focus()
+                else inputRef.current?.focus()
+              }, 50)
+            }}
+            options={[
+              { value: "search", label: <><Search aria-hidden /> Search</> },
+              { value: "ask", label: <><MessageCircle aria-hidden /> Ask</> },
+            ]}
+          />
         </div>
 
         {dialogMode === "ask" ? (
@@ -264,28 +241,21 @@ export function SearchDialog({ open, onClose }: SearchDialogProps) {
               {askStreaming ? (
                 <Loader2 size={14} className="mt-0.5 shrink-0 animate-spin text-muted-foreground" />
               ) : (
-                <button
+                <Button
+                  variant="primary"
                   onClick={() => void handleAskSubmit()}
                   disabled={!askQuestion.trim()}
-                  className="mt-0.5 shrink-0 rounded bg-primary px-2 py-1 text-xs font-medium text-primary-foreground disabled:opacity-40 hover:bg-primary/90"
+                  className="mt-0.5 h-7 px-2.5 text-caption"
                 >
                   Ask
-                </button>
+                </Button>
               )}
             </div>
             {/* Socratic toggle */}
             <div className="flex items-center gap-2 border-b border-border px-4 py-2">
-              <button
-                onClick={() => setSocraticMode((v) => !v)}
-                className={cn(
-                  "flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs transition-colors",
-                  socraticMode
-                    ? "border-violet-500/50 bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-400"
-                    : "border-border bg-background text-muted-foreground hover:text-foreground",
-                )}
-              >
+              <Chip selected={socraticMode} onClick={() => setSocraticMode((v) => !v)} className="h-6 px-2 text-caption">
                 Socratic {socraticMode ? "on" : "off"}
-              </button>
+              </Chip>
               <span className="text-xs text-muted-foreground">
                 {socraticMode ? "LLM asks first" : "Direct answer"}
               </span>
@@ -325,9 +295,9 @@ export function SearchDialog({ open, onClose }: SearchDialogProps) {
             className="flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
           />
           {query && (
-            <button onClick={() => setQuery("")} className="text-muted-foreground hover:text-foreground">
-              <X size={14} />
-            </button>
+            <IconButton label="Clear search" tooltip={false} onClick={() => setQuery("")} className="size-6 [&_svg]:size-3.5">
+              <X />
+            </IconButton>
           )}
         </div>
 
@@ -336,22 +306,16 @@ export function SearchDialog({ open, onClose }: SearchDialogProps) {
           {KINDS.map(({ id, label, icon: Icon }) => {
             const active = activeKinds.has(id)
             return (
-              <button
+              <Chip
                 key={id}
+                selected={active}
                 onClick={() => toggleKind(id)}
-                className={cn(
-                  "flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs transition-colors",
-                  active
-                    ? "border-primary bg-primary/15 text-primary"
-                    : "border-border bg-background text-muted-foreground hover:text-foreground",
-                )}
+                count={query && active && counts[id] > 0 ? counts[id] : undefined}
+                className="h-6 gap-1 px-2 text-caption [&_svg]:size-3"
               >
-                <Icon size={11} />
+                <Icon aria-hidden />
                 {label}
-                {query && active && counts[id] > 0 && (
-                  <span className="text-[10px] opacity-70">{counts[id]}</span>
-                )}
-              </button>
+              </Chip>
             )
           })}
         </div>
@@ -363,14 +327,15 @@ export function SearchDialog({ open, onClose }: SearchDialogProps) {
               <p className="lum-eyebrow mb-1.5">Recent</p>
               <div className="flex flex-col">
                 {recent.map((r) => (
-                  <button
+                  <Button
                     key={r}
+                    variant="ghost"
                     onClick={() => handleRecentClick(r)}
-                    className="flex items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-foreground/80 hover:bg-accent"
+                    className="h-auto justify-start px-2 py-1.5 text-body font-normal text-ink-1 [&_svg]:size-3"
                   >
-                    <Search size={12} className="shrink-0 text-muted-foreground" />
+                    <Search aria-hidden className="text-ink-2" />
                     <span className="truncate">{r}</span>
-                  </button>
+                  </Button>
                 ))}
               </div>
             </div>
@@ -400,14 +365,15 @@ export function SearchDialog({ open, onClose }: SearchDialogProps) {
                   const Icon = KIND_ICON[r.kind]
                   return (
                     <li key={r.key}>
-                      <button
+                      <Button
+                        variant="ghost"
                         onClick={() => handleResultClick(r)}
-                        className="flex w-full flex-col gap-0.5 border-b border-border px-4 py-2 text-left transition-colors last:border-0 hover:bg-accent"
+                        className="h-auto w-full flex-col items-stretch gap-0.5 whitespace-normal rounded-none border-b border-hairline px-4 py-2 text-left font-normal"
                       >
                         <div className="flex items-center gap-2 text-sm text-foreground">
                           <Icon size={13} className="shrink-0 text-primary" />
                           <span className="truncate font-medium">{r.title}</span>
-                          <span className="ml-auto shrink-0 text-[10px] uppercase tracking-wide text-muted-foreground">
+                          <span className="ml-auto shrink-0 text-eyebrow uppercase text-ink-2">
                             {r.kind}
                           </span>
                         </div>
@@ -419,7 +385,7 @@ export function SearchDialog({ open, onClose }: SearchDialogProps) {
                             )}
                           </div>
                         )}
-                      </button>
+                      </Button>
                     </li>
                   )
                 })}
@@ -429,7 +395,7 @@ export function SearchDialog({ open, onClose }: SearchDialogProps) {
         </div>
           </>
         )}
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
 }

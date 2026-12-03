@@ -5,6 +5,7 @@ import { useMutation } from "@tanstack/react-query"
 import { Check, Layers, Settings2 } from "lucide-react"
 import { toast } from "sonner"
 
+import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { openLibrary, useLibraries, type LibraryList } from "@/hooks/useLibraries"
 import { apiPut, detailFromError } from "@/lib/apiClient"
@@ -12,6 +13,8 @@ import { libraryTitle } from "@/lib/libraryLook"
 import { cn } from "@/lib/utils"
 
 import { LibraryManager, LibraryTile } from "./LibraryManager"
+
+const MENU_ITEM = "h-auto w-full justify-start whitespace-normal px-2 py-1.5 text-left font-normal"
 
 function countsLine(contents: LibraryList["libraries"][number]["contents"]): string {
   if (!contents) return ""
@@ -53,8 +56,9 @@ export function LibrarySwitcher() {
 
   return (
     <>
-      <button
+      <Button
         ref={button}
+        variant="ghost"
         onClick={() => {
           setAnchor(button.current?.getBoundingClientRect() ?? null)
           setOpen((o) => !o)
@@ -62,53 +66,50 @@ export function LibrarySwitcher() {
         title={active ? `Space: ${libraryTitle(active)}` : "Spaces"}
         aria-label="Switch space"
         aria-expanded={open}
-        className="mb-2 rounded-xl p-1 transition-colors hover:bg-accent"
+        className="mb-2 h-auto rounded-xl p-1 [&_svg]:size-[18px]"
       >
-        {active ? <LibraryTile item={active} /> : <Layers size={18} />}
-      </button>
+        {active ? <LibraryTile item={active} /> : <Layers aria-hidden />}
+      </Button>
 
       {open && anchor && (
         <div
           ref={menu}
           role="menu"
           style={{ top: anchor.top, left: anchor.right + 8 }}
-          className="fixed z-50 w-64 rounded-lg border border-border bg-popover p-1.5 text-popover-foreground shadow-lg"
+          className="fixed z-50 w-64 rounded-lg border border-hairline bg-popover p-1.5 text-popover-foreground shadow-overlay"
         >
-          <p className="px-2 pb-1 pt-0.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-            Spaces
-          </p>
+          <p className="px-2 pb-1 pt-0.5 text-eyebrow font-semibold uppercase text-ink-2">Spaces</p>
           {data.libraries.map((lib) => (
-            <button
+            <Button
               key={lib.id}
+              variant="ghost"
               role="menuitem"
               disabled={switchTo.isPending}
               onClick={() => (lib.active ? setOpen(false) : switchTo.mutate(lib.id))}
-              className={cn(
-                "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left hover:bg-accent disabled:opacity-60",
-                lib.active && "bg-accent/60",
-              )}
+              className={cn(MENU_ITEM, "gap-2.5 [&_svg]:size-3.5", lib.active && "bg-hover")}
             >
               <LibraryTile item={lib} size="sm" />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm text-foreground">{libraryTitle(lib)}</span>
-                <span className="block truncate text-[11px] text-muted-foreground">
+                <span className="block truncate text-body text-ink-1">{libraryTitle(lib)}</span>
+                <span className="block truncate text-caption text-ink-2">
                   {switchTo.isPending && switchTo.variables === lib.id ? "Opening…" : countsLine(lib.contents)}
                 </span>
               </span>
-              {lib.active && <Check size={14} className="text-primary" />}
-            </button>
+              {lib.active && <Check aria-hidden className="text-brand" />}
+            </Button>
           ))}
-          <div className="my-1 border-t border-border" />
-          <button
+          <div className="my-1 border-t border-hairline" />
+          <Button
+            variant="ghost"
             role="menuitem"
             onClick={() => {
               setOpen(false)
               setManaging(true)
             }}
-            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-foreground hover:bg-accent"
+            className={cn(MENU_ITEM, "text-body text-ink-1 [&_svg]:size-3.5")}
           >
-            <Settings2 size={14} className="text-muted-foreground" /> New, rename, move…
-          </button>
+            <Settings2 aria-hidden className="text-ink-2" /> New, rename, move…
+          </Button>
         </div>
       )}
 
