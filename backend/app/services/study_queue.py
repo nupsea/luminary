@@ -10,8 +10,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.repos.collection_repo import CollectionRepo
 from app.repos.document_repo import DocumentRepo
-from app.repos.study_repo import DueScope, StudyRepo
+from app.repos.study_repo import DueScope, ShelfCounts, StudyRepo
 from app.repos.tag_repo import TagRepo
+from app.schemas.study import ShelfItem
 from app.services.documents_service import safe_tags
 from app.services.settings_service import get_new_cards_per_day
 
@@ -80,6 +81,36 @@ async def new_card_budget(session: AsyncSession, tz_offset_minutes: int = 0) -> 
     """
     introduced = await StudyRepo(session).count_introduced_since(local_day_start(tz_offset_minutes))
     return NewCardBudget(per_day=await get_new_cards_per_day(session), introduced_today=introduced)
+
+
+async def shelves(session: AsyncSession) -> list[ShelfItem]:
+    """Every collection with cards, then every book with cards, most recently opened first."""
+    repo = StudyRepo(session)
+    items: list[ShelfItem] = []
+    for coll in await CollectionRepo(session).list_all():
+        counts = await repo.shelf_counts(await due_scope(session, collection_id=coll.id))
+        if counts.cards:
+            items.append(_shelf(coll.id, "collection", coll.name, counts))
+    by_doc = await repo.shelf_counts_by_document()
+    docs = sorted(
+        await DocumentRepo(session).by_ids(list(by_doc)),
+        key=lambda d: d.last_accessed_at,
+        reverse=True,
+    )
+    items.extend(_shelf(d.id, "book", d.title, by_doc[d.id]) for d in docs)
+    return items
+
+
+def _shelf(shelf_id: str, kind: str, name: str, counts: ShelfCounts) -> ShelfItem:
+    return ShelfItem(
+        id=shelf_id,
+        kind=kind,  # type: ignore[arg-type]
+        name=name,
+        cards=counts.cards,
+        due=counts.due,
+        new=counts.new,
+        mature=counts.mature,
+    )
 
 
 async def new_card_limit(

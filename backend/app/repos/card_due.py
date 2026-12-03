@@ -21,6 +21,18 @@ def review_due(now: datetime):  # type: ignore[no-untyped-def]
     )
 
 
+# FSRS stability is in days. 21 is the conventional line for a "mature" card: past three weeks a
+# card is held by memory rather than by the last few reviews.
+MATURE_STABILITY_DAYS = 21.0
+
+
+def mature():  # type: ignore[no-untyped-def]
+    return and_(
+        FlashcardModel.fsrs_state.in_(SCHEDULED_STATES),
+        FlashcardModel.fsrs_stability >= MATURE_STABILITY_DAYS,
+    )
+
+
 def unseen(now: datetime):  # type: ignore[no-untyped-def]
     """Never reviewed, and not put off to a later date."""
     return and_(

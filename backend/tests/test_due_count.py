@@ -161,6 +161,47 @@ async def test_a_chosen_scope_takes_its_new_cards_past_the_budget(test_db):
 
 
 @pytest.mark.asyncio
+async def test_shelves_count_each_collection_and_book_as_due_count_does(test_db):
+    """A shelf's due and new are the due-count's, and mature is past 21 days' stability."""
+    from app.models import CollectionMemberModel, CollectionModel
+
+    _, factory, _ = test_db
+    past = datetime.now(UTC) - timedelta(hours=1)
+    async with factory() as session:
+        session.add(_card(due_date=past))  # doc1: due
+        session.add(
+            make_card(
+                id="ripe",
+                document_id="doc1",
+                question="Q?",
+                answer="A.",
+                source_excerpt="A.",
+                fsrs_state="review",
+                fsrs_stability=30.0,
+                due_date=datetime.now(UTC) + timedelta(days=20),
+            )
+        )
+        session.add(_unseen("fresh", document_id="doc2"))
+        session.add(_unseen("gone", document_id="doc2", state="archived"))
+        session.add(CollectionModel(id="c1", name="Systems"))
+        session.add(CollectionModel(id="c0", name="Empty"))
+        session.add(
+            CollectionMemberModel(
+                id="m1", collection_id="c1", member_id="doc2", member_type="document"
+            )
+        )
+        await session.commit()
+
+    shelves = {(s["kind"], s["id"]): s for s in (await _get("/study/shelves")).json()}
+    pick = ("cards", "due", "new", "mature")
+    assert [shelves[("book", "doc1")][k] for k in pick] == [2, 1, 0, 1]
+    assert [shelves[("book", "doc2")][k] for k in pick] == [1, 0, 1, 0]
+    assert [shelves[("collection", "c1")][k] for k in pick] == [1, 0, 1, 0]
+    assert list(shelves)[0] == ("collection", "c1")
+    assert ("collection", "c0") not in shelves  # a collection with no cards is no shelf
+
+
+@pytest.mark.asyncio
 async def test_the_day_starts_at_the_users_midnight():
     from app.services.study_queue import local_day_start
 

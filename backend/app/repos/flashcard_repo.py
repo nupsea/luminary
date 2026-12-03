@@ -21,7 +21,7 @@ from app.models import (
     TeachbackResultModel,
 )
 from app.repos._helpers import get_or_404
-from app.repos.card_due import review_due, unseen
+from app.repos.card_due import mature, review_due, unseen
 from app.types import CARD_HELD
 
 
@@ -325,8 +325,8 @@ class FlashcardRepo:
             ChapterCardRunModel(document_id=document_id, chapter_id=chapter_id, cards=cards)
         )
 
-    async def chapter_counts(self, document_id: str) -> dict[str, tuple[int, int, int]]:
-        """{chapter_id: (cards, held, due now)} for a document's chapter cards."""
+    async def chapter_counts(self, document_id: str) -> dict[str, tuple[int, int, int, int]]:
+        """{chapter_id: (cards, held, due now, mature)} for a document's chapter cards."""
         now = datetime.now(UTC)
         result = await self.session.execute(
             select(
@@ -334,6 +334,7 @@ class FlashcardRepo:
                 func.count(FlashcardModel.id),
                 func.sum(case((FlashcardModel.fsrs_state == CARD_HELD, 1), else_=0)),
                 func.sum(case((FlashcardModel.due_date <= now, 1), else_=0)),
+                func.sum(case((mature(), 1), else_=0)),
             )
             .where(
                 FlashcardModel.document_id == document_id,
@@ -341,7 +342,10 @@ class FlashcardRepo:
             )
             .group_by(FlashcardModel.chapter_id)
         )
-        return {cid: (int(n), int(held or 0), int(due or 0)) for cid, n, held, due in result.all()}
+        return {
+            cid: (int(n), int(held or 0), int(due or 0), int(n_mature or 0))
+            for cid, n, held, due, n_mature in result.all()
+        }
 
     async def list_for_chapter(
         self, document_id: str, chapter_ids: Sequence[str]

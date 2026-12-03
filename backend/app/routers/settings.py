@@ -19,12 +19,14 @@ from app.services.background_prefs import (
 from app.services.cloud_models import PROVIDER_LABELS, list_models
 from app.services.settings_service import (
     NEW_CARDS_PER_DAY_MAX,
+    get_days_per_week,
     get_llm_settings,
     get_new_cards_per_day,
     get_rerank_enabled,
     previewing_routing,
     resolve_provider_api_key,
     save_provider_key,
+    set_days_per_week,
     set_new_cards_per_day,
     set_rerank_enabled,
     update_llm_settings,
@@ -450,19 +452,35 @@ async def patch_retrieval_settings(
 
 class StudySettings(BaseModel):
     new_cards_per_day: int = Field(ge=0, le=NEW_CARDS_PER_DAY_MAX)
+    days_per_week: int = Field(ge=1, le=7)
+
+
+class StudySettingsPatch(BaseModel):
+    new_cards_per_day: int | None = Field(default=None, ge=0, le=NEW_CARDS_PER_DAY_MAX)
+    days_per_week: int | None = Field(default=None, ge=1, le=7)
+
+
+async def _study_settings(db: AsyncSession) -> StudySettings:
+    return StudySettings(
+        new_cards_per_day=await get_new_cards_per_day(db),
+        days_per_week=await get_days_per_week(db),
+    )
 
 
 @router.get("/study", response_model=StudySettings)
 async def get_study_settings(db: AsyncSession = Depends(get_db)) -> StudySettings:
-    return StudySettings(new_cards_per_day=await get_new_cards_per_day(db))
+    return await _study_settings(db)
 
 
 @router.patch("/study", response_model=StudySettings)
 async def patch_study_settings(
-    body: StudySettings, db: AsyncSession = Depends(get_db)
+    body: StudySettingsPatch, db: AsyncSession = Depends(get_db)
 ) -> StudySettings:
-    await set_new_cards_per_day(db, body.new_cards_per_day)
-    return StudySettings(new_cards_per_day=await get_new_cards_per_day(db))
+    if body.new_cards_per_day is not None:
+        await set_new_cards_per_day(db, body.new_cards_per_day)
+    if body.days_per_week is not None:
+        await set_days_per_week(db, body.days_per_week)
+    return await _study_settings(db)
 
 
 # Transcript vocabulary
