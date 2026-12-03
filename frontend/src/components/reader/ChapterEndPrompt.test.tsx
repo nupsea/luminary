@@ -14,6 +14,7 @@ const chapter = {
   cards: 40,
   held: 40,
   due: 0,
+  mature: 0,
 }
 
 describe("ChapterEndPrompt", () => {

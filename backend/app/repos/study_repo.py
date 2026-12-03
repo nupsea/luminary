@@ -14,8 +14,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from fastapi import Depends
+from sqlalchemy import case, func, or_, select
 from sqlalchemy import delete as sa_delete
-from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -29,7 +29,8 @@ from app.models import (
     TeachbackResultModel,
 )
 from app.repos._helpers import get_or_404
-from app.repos.card_due import review_due, unseen
+from app.repos.card_due import mature, review_due, unseen
+from app.types import CARD_ARCHIVED
 
 # Gap-detection thresholds. Defined here so the repo is the single
 # source of truth for "what counts as a weak card". `routers/study.py`
@@ -79,9 +80,51 @@ class DueScope:
         return stmt
 
 
+@dataclass(frozen=True)
+class ShelfCounts:
+    """A shelf's live cards, and how many are due, unseen and mature (`card_due`)."""
+
+    cards: int = 0
+    due: int = 0
+    new: int = 0
+    mature: int = 0
+
+
+def _shelf_columns(now: datetime):  # type: ignore[no-untyped-def]
+    def tally(condition):  # type: ignore[no-untyped-def]
+        return func.coalesce(func.sum(case((condition, 1), else_=0)), 0)
+
+    return (
+        func.count(FlashcardModel.id),
+        tally(review_due(now)),
+        tally(unseen(now)),
+        tally(mature()),
+    )
+
+
 class StudyRepo:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
+
+    async def shelf_counts(self, scope: DueScope) -> ShelfCounts:
+        stmt = scope.apply(select(*_shelf_columns(datetime.now(UTC)))).where(
+            FlashcardModel.fsrs_state != CARD_ARCHIVED
+        )
+        return ShelfCounts(*(await self.session.execute(stmt)).one())
+
+    async def shelf_counts_by_document(self) -> dict[str, ShelfCounts]:
+        """Every document with a live card, keyed by id."""
+        stmt = (
+            select(FlashcardModel.document_id, *_shelf_columns(datetime.now(UTC)))
+            .where(
+                FlashcardModel.document_id.is_not(None),
+                FlashcardModel.fsrs_state != CARD_ARCHIVED,
+            )
+            .group_by(FlashcardModel.document_id)
+        )
+        return {
+            doc_id: ShelfCounts(*counts) for doc_id, *counts in (await self.session.execute(stmt))
+        }
 
     # -- StudySession lifecycle -------------------------------------------
 

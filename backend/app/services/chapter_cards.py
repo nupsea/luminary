@@ -210,6 +210,7 @@ class ChapterOverview:
     cards: int
     held: int
     due: int
+    mature: int
 
 
 async def chapter_overview(
@@ -221,11 +222,11 @@ async def chapter_overview(
     stored = await FlashcardRepo(session).chapter_counts(document_id)
     counts: dict[str, list[int]] = {}
     for stored_id, home in stored_home(chapters, set(stored)).items():
-        total = counts.setdefault(home, [0, 0, 0])
+        total = counts.setdefault(home, [0, 0, 0, 0])
         for k, n in enumerate(stored[stored_id]):
             total[k] += n
     return not doc.chapter_prompt_off, [
-        ChapterOverview(c, *counts.get(c.id, (0, 0, 0))) for c in chapters
+        ChapterOverview(c, *counts.get(c.id, (0, 0, 0, 0))) for c in chapters
     ]
 
 

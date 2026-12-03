@@ -66,6 +66,7 @@ from app.schemas.study import (
     SessionReviewResponse,
     SessionStartResponse,
     SessionSummary,
+    ShelfItem,
     StartSessionRequest,
     StrugglingCardItem,
     StudyCollectionDashboardResponse,
@@ -83,7 +84,7 @@ from app.services.mastery_service import get_mastery_service
 from app.services.misconceptions import (
     get_stats as get_misconception_stats,
 )
-from app.services.study_queue import due_scope, new_card_budget, new_card_limit
+from app.services.study_queue import due_scope, new_card_budget, new_card_limit, shelves
 from app.services.study_session_service import (
     build_session_plan as _build_session_plan,
 )
@@ -146,6 +147,12 @@ async def get_due_count(
         new_available=available,
         new_per_day=budget.per_day,
     )
+
+
+@router.get("/shelves", response_model=list[ShelfItem], dependencies=[device_scope("read")])
+async def get_shelves(session: AsyncSession = Depends(get_db)) -> list[ShelfItem]:
+    """Collections, then books with cards, each with its due, unseen and mature counts."""
+    return await shelves(session)
 
 
 @router.get("/due", response_model=list[FlashcardResponse], dependencies=[device_scope("read")])

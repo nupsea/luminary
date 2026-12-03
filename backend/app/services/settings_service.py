@@ -465,6 +465,23 @@ async def set_new_cards_per_day(db: AsyncSession, per_day: int) -> None:
     await db.commit()
 
 
+_WEEK_GOAL_KEY = "study_days_per_week"
+# A goal of days, not cards: missing a day costs one step of seven, never the whole streak.
+WEEK_GOAL_DEFAULT = 5
+
+
+async def get_days_per_week(db: AsyncSession) -> int:
+    value = await SettingsRepo(db).get(_WEEK_GOAL_KEY)
+    if isinstance(value, bool) or not isinstance(value, int):
+        return WEEK_GOAL_DEFAULT
+    return min(max(value, 1), 7)
+
+
+async def set_days_per_week(db: AsyncSession, days: int) -> None:
+    await SettingsRepo(db).put(_WEEK_GOAL_KEY, min(max(days, 1), 7))
+    await db.commit()
+
+
 def get_llm_error_message(exc: BaseException | None = None) -> str:
     """What to tell the user about a failed model call; read from *exc* when there is one."""
     if exc is not None:

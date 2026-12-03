@@ -283,6 +283,8 @@ class ChapterItem(BaseModel):
     cards: int
     held: int
     due: int
+    # Reviewed cards past three weeks' stability (`card_due.mature`).
+    mature: int = 0
 
 
 class ChapterList(BaseModel):
@@ -319,6 +321,7 @@ async def get_chapters(document_id: str) -> ChapterList:
                 cards=o.cards,
                 held=o.held,
                 due=o.due,
+                mature=o.mature,
             )
             for o in overview
         ],

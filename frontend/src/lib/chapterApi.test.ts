@@ -12,7 +12,7 @@ import {
 } from "./chapterApi"
 
 function chapter(id: string, sections: string[], cards: number, held: number): Chapter {
-  return { id, title: id, order: 0, section_ids: sections, page_start: 0, page_end: 0, cards, held, due: 0 }
+  return { id, title: id, order: 0, section_ids: sections, page_start: 0, page_end: 0, cards, held, due: 0, mature: 0 }
 }
 
 const book = [

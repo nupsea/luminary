@@ -227,6 +227,18 @@ class DueCountResponse(BaseModel):
     new_per_day: int
 
 
+class ShelfItem(BaseModel):
+    """A collection or a book as Study lists it, with its cards counted by `card_due`."""
+
+    id: str
+    kind: Literal["collection", "book"]
+    name: str
+    cards: int
+    due: int
+    new: int
+    mature: int
+
+
 class DecayDebtItem(BaseModel):
     document_id: str
     document_title: str
