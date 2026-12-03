@@ -1,6 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { toast } from "sonner"
+import { Button } from "@/components/ui/button"
+import { Textarea } from "@/components/ui/input"
+import { Notice } from "@/components/ui/notice"
+import { Skeleton } from "@/components/ui/skeleton"
 import { apiGet, apiPut } from "@/lib/apiClient"
 import { parseTerms } from "@/lib/transcriptVocabulary"
 
@@ -35,36 +39,38 @@ export function TranscriptVocabularySettings() {
   const changed = draft !== null && parseTerms(draft).join("\n") !== stored.join("\n")
 
   return (
-    <section className="space-y-2">
-      <h3 className="text-sm font-semibold text-foreground">Transcript vocabulary</h3>
-      <p className="text-xs text-muted-foreground">
-        Names and terms speech recognition gets wrong, one per line ("LanceDB", "Kimi K3").
-        Every audio or video import is checked against them. Fixing a term in a transcript adds it
-        here.
-      </p>
-      {isLoading && <div className="h-24 animate-pulse rounded-md bg-muted" />}
-      {error && <p className="text-xs text-destructive">Could not load the vocabulary.</p>}
+    <section className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1">
+        <h3 className="flex min-h-7 items-center text-title font-semibold text-ink-1">Transcript vocabulary</h3>
+        <p className="text-caption text-ink-2">
+          Names and terms speech recognition gets wrong, one per line ("LanceDB", "Kimi K3").
+          Every audio or video import is checked against them. Fixing a term in a transcript adds it
+          here.
+        </p>
+      </div>
+      {isLoading && <Skeleton className="h-24 w-full" />}
+      {error && <Notice tone="negative">Could not load the vocabulary.</Notice>}
       {!isLoading && !error && (
         <>
-          <textarea
+          <Textarea
             value={text}
             onChange={(e) => setDraft(e.target.value)}
             rows={5}
             placeholder="No terms yet"
             aria-label="Transcript vocabulary, one term per line"
-            className="w-full resize-y rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground"
+            className="resize-y"
           />
           <div className="flex items-center justify-between">
-            <span className="text-xs text-muted-foreground">
+            <span className="text-caption text-ink-2">
               {stored.length === 0 ? "No terms yet" : `${stored.length} saved`}
             </span>
-            <button
+            <Button
+              variant="primary"
               onClick={() => draft !== null && mutation.mutate(parseTerms(draft))}
               disabled={!changed || mutation.isPending}
-              className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >
               Save
-            </button>
+            </Button>
           </div>
         </>
       )}

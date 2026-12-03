@@ -1,5 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Loader2, Monitor, Moon, RefreshCw, Settings, Sun, X } from "lucide-react"
+import { Loader2, Monitor, Moon, RefreshCw, Settings, Sun } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Input, Select } from "@/components/ui/input"
+import { Notice } from "@/components/ui/notice"
+import { SegmentedControl } from "@/components/ui/segmented-control"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { Skeleton } from "@/components/ui/skeleton"
 import { useRef, useState } from "react"
 import { toast } from "sonner"
 import { type CloudProvider, hasKeyFor, saveBlocker } from "@/lib/cloudModels"
@@ -111,25 +118,61 @@ function RetrievalControl() {
     onError: () => toast.error("Could not update retrieval settings"),
   })
   return (
-    <section>
-      <h3 className="mb-3 text-sm font-semibold text-foreground">Retrieval</h3>
-      <label className="flex cursor-pointer items-start justify-between gap-4">
-        <div>
-          <p className="text-sm font-medium text-foreground">Answer reranking</p>
-          <p className="text-xs text-muted-foreground">
-            Re-score search results with a local cross-encoder before answering. Better
-            answers on paraphrased questions; adds a fraction of a second per question on CPU.
-          </p>
-        </div>
+    <SettingsSection title="Retrieval">
+      <SettingRow
+        label="Answer reranking"
+        help="Re-score search results with a local cross-encoder before answering. Better answers on paraphrased questions; adds a fraction of a second per question on CPU."
+      >
         <input
           type="checkbox"
           checked={data?.rerank_enabled ?? true}
           disabled={!data || mutation.isPending}
           onChange={(e) => mutation.mutate({ rerank_enabled: e.target.checked })}
-          className="mt-0.5 h-4 w-4 flex-shrink-0 rounded border-border accent-primary"
+          className={CHECKBOX}
         />
-      </label>
+      </SettingRow>
+    </SettingsSection>
+  )
+}
+
+const CHECKBOX = "mt-0.5 size-4 shrink-0 accent-action"
+
+/** One block of the drawer: a title, an optional one-line hint, an optional control at the right. */
+function SettingsSection({
+  title,
+  hint,
+  action,
+  children,
+}: {
+  title: string
+  hint?: React.ReactNode
+  action?: React.ReactNode
+  children: React.ReactNode
+}) {
+  return (
+    <section className="flex flex-col gap-3 py-5">
+      <div className="flex flex-col gap-1">
+        <div className="flex min-h-7 items-center justify-between gap-2">
+          <h3 className="text-title font-semibold text-ink-1">{title}</h3>
+          {action}
+        </div>
+        {hint && <p className="text-caption text-ink-2">{hint}</p>}
+      </div>
+      {children}
     </section>
+  )
+}
+
+/** A labelled setting with its control at the right; the whole row is the label. */
+function SettingRow({ label, help, children }: { label: string; help: string; children: React.ReactNode }) {
+  return (
+    <label className="flex cursor-pointer items-start justify-between gap-4">
+      <div className="flex flex-col gap-0.5">
+        <span className="text-ui font-medium text-ink-1">{label}</span>
+        <span className="text-caption text-ink-2">{help}</span>
+      </div>
+      {children}
+    </label>
   )
 }
 
@@ -159,44 +202,38 @@ function StudyControl() {
     ? [...NEW_CARD_CHOICES, current].sort((a, b) => a - b)
     : NEW_CARD_CHOICES
   return (
-    <section>
-      <h3 className="mb-3 text-sm font-semibold text-foreground">Study</h3>
-      <label className="flex items-start justify-between gap-4">
-        <div>
-          <p className="text-sm font-medium text-foreground">New cards per day</p>
-          <p className="text-xs text-muted-foreground">
-            How many unseen cards today's session introduces. Every new card brings reviews for
-            weeks after, so this sets tomorrow's load. Studying one book or chapter is not capped.
-          </p>
-        </div>
-        <select
+    <SettingsSection title="Study">
+      <SettingRow
+        label="New cards per day"
+        help="How many unseen cards today's session introduces. Every new card brings reviews for weeks after, so this sets tomorrow's load. Studying one book or chapter is not capped."
+      >
+        <Select
           value={current ?? ""}
           disabled={!data || mutation.isPending}
           onChange={(e) => mutation.mutate({ new_cards_per_day: Number(e.target.value) })}
-          className="mt-0.5 rounded-md border border-border bg-background px-2 py-1 text-sm"
+          className="w-20 shrink-0"
         >
           {choices.map((n) => (
             <option key={n} value={n}>{n}</option>
           ))}
-        </select>
-      </label>
-      <label className="mt-4 flex items-start justify-between gap-4">
-        <div>
-          <p className="text-sm font-medium text-foreground">Study days per week</p>
-          <p className="text-xs text-muted-foreground">Your goal. Study counts the days you studied in the last seven against it.</p>
-        </div>
-        <select
+        </Select>
+      </SettingRow>
+      <SettingRow
+        label="Study days per week"
+        help="Your goal. Study counts the days you studied in the last seven against it."
+      >
+        <Select
           value={data?.days_per_week ?? ""}
           disabled={!data || mutation.isPending}
           onChange={(e) => mutation.mutate({ days_per_week: Number(e.target.value) })}
-          className="mt-0.5 rounded-md border border-border bg-background px-2 py-1 text-sm"
+          className="w-20 shrink-0"
         >
           {WEEK_DAYS.map((n) => (
             <option key={n} value={n}>{n}</option>
           ))}
-        </select>
-      </label>
-    </section>
+        </Select>
+      </SettingRow>
+    </SettingsSection>
   )
 }
 
@@ -236,29 +273,24 @@ function BackgroundControl() {
     onError: () => toast.error("Could not update background settings"),
   })
   return (
-    <section className="space-y-3">
-      <h3 className="text-sm font-semibold text-foreground">Background work</h3>
+    <SettingsSection title="Background work">
       {BACKGROUND_ROWS.map((row) => (
-        <label key={row.key} className="flex cursor-pointer items-start justify-between gap-4">
-          <div>
-            <p className="text-sm font-medium text-foreground">{row.label}</p>
-            <p className="text-xs text-muted-foreground">{row.help}</p>
-          </div>
+        <SettingRow key={row.key} label={row.label} help={row.help}>
           <input
             type="checkbox"
             checked={data?.[row.key] ?? true}
             disabled={!data || mutation.isPending}
             onChange={(e) => mutation.mutate({ [row.key]: e.target.checked })}
-            className="mt-0.5 h-4 w-4 flex-shrink-0 rounded border-border accent-primary"
+            className={CHECKBOX}
           />
-        </label>
+        </SettingRow>
       ))}
-    </section>
+    </SettingsSection>
   )
 }
 
-// Appearance: light / dark / follow-OS. Persists via lib/theme; the pre-paint
-// script in index.html applies the choice before React mounts.
+// Light / dark / follow-OS. Persists via lib/theme; the pre-paint script in index.html applies
+// the choice before React mounts.
 const THEME_OPTIONS: { value: Theme; label: string; icon: typeof Sun }[] = [
   { value: "light", label: "Light", icon: Sun },
   { value: "dark", label: "Dark", icon: Moon },
@@ -268,30 +300,24 @@ const THEME_OPTIONS: { value: Theme; label: string; icon: typeof Sun }[] = [
 function ThemeControl() {
   const [theme, setThemeState] = useState<Theme>(() => getTheme())
   return (
-    <div className="grid grid-cols-3 gap-2">
-      {THEME_OPTIONS.map(({ value, label, icon: Icon }) => {
-        const active = theme === value
-        return (
-          <button
-            key={value}
-            onClick={() => {
-              setTheme(value)
-              setThemeState(value)
-            }}
-            aria-pressed={active}
-            className={cn(
-              "flex flex-col items-center gap-1.5 rounded-lg border px-3 py-3 text-xs font-medium transition-colors",
-              active
-                ? "border-primary bg-primary/10 text-primary"
-                : "border-border text-muted-foreground hover:bg-accent hover:text-foreground",
-            )}
-          >
-            <Icon size={16} />
+    <SegmentedControl
+      label="Theme"
+      value={theme}
+      options={THEME_OPTIONS.map(({ value, label, icon: Icon }) => ({
+        value,
+        label: (
+          <>
+            <Icon aria-hidden />
             {label}
-          </button>
-        )
-      })}
-    </div>
+          </>
+        ),
+      }))}
+      onChange={(value) => {
+        setTheme(value)
+        setThemeState(value)
+      }}
+      className="w-full"
+    />
   )
 }
 
@@ -446,44 +472,31 @@ function SettingsDrawer({ open, onClose }: SettingsDrawerProps) {
     }
   }
 
-  if (!open) return null
-
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <div className="absolute inset-0 bg-black/30" onClick={onClose} />
+    <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
+      {/* 576px: the component catalogue carries a description, size, licence and an action per
+          row, which wrapped to four lines each at 400px. */}
+      <SheetContent className="flex w-full flex-col gap-0 p-0 sm:max-w-xl">
+        <SheetHeader className="border-b border-hairline px-5 py-4">
+          <SheetTitle>Settings</SheetTitle>
+          <SheetDescription className="sr-only">Appearance, models, storage, study and devices.</SheetDescription>
+        </SheetHeader>
 
-      {/* Wider than the original 400px: the component catalogue carries a
-          description, size, licence and an action per row, which wrapped to
-          four lines each at the old width. */}
-      <div className="relative z-10 flex h-full w-full max-w-[560px] flex-col border-l border-border bg-background shadow-xl sm:w-[92vw]">
-        <div className="flex items-center justify-between border-b border-border px-5 py-4">
-          <h2 className="text-base font-semibold text-foreground">Settings</h2>
-          <button onClick={onClose} className="text-muted-foreground hover:text-foreground">
-            <X size={18} />
-          </button>
-        </div>
-
-        <div className="flex-1 overflow-auto space-y-6 px-5 py-4">
-          {/* Section 0: Appearance */}
-          <section>
-            <h3 className="mb-3 text-sm font-semibold text-foreground">Appearance</h3>
+        <div className="flex-1 divide-y divide-hairline overflow-y-auto px-5">
+          <SettingsSection title="Appearance">
             <ThemeControl />
-          </section>
+          </SettingsSection>
 
-          {/* Section 1: LLM Mode */}
-          <section>
-            <h3 className="mb-1 text-sm font-semibold text-foreground">Where models run</h3>
-            <p className="mb-3 text-xs text-muted-foreground">{ALWAYS_LOCAL}</p>
-
-            <div className="mb-4 grid grid-cols-3 gap-2">
+          <SettingsSection title="Where models run" hint={ALWAYS_LOCAL}>
+            <div role="radiogroup" aria-label="Where models run" className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               {ENGINE_MODES.map((mode) => (
                 <label
                   key={mode.id}
                   className={cn(
-                    "flex cursor-pointer flex-col gap-2 rounded-lg border p-3 transition-colors",
+                    "flex cursor-pointer flex-col gap-1.5 rounded-lg border p-3 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-focus",
                     localMode === mode.id
-                      ? "border-primary bg-primary/5"
-                      : "border-border hover:border-muted-foreground",
+                      ? "border-action ring-1 ring-inset ring-action"
+                      : "border-hairline hover:border-line-strong",
                   )}
                 >
                   <input
@@ -494,16 +507,16 @@ function SettingsDrawer({ open, onClose }: SettingsDrawerProps) {
                     onChange={() => setLocalMode(mode.id)}
                     className="sr-only"
                   />
-                  <span className="text-sm font-semibold text-foreground">{mode.label}</span>
+                  <span className="text-ui font-semibold text-ink-1">{mode.label}</span>
                   {mode.recommendation && (
-                    <p className="text-[11px] font-medium text-primary">{mode.recommendation}</p>
+                    <span className="text-caption font-medium text-brand">{mode.recommendation}</span>
                   )}
-                  <p className="text-xs text-muted-foreground">{mode.summary}</p>
+                  <span className="text-caption text-ink-2">{mode.summary}</span>
                 </label>
               ))}
             </div>
 
-            <p className="mb-3 text-xs text-muted-foreground">
+            <p className="text-caption text-ink-2">
               Sends: {engineMode(localMode).sends}
               {localMode !== "private" && " Uses your provider's quota and is billed by them."}
             </p>
@@ -521,44 +534,43 @@ function SettingsDrawer({ open, onClose }: SettingsDrawerProps) {
               />
             )}
 
-            <button
-              onClick={() => void handleSave()}
-              disabled={isSaving || blocker !== null}
-              className="mt-4 w-full rounded-md bg-primary py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
-            >
-              {isSaving ? "Saving..." : `Save ${engineMode(localMode).label}${isCloudMode ? ` with ${providerLabel}` : ""}`}
-            </button>
-            {blocker && <p className="mt-1.5 text-center text-xs text-muted-foreground">{blocker}</p>}
+            <div className="flex flex-col gap-1.5">
+              <Button
+                variant="primary"
+                size="md"
+                onClick={() => void handleSave()}
+                disabled={isSaving || blocker !== null}
+                className="w-full"
+              >
+                {isSaving ? "Saving..." : `Save ${engineMode(localMode).label}${isCloudMode ? ` with ${providerLabel}` : ""}`}
+              </Button>
+              {blocker && <p className="text-center text-caption text-ink-2">{blocker}</p>}
+            </div>
 
             {(localMode === "private" || localMode === "hybrid") && (
-              <div className="mt-5 space-y-2 border-t border-border pt-4">
-                <p className="text-xs font-medium text-foreground">Download a local model</p>
-                <p className="text-[11px] text-muted-foreground">
+              <div className="flex flex-col gap-2 border-t border-hairline pt-4">
+                <span className="text-ui font-medium text-ink-1">Download a local model</span>
+                <p className="text-caption text-ink-2">
                   {localMode === "hybrid"
                     ? "Summaries, tags and titles run on this machine in Hybrid. "
                     : ""}
                   Pull any model from the Ollama library by name.
                 </p>
                 <div className="flex gap-2">
-                  <input
-                    type="text"
+                  <Input
                     value={pullModel}
                     onChange={(e) => setPullModel(e.target.value)}
-                    placeholder="e.g. mistral"
-                    className="flex-1 rounded-md border border-border bg-background px-3 py-1.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                    aria-label="Ollama model name"
+                    className="flex-1"
                   />
-                  <button
-                    onClick={() => void handlePull()}
-                    disabled={!pullModel.trim() || isPulling}
-                    className="rounded-md border border-border px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-50"
-                  >
+                  <Button onClick={() => void handlePull()} disabled={!pullModel.trim() || isPulling} size="md">
                     {isPulling ? "Pulling..." : "Pull"}
-                  </button>
+                  </Button>
                 </div>
                 {pullLines.length > 0 && (
                   <div
                     ref={pullScrollRef}
-                    className="h-24 overflow-auto rounded-md bg-muted p-2 font-mono text-xs text-muted-foreground"
+                    className="h-24 overflow-auto rounded-md border border-hairline bg-sunken p-2 font-mono text-caption text-ink-2"
                   >
                     {pullLines.map((l, i) => (
                       <div key={i}>{l}</div>
@@ -567,38 +579,26 @@ function SettingsDrawer({ open, onClose }: SettingsDrawerProps) {
                 )}
               </div>
             )}
-          </section>
+          </SettingsSection>
 
-          <div className="border-t border-border" />
-
-          {/* Read from the router, never written here: prose about routing drifts
-              from routing. An unsaved choice is resolved by the same router. */}
-          <section>
-            <div className="mb-1 flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-foreground">Which model does what</h3>
-              {preview && (
-                <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400">
-                  Not saved
-                </span>
-              )}
-            </div>
-            <p className="mb-3 text-xs text-muted-foreground">
-              {preview
+          {/* Read from the router, never written here: prose about routing drifts from routing.
+              An unsaved choice is resolved by the same router. */}
+          <SettingsSection
+            title="Which model does what"
+            action={preview ? <Badge variant="caution">Not saved</Badge> : null}
+            hint={
+              preview
                 ? `What ${engineMode(localMode).label}${isCloudMode ? ` with ${providerLabel}` : ""} will do once saved. Until then your saved ${engineMode(llm?.mode).label} settings keep running.`
-                : "Your saved settings, job by job."}
-            </p>
+                : "Your saved settings, job by job."
+            }
+          >
             <RoutingTable preview={preview} />
-          </section>
+          </SettingsSection>
 
-          <div className="border-t border-border" />
-
-          {/* Section 1.5: Models and optional components */}
-          <section>
-            <h3 className="mb-1 text-sm font-semibold text-foreground">Local models & components</h3>
-            <p className="mb-3 text-xs text-muted-foreground">
-              The models that run on this machine, and what to install. Downloads run in the
-              background and can be removed again here.
-            </p>
+          <SettingsSection
+            title="Local models & components"
+            hint="The models that run on this machine, and what to install. Downloads run in the background and can be removed again here."
+          >
             <ModelsAndComponents
               llm={llm}
               narrowedDefaults={
@@ -611,38 +611,23 @@ function SettingsDrawer({ open, onClose }: SettingsDrawerProps) {
                 await refreshModelState(queryClient)
               }}
             />
-          </section>
+          </SettingsSection>
 
-          <div className="border-t border-border" />
-
-          {/* Section 1.6: Reporting */}
-          <section>
-            <h3 className="mb-1 text-sm font-semibold text-foreground">Report an issue</h3>
-            <p className="mb-3 text-xs text-muted-foreground">
-              These are the details a maintainer needs to reproduce a problem.
-            </p>
+          <SettingsSection title="Report an issue" hint="The details a maintainer needs to reproduce a problem.">
             <ReportIssue />
-          </section>
+          </SettingsSection>
 
-          <div className="border-t border-border" />
-
-          {/* Section 2: Storage */}
-          <section>
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-foreground">Storage</h3>
-              <button
-                onClick={() => void refetchStorage()}
-                className="text-xs text-muted-foreground hover:text-foreground"
-              >
+          <SettingsSection
+            title="Storage"
+            action={
+              <Button variant="ghost" onClick={() => void refetchStorage()}>
                 Refresh
-              </button>
-            </div>
-
+              </Button>
+            }
+          >
             {storage ? (
-              <div className="space-y-2">
-                <p className="break-all font-mono text-xs text-muted-foreground">
-                  {storage.data_dir}
-                </p>
+              <div className="flex flex-col gap-2">
+                <p className="break-all font-mono text-caption text-ink-2">{storage.data_dir}</p>
                 <div className="grid grid-cols-3 gap-2">
                   {(
                     [
@@ -651,136 +636,94 @@ function SettingsDrawer({ open, onClose }: SettingsDrawerProps) {
                       ["models", storage.models_mb],
                     ] as [string, number][]
                   ).map(([label, mb]) => (
-                    <div key={label} className="rounded-md border border-border p-2 text-center">
-                      <p className="text-lg font-semibold text-foreground">{mb}</p>
-                      <p className="text-xs text-muted-foreground">{label} MB</p>
+                    <div key={label} className="rounded-md border border-hairline p-2 text-center">
+                      <p className="text-title font-semibold tabular-nums text-ink-1">{mb}</p>
+                      <p className="text-caption text-ink-2">{label} MB</p>
                     </div>
                   ))}
                 </div>
               </div>
             ) : (
-              <div className="h-16 animate-pulse rounded-md bg-muted" />
+              <Skeleton className="h-16 w-full" />
             )}
-          </section>
+          </SettingsSection>
 
-          <div className="border-t border-border" />
-
-          {/* Section 2.5: Knowledge concepts — manual rebuild (the UI's "make concepts") */}
-          <section>
-            <h3 className="mb-1 text-sm font-semibold text-foreground">Knowledge concepts</h3>
-            <p className="mb-3 text-xs text-muted-foreground">
-              Re-analyze your whole library to refresh the concept layer behind grounded answers
-              and mastery. Takes a few minutes and needs Ollama running. Concept-level progress is
-              recomputed — your flashcard review schedule is unaffected.
-            </p>
-
+          {/* The UI's "make concepts": a background job polled while it runs. */}
+          <SettingsSection
+            title="Knowledge concepts"
+            hint="Re-analyze your whole library to refresh the concept layer behind grounded answers and mastery. Takes a few minutes and needs Ollama running. Concept-level progress is recomputed; your flashcard review schedule is unaffected."
+          >
             {regen?.status === "running" ? (
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Loader2 size={15} className="animate-spin" />
-                Rebuilding concepts… this can take a few minutes.
+              <div className="flex items-center gap-2 text-ui text-ink-2">
+                <Loader2 aria-hidden className="size-4 animate-spin" />
+                Rebuilding concepts. This can take a few minutes.
               </div>
             ) : confirmingRegen ? (
               <div className="flex items-center gap-2">
-                <button
-                  onClick={() => startRegen.mutate()}
-                  disabled={startRegen.isPending}
-                  className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-                >
+                <Button variant="primary" onClick={() => startRegen.mutate()} disabled={startRegen.isPending}>
                   Confirm rebuild
-                </button>
-                <button
-                  onClick={() => setConfirmingRegen(false)}
-                  className="rounded-md border border-border px-3 py-1.5 text-sm text-foreground hover:bg-accent"
-                >
-                  Cancel
-                </button>
+                </Button>
+                <Button onClick={() => setConfirmingRegen(false)}>Cancel</Button>
               </div>
             ) : (
-              <button
-                onClick={() => setConfirmingRegen(true)}
-                className="flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm font-medium text-foreground hover:bg-accent"
-              >
-                <RefreshCw size={14} /> Rebuild concepts
-              </button>
+              <Button onClick={() => setConfirmingRegen(true)} className="self-start">
+                <RefreshCw aria-hidden />
+                Rebuild concepts
+              </Button>
             )}
 
             {regen?.status === "done" && !confirmingRegen && (
-              <p className="mt-2 text-xs text-green-600">
-                Done — rebuilt {regen.concepts ?? 0} concepts.
-              </p>
+              <p className="text-caption text-positive-fg">Done: rebuilt {regen.concepts ?? 0} concepts.</p>
             )}
             {regen?.status === "error" && !confirmingRegen && (
-              <p className="mt-2 text-xs text-red-600">Rebuild failed: {regen.error}</p>
+              <p className="text-caption text-negative-fg">Rebuild failed: {regen.error}</p>
             )}
-          </section>
+          </SettingsSection>
 
-          <div className="border-t border-border" />
-
-          {/* Section 2.7: Retrieval — L3 reranker toggle */}
           <RetrievalControl />
-
-          <div className="border-t border-border" />
-
           <StudyControl />
-
-          <div className="border-t border-border" />
-
           <BackgroundControl />
 
-          <div className="border-t border-border" />
+          <div className="py-5">
+            <TranscriptVocabularySettings />
+          </div>
 
-          <TranscriptVocabularySettings />
-
-          <div className="border-t border-border" />
-
-          <section>
-            <h3 className="mb-1 text-sm font-semibold text-foreground">Spaces</h3>
+          <SettingsSection title="Spaces">
             <LibraryManager />
-          </section>
+          </SettingsSection>
 
-          <div className="border-t border-border" />
-
-          <section>
-            <h3 className="mb-1 text-sm font-semibold text-foreground">Devices</h3>
+          <SettingsSection title="Devices">
             <DevicesSettings />
-          </section>
+          </SettingsSection>
 
-          <div className="border-t border-border" />
-
-          <section>
-            <h3 className="mb-2 text-sm font-semibold text-foreground">Connectors</h3>
+          <SettingsSection title="Connectors">
             <ConnectorSettings />
-          </section>
+          </SettingsSection>
 
-          <div className="border-t border-border" />
-
-          {/* Section 3: Notifications */}
-          <section>
-            <h3 className="mb-3 text-sm font-semibold text-foreground">Notifications</h3>
-            <label className="flex cursor-pointer items-start justify-between gap-4">
-              <div>
-                <p className="text-sm font-medium text-foreground">Review reminders</p>
-                <p className="text-xs text-muted-foreground">
-                  Show a desktop notification when cards are due (at most once every 4 hours).
-                </p>
-              </div>
+          <SettingsSection title="Notifications">
+            <SettingRow
+              label="Review reminders"
+              help="Show a desktop notification when cards are due (at most once every 4 hours)."
+            >
               <input
                 type="checkbox"
                 checked={reviewRemindersEnabled}
                 onChange={(e) => setReviewRemindersEnabled(e.target.checked)}
-                className="mt-0.5 h-4 w-4 flex-shrink-0 rounded border-border accent-primary"
+                className={CHECKBOX}
               />
-            </label>
-            {typeof Notification !== "undefined" && Notification.permission === "denied" && (
-              <p className="mt-2 text-xs text-amber-600">
-                Notifications are blocked by your browser. Enable them in browser settings to receive reminders.
-              </p>
-            )}
-          </section>
-
+            </SettingRow>
+            {/* Only when it matters: a blocked permission is no news while reminders are off. */}
+            {reviewRemindersEnabled &&
+              typeof Notification !== "undefined" &&
+              Notification.permission === "denied" && (
+                <Notice tone="caution">
+                  Notifications are blocked by your browser. Enable them in browser settings to receive reminders.
+                </Notice>
+              )}
+          </SettingsSection>
         </div>
-      </div>
-    </div>
+      </SheetContent>
+    </Sheet>
   )
 }
 
@@ -803,7 +746,7 @@ export function LLMModeBadge({ onClick }: LLMModeBadgeProps) {
   const modeLabel = engineMode(mode).label
   const ollamaDown = mode === "private" && data?.processing_mode === "unavailable"
   const dotColor =
-    ollamaDown ? "bg-red-500" : mode === "cloud" ? "bg-blue-500" : mode === "hybrid" ? "bg-purple-500" : "bg-green-500"
+    ollamaDown ? "bg-negative" : mode === "cloud" ? "bg-info" : mode === "hybrid" ? "bg-chart-5" : "bg-positive"
   const label = ollamaDown
     ? `${modeLabel} (local model unavailable)`
     : mode === "private"
@@ -812,17 +755,14 @@ export function LLMModeBadge({ onClick }: LLMModeBadgeProps) {
 
   return (
     <button
+      type="button"
       onClick={onClick}
       title={label}
-      className="relative flex h-10 w-10 items-center justify-center rounded-md text-sidebar-foreground transition-colors hover:bg-accent"
+      aria-label={`Settings. ${label}`}
+      className="relative flex size-10 items-center justify-center rounded-md text-ink-2 transition-colors hover:bg-hover hover:text-ink-1"
     >
-      <Settings size={20} />
-      <span
-        className={cn(
-          "absolute right-1.5 top-1.5 h-2 w-2 rounded-full border border-background",
-          dotColor,
-        )}
-      />
+      <Settings aria-hidden className="size-5" />
+      <span className={cn("absolute right-1.5 top-1.5 size-2 rounded-full ring-2 ring-rail", dotColor)} />
     </button>
   )
 }
