@@ -134,8 +134,10 @@ function RetrievalControl() {
 }
 
 type StudySettings = components["schemas"]["StudySettings"]
+type StudySettingsPatch = components["schemas"]["StudySettingsPatch"]
 
 const NEW_CARD_CHOICES = [5, 10, 20, 30, 50]
+const WEEK_DAYS = [1, 2, 3, 4, 5, 6, 7]
 
 function StudyControl() {
   const queryClient = useQueryClient()
@@ -145,7 +147,7 @@ function StudyControl() {
     staleTime: 60_000,
   })
   const mutation = useMutation({
-    mutationFn: (updates: StudySettings) => apiPatch<StudySettings>("/settings/study", updates),
+    mutationFn: (updates: StudySettingsPatch) => apiPatch<StudySettings>("/settings/study", updates),
     onSuccess: (fresh) => {
       queryClient.setQueryData(["study-settings"], fresh)
       void queryClient.invalidateQueries({ queryKey: ["study-due-count"] })
@@ -174,6 +176,22 @@ function StudyControl() {
           className="mt-0.5 rounded-md border border-border bg-background px-2 py-1 text-sm"
         >
           {choices.map((n) => (
+            <option key={n} value={n}>{n}</option>
+          ))}
+        </select>
+      </label>
+      <label className="mt-4 flex items-start justify-between gap-4">
+        <div>
+          <p className="text-sm font-medium text-foreground">Study days per week</p>
+          <p className="text-xs text-muted-foreground">Your goal. Study counts the days you studied in the last seven against it.</p>
+        </div>
+        <select
+          value={data?.days_per_week ?? ""}
+          disabled={!data || mutation.isPending}
+          onChange={(e) => mutation.mutate({ days_per_week: Number(e.target.value) })}
+          className="mt-0.5 rounded-md border border-border bg-background px-2 py-1 text-sm"
+        >
+          {WEEK_DAYS.map((n) => (
             <option key={n} value={n}>{n}</option>
           ))}
         </select>

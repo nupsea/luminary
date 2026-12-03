@@ -1,31 +1,12 @@
 /**
- * Study tab — Flashcard section and Progress section placeholder
- *
- * Flashcard section:
- *  - Generate panel: count selector, scope (full/section), Generate button
- *  - Flashcard list: show/hide answer, inline edit, delete with confirmation
- *  - Bottom bar: card count, Start Studying, CSV export
- * Study session:
- *  - Full-screen StudySession replaces tab content when studying
+ * Study tab: the landing (today, ways to practise, shelves), a collection's dashboard, or one
+ * book's chapter map and cards. A running session replaces the tab's content.
  */
 
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState, useEffect, useRef } from "react"
-import {
-  ArrowLeft,
-  ArrowRight,
-  BookOpen,
-  ChevronRight,
-  CornerDownRight,
-  Layers,
-  Loader2,
-  Plus,
-  StickyNote,
-  Zap,
-} from "lucide-react"
-import { useNavigate } from "react-router-dom"
+import { ArrowLeft, Loader2 } from "lucide-react"
 import { useBackNavigation } from "@/hooks/useBackNavigation"
-import { motion } from "framer-motion"
 import { toast } from "sonner"
 import { ModelSelector } from "@/components/ModelSelector"
 import { buildModelOptions, cloudOverrideAllowed, effectiveDefaultModel, shouldClearPrivateModeOverride } from "@/lib/chatSettingsUtils"
@@ -41,7 +22,6 @@ import {
   TEACHBACK_CARD_LIMIT,
   TeachbackSession,
 } from "@/components/TeachbackSession"
-import { SessionManager } from "@/components/SessionManager"
 import { CollectionStudyDashboard } from "@/components/study/CollectionStudyDashboard"
 import type { Flashcard } from "@/lib/studyApi"
 import {
@@ -54,91 +34,23 @@ import {
 } from "@/lib/studySessionService"
 
 
-// Document list for the in-tab picker
-
 import { useTimeOnTask } from "@/lib/useTimeOnTask"
-import { cardsToday, fetchDueCount } from "@/lib/dueCount"
 import { studyScopeDocumentId } from "./studyScope"
 import { apiGet, apiPost } from "@/lib/apiClient"
 
 import type { DocListItem } from "./Study/types"
 import { fetchDocList } from "./Study/api"
 import { StudyBrowser, type CollectionNode } from "./Study/StudyBrowser"
-import { DocumentChapters } from "@/components/DocumentChapters"
-import { DocumentTopics, type StudyTopic } from "@/components/DocumentTopics"
+import { BookView } from "./Study/BookView"
+import { StudyLanding } from "./Study/StudyLanding"
+import type { StudyTopic } from "@/components/DocumentTopics"
 import { type Chapter, practiceChapter } from "@/lib/chapterApi"
 import { topCards } from "@/lib/topCards"
-import { FlashcardManager } from "./Study/FlashcardManager"
-
-
 
 export type { DocListItem } from "./Study/types"  // re-exported for Progress.tsx
 
-// SessionHistoryTab replaced by SessionManager component
-
-// Study landing's lead action. Reviews and unseen cards are counted apart: a card nobody has
-// seen is not "due", and the daily budget decides how many of them join today (I-83).
-function StartReviewDueCard({ onStart }: { onStart: () => void }) {
-  const { data } = useQuery({
-    queryKey: ["study-due-count"],
-    queryFn: fetchDueCount,
-    staleTime: 30_000,
-  })
-  const reviews = data?.due_today ?? 0
-  const fresh = data?.new_today ?? 0
-  const waiting = (data?.new_available ?? 0) - fresh
-  const sessionSize = Math.min(FLASHCARD_CARD_LIMIT, cardsToday(data))
-  const estMin = Math.max(1, Math.round(sessionSize * 0.9))
-
-  if (sessionSize === 0) {
-    return (
-      <div className="flex items-center gap-3 rounded-2xl border border-border bg-card/50 px-5 py-4">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-          <Zap size={18} />
-        </span>
-        <div className="flex flex-col">
-          <span className="text-sm font-semibold text-foreground">Done for today</span>
-          <span className="text-xs text-muted-foreground">
-            {waiting > 0
-              ? `Today's new cards are in. ${waiting} more wait for the next days.`
-              : "No reviews due. Pick a collection below to study ahead."}
-          </span>
-        </div>
-      </div>
-    )
-  }
-
-  const parts = [
-    reviews > 0 ? `${reviews} review${reviews !== 1 ? "s" : ""}` : null,
-    fresh > 0 ? `${fresh} new` : null,
-  ].filter(Boolean)
-
-  return (
-    <button
-      onClick={onStart}
-      className="group flex items-center gap-4 rounded-2xl bg-gradient-to-br from-primary via-primary to-primary/75 px-6 py-5 text-left text-primary-foreground shadow-md shadow-primary/15 transition-all hover:shadow-lg hover:shadow-primary/20"
-    >
-      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/15 ring-1 ring-white/25">
-        <Zap size={20} />
-      </span>
-      <div className="flex flex-1 flex-col gap-0.5">
-        <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-primary-foreground/80">
-          Today's session
-        </span>
-        <span className="text-lg font-semibold sm:text-xl">{parts.join(" · ")}</span>
-        <span className="text-xs text-primary-foreground/75">
-          {sessionSize}-card session · ~{estMin} min
-          {waiting > 0 ? ` · ${waiting} more new cards wait` : ""}
-        </span>
-      </div>
-      <ArrowRight size={20} className="shrink-0 text-primary-foreground/85 transition-transform group-hover:translate-x-0.5" />
-    </button>
-  )
-}
-
 export default function Study() {
   const queryClient = useQueryClient()
-  const navigate = useNavigate()
   const { canGoBack, backLabel, goBack } = useBackNavigation()
   const {
     setActiveDocument,
@@ -200,7 +112,7 @@ export default function Study() {
     null,
   )
 
-  const { data: collections = [], isLoading: loadingCollections } = useQuery({
+  const { data: collections = [] } = useQuery({
     queryKey: ["collections-list"],
     queryFn: async () => {
       try {
@@ -506,6 +418,9 @@ export default function Study() {
 
   const handleExit = () => {
     setStudyPhase({ phase: "idle" })
+    for (const key of ["study-due-count", "study-shelves", "study-week-history"]) {
+      void queryClient.invalidateQueries({ queryKey: [key] })
+    }
   }
 
   // ---- Active session routes ------------------------------------------------
@@ -664,158 +579,38 @@ export default function Study() {
                 </div>
               )
             })()}
-            <DocumentChapters
+            <BookView
               documentId={studyDocumentId}
-              onPractice={(chapter, mode, count) => void runChapterStudy(chapter, mode, count)}
-            />
-            <DocumentTopics
-              documentId={studyDocumentId}
+              title={docList.find((d) => d.id === studyDocumentId)?.title ?? activeDocTitle}
+              onRecall={handleStartFlashcard}
+              onExplain={handleStartTeachback}
+              onPracticeChapter={(chapter, mode, count) => void runChapterStudy(chapter, mode, count)}
               onStudySection={handleStudySection}
               onTeachbackSection={handleTeachbackSection}
               onStudyAll={(topics, perChapter) => void runAllChaptersStudy(topics, perChapter)}
             />
-            <FlashcardManager
-              documentId={studyDocumentId}
-              onStartStudy={handleStartFlashcard}
-              onStartTeachback={handleStartTeachback}
-            />
           </>
         ) : (
-          /* Landing page: two-column split.
-             Left (40%): Continue sessions (due-review CTA + session history).
-             Right (60%): Collections in an n×2 grid. */
-          <div className="grid grid-cols-1 gap-10 xl:grid-cols-[2fr_3fr] xl:items-start">
-            {/* ── Left column: Continue sessions ── */}
-            <div className="flex flex-col gap-6 order-1 xl:sticky xl:top-8">
-              <StartReviewDueCard onStart={() => handleStartFlashcard()} />
-
-              <SessionManager
-                onContinue={(sessionId, documentId, collectionId, mode) => {
-                  if (documentId) setActiveDocument(documentId)
-                  if (collectionId) setActiveCollectionId(collectionId)
-                  void startStudy(mode === "flashcard" ? "flashcard" : "teachback", null, sessionId)
-                }}
-              />
-            </div>
-
-            {/* ── Right column: Collections ── */}
-            <div className="flex flex-col gap-6 order-2">
-              <div className="flex flex-col gap-1.5">
-                <motion.h2
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  className="text-xl font-bold tracking-tight text-foreground"
-                >
-                  Collections
-                </motion.h2>
-                <p className="text-[13px] text-muted-foreground">
-                  Group documents and notes by topic to study them together.
-                </p>
-              </div>
-
-              {loadingCollections ? (
-                <div className="flex py-16 justify-center">
-                  <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {(() => {
-                    type FlatCollection = CollectionNode & {
-                      description?: string | null
-                      _parentName: string | null
-                      _isNested: boolean
-                    }
-                    const flatten = (
-                      items: CollectionNode[],
-                      parentName: string | null = null,
-                    ): FlatCollection[] => {
-                      let result: FlatCollection[] = []
-                      items.forEach((item) => {
-                        result.push({ ...item, _parentName: parentName, _isNested: parentName !== null })
-                        if (item.children && item.children.length > 0) {
-                          result = result.concat(flatten(item.children, item.name))
-                        }
-                      })
-                      return result
-                    }
-                    const flatCollections = flatten(collections as CollectionNode[])
-                    return flatCollections.map((coll, idx) => (
-                      <motion.div
-                        key={coll.id}
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: idx * 0.04 }}
-                        whileHover={{ y: -3 }}
-                        onClick={() => {
-                          setActiveCollectionId(coll.id)
-                          setActiveDocument(null)
-                        }}
-                        className={`group relative cursor-pointer overflow-hidden rounded-2xl border p-6 shadow-sm transition-all hover:border-primary/40 hover:bg-card hover:shadow-lg ${
-                          coll._isNested ? "border-primary/20 bg-card/30" : "border-border bg-card/40"
-                        }`}
-                      >
-                        {coll._isNested && (
-                          <div className="absolute top-3 right-3 flex items-center gap-1 text-[10px] text-muted-foreground/60">
-                            <CornerDownRight size={10} />
-                            <span className="font-medium">{coll._parentName}</span>
-                          </div>
-                        )}
-                        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary transition-all group-hover:bg-primary group-hover:text-primary-foreground group-hover:scale-105">
-                          <Layers size={22} />
-                        </div>
-                        <div className="mt-4 flex flex-col gap-1.5">
-                          <h3 className="truncate text-base font-semibold text-foreground">{coll.name}</h3>
-                          <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed opacity-70">
-                            {coll.description || "Documents & notes grouped for study."}
-                          </p>
-                        </div>
-                        <div className="mt-4 flex items-center justify-between border-t border-border/40 pt-3">
-                          <div className="flex items-center gap-3">
-                            {(coll.document_count ?? 0) > 0 || (coll.note_count ?? 0) > 0 ? (
-                              <>
-                                {(coll.document_count ?? 0) > 0 && (
-                                  <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
-                                    <BookOpen size={11} className="text-blue-500/70" />
-                                    {coll.document_count} {coll.document_count === 1 ? "doc" : "docs"}
-                                  </span>
-                                )}
-                                {(coll.note_count ?? 0) > 0 && (
-                                  <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
-                                    <StickyNote size={11} className="text-amber-500/70" />
-                                    {coll.note_count} {coll.note_count === 1 ? "note" : "notes"}
-                                  </span>
-                                )}
-                                {coll.children && coll.children.length > 0 && (
-                                  <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
-                                    <Layers size={10} className="text-primary/50" />
-                                    {coll.children.length} sub
-                                  </span>
-                                )}
-                              </>
-                            ) : (
-                              <span className="text-[11px] text-muted-foreground/50 italic">No sources yet</span>
-                            )}
-                          </div>
-                          <ChevronRight size={14} className="text-primary/50 transition-all group-hover:text-primary group-hover:translate-x-0.5" />
-                        </div>
-                      </motion.div>
-                    ))
-                  })()}
-
-                  <motion.button
-                    onClick={() => navigate("/notes", { state: { from: "/study" } })}
-                    className="flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-border/60 bg-transparent p-6 transition-all hover:bg-accent/30 hover:border-primary/40 group text-muted-foreground"
-                  >
-                    <Plus size={22} className="group-hover:scale-110 transition-transform" />
-                    <span className="text-xs font-semibold uppercase">New collection</span>
-                  </motion.button>
-                </div>
-              )}
-            </div>
-          </div>
+          <StudyLanding
+            onRecall={() => handleStartFlashcard()}
+            onExplain={() => handleStartTeachback()}
+            onOpenShelf={(shelf) => {
+              if (shelf.kind === "collection") {
+                setActiveDocument(null)
+                setActiveCollectionId(shelf.id)
+              } else {
+                setActiveCollectionId(null)
+                setActiveDocument(shelf.id)
+              }
+            }}
+            onResume={(sessionId, documentId, collectionId, mode) => {
+              if (documentId) setActiveDocument(documentId)
+              if (collectionId) setActiveCollectionId(collectionId)
+              void startStudy(mode === "flashcard" ? "flashcard" : "teachback", null, sessionId)
+            }}
+          />
         )}
       </div>
     </div>
   )
 }
-
