@@ -1,5 +1,5 @@
 import { LayoutGrid, List } from "lucide-react"
-import { cn } from "@/lib/utils"
+import { SegmentedControl } from "@/components/ui/segmented-control"
 import type { ViewMode } from "./types"
 
 interface ViewToggleProps {
@@ -7,33 +7,11 @@ interface ViewToggleProps {
   onChange: (value: ViewMode) => void
 }
 
+const OPTIONS = [
+  { value: "grid" as const, label: <><LayoutGrid aria-hidden /><span className="sr-only">Grid</span></>, tip: "Grid view" },
+  { value: "list" as const, label: <><List aria-hidden /><span className="sr-only">List</span></>, tip: "List view" },
+]
+
 export function ViewToggle({ value, onChange }: ViewToggleProps) {
-  return (
-    <div className="flex rounded-md border border-border">
-      <button
-        onClick={() => onChange("grid")}
-        className={cn(
-          "flex h-9 w-9 items-center justify-center rounded-l-md transition-colors",
-          value === "grid"
-            ? "bg-accent text-accent-foreground"
-            : "text-muted-foreground hover:bg-accent/50",
-        )}
-        title="Grid view"
-      >
-        <LayoutGrid size={16} />
-      </button>
-      <button
-        onClick={() => onChange("list")}
-        className={cn(
-          "flex h-9 w-9 items-center justify-center rounded-r-md transition-colors",
-          value === "list"
-            ? "bg-accent text-accent-foreground"
-            : "text-muted-foreground hover:bg-accent/50",
-        )}
-        title="List view"
-      >
-        <List size={16} />
-      </button>
-    </div>
-  )
+  return <SegmentedControl label="View" value={value} options={OPTIONS} onChange={onChange} className="[&_[role=radio]]:px-2" />
 }
