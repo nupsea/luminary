@@ -360,7 +360,7 @@ export function DocumentCard({
       {/* Accent band */}
       <div className={cn("h-1 w-full", tone.fill)} />
       <div className="flex items-start justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-start gap-2 min-w-0">
           {onSelect && (
             <input
               type="checkbox"
@@ -370,21 +370,12 @@ export function DocumentCard({
               className="shrink-0 h-4 w-4 rounded border-border accent-primary"
             />
           )}
-          <Icon size={16} className="shrink-0 text-muted-foreground" />
-          <h3 className="truncate text-sm font-semibold text-foreground" title={doc.title}>
+          <Icon size={16} className="mt-0.5 shrink-0 text-ink-3" />
+          <h3 className="line-clamp-2 break-words text-body font-semibold text-ink-1" title={doc.title}>
             {humanizeTitle(doc.title)}
           </h3>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
-          {isProcessing ? (
-            <Badge variant="caution">Processing…</Badge>
-          ) : isErrored ? (
-            <Badge variant="negative">Failed</Badge>
-          ) : (
-            <Badge variant={STATUS_VARIANTS[doc.learning_status]}>
-              {STATUS_LABELS[doc.learning_status]}
-            </Badge>
-          )}
           {/* Favorite Star Button */}
           {!selectMode && (
             <IconButton
@@ -559,43 +550,54 @@ export function DocumentCard({
         </div>
       </div>
 
-      <div className="mt-1.5 relative inline-block" ref={kindMenuRef}>
-        <Button
-          disabled={!canChangeKind}
-          aria-expanded={canChangeKind ? kindMenuOpen : undefined}
-          onClick={(e) => {
-            e.stopPropagation()
-            setKindMenuOpen((v) => !v)
-          }}
-          title={canChangeKind ? "Change document type" : undefined}
-          className="h-6 gap-1.5 rounded-full px-2 text-eyebrow font-bold uppercase text-ink-2 disabled:opacity-100 [&_svg]:size-2.5"
-        >
-          <span aria-hidden className={cn("size-1.5 rounded-full", tone.fill)} />
-          {badge.icon && <badge.icon aria-hidden />}
-          {badge.label}
-        </Button>
-
-        {kindMenuOpen && (
-          <div
-            className="absolute left-0 top-full z-20 mt-1 w-52 rounded-lg border border-hairline bg-raised p-2 shadow-overlay"
-            onClick={(e) => e.stopPropagation()}
+      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+        <div className="relative inline-block" ref={kindMenuRef}>
+          <Button
+            disabled={!canChangeKind}
+            aria-expanded={canChangeKind ? kindMenuOpen : undefined}
+            onClick={(e) => {
+              e.stopPropagation()
+              setKindMenuOpen((v) => !v)
+            }}
+            title={canChangeKind ? "Change document type" : undefined}
+            className="h-6 gap-1.5 rounded-full px-2 text-eyebrow font-bold uppercase text-ink-2 disabled:opacity-100 [&_svg]:size-2.5"
           >
-            <p className="mb-1.5 px-1 text-caption text-ink-2">
-              Reprocess the document to re-chunk it as this type.
-            </p>
-            {EDITABLE_KINDS.map((k) => (
-              <Button
-                key={k}
-                variant="ghost"
-                onClick={() => void handleKindChange(k)}
-                className={cn(MENU_ITEM, "[&_svg]:size-3", doc.kind === k && "font-medium")}
-              >
-                {doc.kind === k ? <Check aria-hidden className="text-primary" /> : <span className="w-3" />}
-                <span aria-hidden className={cn("size-1.5 rounded-full", KIND_TONE[k].fill)} />
-                {KIND_BADGE[k].label}
-              </Button>
-            ))}
-          </div>
+            <span aria-hidden className={cn("size-1.5 rounded-full", tone.fill)} />
+            {badge.icon && <badge.icon aria-hidden />}
+            {badge.label}
+          </Button>
+
+          {kindMenuOpen && (
+            <div
+              className="absolute left-0 top-full z-20 mt-1 w-52 rounded-lg border border-hairline bg-raised p-2 shadow-overlay"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <p className="mb-1.5 px-1 text-caption text-ink-2">
+                Reprocess the document to re-chunk it as this type.
+              </p>
+              {EDITABLE_KINDS.map((k) => (
+                <Button
+                  key={k}
+                  variant="ghost"
+                  onClick={() => void handleKindChange(k)}
+                  className={cn(MENU_ITEM, "[&_svg]:size-3", doc.kind === k && "font-medium")}
+                >
+                  {doc.kind === k ? <Check aria-hidden className="text-primary" /> : <span className="w-3" />}
+                  <span aria-hidden className={cn("size-1.5 rounded-full", KIND_TONE[k].fill)} />
+                  {KIND_BADGE[k].label}
+                </Button>
+              ))}
+            </div>
+          )}
+        </div>
+        {isProcessing ? (
+          <Badge variant="caution">Processing…</Badge>
+        ) : isErrored ? (
+          <Badge variant="negative">Failed</Badge>
+        ) : (
+          <Badge variant={STATUS_VARIANTS[doc.learning_status]}>
+            {STATUS_LABELS[doc.learning_status]}
+          </Badge>
         )}
       </div>
 
