@@ -41,7 +41,7 @@ export function EnrichmentStatus() {
       aria-live="polite"
     >
       <Sparkles className="h-4 w-4 animate-pulse text-primary" aria-hidden />
-      <span className="text-[9px] font-medium tabular-nums text-sidebar-foreground/70" aria-hidden>
+      <span className="text-eyebrow font-medium tracking-normal tabular-nums text-ink-2" aria-hidden>
         {remaining}
       </span>
       <span className="sr-only">{label}</span>

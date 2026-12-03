@@ -7,6 +7,7 @@
 import { Component, type ErrorInfo, type ReactNode } from "react"
 import { RefreshCw } from "lucide-react"
 
+import { Button } from "@/components/ui/button"
 import { logger } from "@/lib/logger"
 
 interface State {
@@ -41,19 +42,13 @@ export class RouteErrorBoundary extends Component<{ children: ReactNode }, State
             {this.state.error}
           </p>
           <div className="flex gap-2">
-            <button
-              onClick={() => this.setState({ error: null })}
-              className="inline-flex items-center gap-1.5 self-start rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium hover:bg-accent"
-            >
-              <RefreshCw size={13} />
+            <Button onClick={() => this.setState({ error: null })}>
+              <RefreshCw aria-hidden />
               Try again
-            </button>
-            <button
-              onClick={() => window.location.reload()}
-              className="self-start rounded-md px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground"
-            >
+            </Button>
+            <Button variant="ghost" onClick={() => window.location.reload()}>
               Reload Luminary
-            </button>
+            </Button>
           </div>
         </div>
       </div>

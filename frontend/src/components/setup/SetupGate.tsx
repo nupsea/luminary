@@ -16,6 +16,7 @@ import { LuminaryGlyph } from "@/components/icons/LuminaryGlyph"
 import { ChatModelChoice } from "@/components/setup/ChatModelChoice"
 import { InstallComponentButton } from "@/components/setup/InstallComponentButton"
 import { ReportProblem } from "@/components/setup/ReportProblem"
+import { Button } from "@/components/ui/button"
 import { useComponents, useStartupStatus } from "@/hooks/useSetup"
 import {
   failureSummary,
@@ -48,9 +49,9 @@ function PhaseRow({ phase, component }: { phase: StartupPhase; component?: Compo
     <li className="flex items-start gap-3 py-2">
       <span className="mt-0.5 shrink-0">
         {done ? (
-          <Check size={16} className="text-emerald-600 dark:text-emerald-500" />
+          <Check size={16} className="text-positive" />
         ) : failed ? (
-          <AlertTriangle size={16} className="text-amber-600 dark:text-amber-500" />
+          <AlertTriangle size={16} className="text-caution" />
         ) : unavailable ? (
           <Info size={16} className="text-muted-foreground" />
         ) : missing ? (
@@ -209,10 +210,10 @@ export function SetupGate({ children }: { children: ReactNode }) {
         {/* The wait is the cheapest place to teach the idea the product is
             built on, and it beats watching a spinner. */}
         <figure className="mb-7 border-l-2 border-primary/40 pl-4">
-          <blockquote className="text-[15px] leading-relaxed text-foreground">
+          <blockquote className="text-title font-normal leading-relaxed text-ink-1">
             {principle}
           </blockquote>
-          <figcaption className="mt-1.5 text-[11px] uppercase tracking-wider text-muted-foreground">
+          <figcaption className="mt-1.5 text-eyebrow uppercase text-ink-2">
             How learning works
           </figcaption>
         </figure>
@@ -251,15 +252,10 @@ export function SetupGate({ children }: { children: ReactNode }) {
                 ? "Luminary needs the internet once, to download the models it runs on."
                 : "Some of the setup did not finish."}
             </p>
-            <button
-              type="button"
-              onClick={() => void retry()}
-              disabled={retrying}
-              className="inline-flex items-center gap-1.5 self-start rounded-md border border-border bg-background px-3 py-1.5 text-sm font-medium hover:bg-accent disabled:opacity-60"
-            >
-              {retrying ? <Loader2 size={14} className="animate-spin" /> : <RotateCw size={14} />}
+            <Button size="md" onClick={() => void retry()} disabled={retrying} className="self-start">
+              {retrying ? <Loader2 aria-hidden className="animate-spin" /> : <RotateCw aria-hidden />}
               {retrying ? "Retrying" : "Try again"}
-            </button>
+            </Button>
             {data && (
               <ReportProblem problem="Setup did not finish" detail={failureSummary(data.phases)} />
             )}
@@ -267,13 +263,9 @@ export function SetupGate({ children }: { children: ReactNode }) {
         )}
 
         {usable && (
-          <button
-            type="button"
-            onClick={() => setDismissed(true)}
-            className="mt-6 block text-sm font-medium text-primary underline-offset-4 hover:underline"
-          >
+          <Button variant="ghost" size="md" onClick={() => setDismissed(true)} className="-ml-4 mt-6">
             Continue without it
-          </button>
+          </Button>
         )}
       </div>
     </div>
