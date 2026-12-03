@@ -43,6 +43,15 @@ import { VoiceRecordButton } from "@/components/VoiceRecordButton"
 import { setImageSizeInMarkdown } from "@/components/notes/markdownEditorCommands"
 import { type NoteLinkCompletionConfig } from "@/components/notes/noteLinkCompletion"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Button, IconButton } from "@/components/ui/button"
+import { Chip } from "@/components/ui/chip"
+import { EmptyState } from "@/components/ui/empty-state"
+import { cn } from "@/lib/utils"
+
+const TOOL = "size-7 [&_svg]:size-3.5"
+const HEADER_ICON = "size-7 [&_svg]:size-3.5"
+const MENU_ITEM = "h-7 w-full justify-start px-3 text-caption font-normal"
+const RAIL_HEADING = "flex items-center gap-2 text-ink-2"
 import { apiBaseUrl, apiGet } from "@/lib/apiClient"
 import { flattenCollectionTree } from "@/lib/collectionUtils"
 import {
@@ -390,36 +399,28 @@ export default function NotePage() {
 
   if (!isNew && (isError || !note)) {
     return (
-      <div className="flex flex-col items-center gap-3 py-24 text-center">
-        <FileText size={32} className="text-muted-foreground/50" />
-        <p className="text-base font-medium text-foreground">Note not found</p>
-        <p className="text-sm text-muted-foreground">
-          It may have been deleted, or the link is stale.
-        </p>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => void refetch()}
-            className="rounded-md border border-border px-3 py-1.5 text-xs hover:bg-accent"
-          >
-            Retry
-          </button>
-          <button
-            onClick={() => navigate("/notes")}
-            className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
-          >
-            Back to Notes
-          </button>
-        </div>
-      </div>
+      <EmptyState
+        icon={FileText}
+        title="Note not found"
+        hint="It may have been deleted, or the link is stale."
+        className="py-24"
+        action={
+          <div className="flex items-center gap-2">
+            <Button onClick={() => void refetch()}>Retry</Button>
+            <Button variant="primary" onClick={() => navigate("/notes")}>Back to Notes</Button>
+          </div>
+        }
+      />
     )
   }
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
       {/* Header: back, view toggles, title, status, delete */}
-      <div className="shrink-0 border-b border-border px-6 pt-4 pb-3">
-        <div className="mb-2 flex items-center gap-2">
-          <button
+      <div className="shrink-0 border-b border-hairline px-4 pb-3 pt-3 sm:px-6 sm:pt-4">
+        <div className="mb-2 flex flex-wrap items-center gap-1 sm:gap-2">
+          <Button
+            variant="ghost"
             onClick={() => {
               if (fromPath === "/notes" || !canGoBack) {
                 navigate("/notes")
@@ -429,45 +430,43 @@ export default function NotePage() {
                 goBack()
               }
             }}
-            className="flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            className="h-7 gap-1.5 px-2 text-caption [&_svg]:size-3"
           >
-            <ArrowLeft size={12} />
+            <ArrowLeft aria-hidden />
             {canGoBack ? backLabel : "Back to Notes"}
-          </button>
-          <div className="ml-2 flex items-center gap-1">
-            <button
+          </Button>
+          <div className="flex items-center sm:ml-2">
+            <IconButton
+              label={readingView ? `Back to editor (${modLabel}+E)` : `Reading view (${modLabel}+E)`}
+              aria-pressed={readingView}
               onClick={() => setReadingView((v) => !v)}
-              className={`rounded p-1 hover:bg-accent hover:text-foreground ${
-                readingView ? "text-primary" : "text-muted-foreground"
-              }`}
-              title={readingView ? `Back to editor (${modLabel}+E)` : `Reading view (${modLabel}+E)`}
+              className={cn(TOOL, readingView && "text-ink-1")}
             >
-              {readingView ? <PencilLine size={14} /> : <BookOpen size={14} />}
-            </button>
+              {readingView ? <PencilLine /> : <BookOpen />}
+            </IconButton>
             {!readingView && (
-              <>
-                <button
+              // Split preview and the properties rail need width a phone does not have.
+              <span className="hidden items-center sm:flex">
+                <IconButton
+                  label={splitPreview ? "Hide preview pane" : "Show preview pane"}
+                  aria-pressed={splitPreview}
                   onClick={() => {
                     pendingScrollLineRef.current = editorHandleRef.current?.topSourceLine() ?? null
                     setSplitPreview(!splitPreview)
                   }}
-                  className={`rounded p-1 hover:bg-accent hover:text-foreground ${
-                    splitPreview ? "text-primary" : "text-muted-foreground"
-                  }`}
-                  title={splitPreview ? "Hide preview pane" : "Show preview pane"}
+                  className={cn(TOOL, splitPreview && "text-ink-1")}
                 >
-                  <Columns2 size={14} />
-                </button>
-                <button
+                  <Columns2 />
+                </IconButton>
+                <IconButton
+                  label={propsRailOpen ? "Hide properties" : "Show properties"}
+                  aria-pressed={propsRailOpen}
                   onClick={() => setPropsRailOpen(!propsRailOpen)}
-                  className={`rounded p-1 hover:bg-accent hover:text-foreground ${
-                    propsRailOpen ? "text-primary" : "text-muted-foreground"
-                  }`}
-                  title={propsRailOpen ? "Hide properties" : "Show properties"}
+                  className={cn(TOOL, propsRailOpen && "text-ink-1")}
                 >
-                  <PanelRight size={14} />
-                </button>
-              </>
+                  <PanelRight />
+                </IconButton>
+              </span>
             )}
             <VoiceRecordButton
               size="sm"
@@ -481,169 +480,144 @@ export default function NotePage() {
               title="Dictate into note (Whisper)"
             />
             {!readingView && (
-              <button
-                type="button"
+              <IconButton
+                label={`Link to note (${modLabel}+K)`}
                 onClick={() => {
                   editorHandleRef.current?.insertBlock("[[")
                 }}
-                className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-                title={`Link to note (${modLabel}+K)`}
+                className={TOOL}
               >
-                <Link2 size={14} />
-              </button>
+                <Link2 />
+              </IconButton>
             )}
             <PanelZoomResetButton panelId={readingView ? "note-preview" : "note-editor"} />
-            <button
-              type="button"
+            <IconButton
+              label={`Keyboard shortcuts (${modLabel}+/)`}
               onClick={() => setShortcutsOpen(true)}
-              className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-              title={`Keyboard shortcuts (${modLabel}+/)`}
+              className={cn(TOOL, "max-sm:hidden")}
             >
-              <Keyboard size={14} />
-            </button>
+              <Keyboard />
+            </IconButton>
           </div>
           <div
             role="status"
-            className="ml-auto flex items-center gap-2 text-[10px] text-muted-foreground"
+            className="ml-auto flex items-center gap-2 text-caption text-ink-2 [&_svg]:size-3"
           >
             {saveStatus === "saving" ? (
               <>
-                <Loader2 size={12} className="animate-spin" />
+                <Loader2 aria-hidden className="animate-spin" />
                 Saving...
               </>
             ) : saveStatus === "saved" ? (
               <>
-                <Check size={12} className="text-green-600" />
+                <Check aria-hidden className="text-positive" />
                 Saved
               </>
             ) : saveStatus === "error" ? (
               <>
-                <span className="font-medium text-destructive">Save failed</span>
-                <button
-                  onClick={() => void flush().catch(() => {})}
-                  className="rounded border border-border px-2 py-0.5 hover:bg-accent"
-                >
+                <span className="font-medium text-negative-fg">Save failed</span>
+                <Button onClick={() => void flush().catch(() => {})} className="h-6 px-2 text-caption">
                   Retry
-                </button>
+                </Button>
               </>
             ) : (
-              <>Autosaves as you type</>
+              <span className="max-sm:hidden">Autosaves as you type</span>
             )}
           </div>
           {note && (
-            <button
-              type="button"
-              onClick={() => favoriteMut.mutate(!note.is_favorite)}
-              aria-label={note.is_favorite ? "Remove from favorites" : "Add to favorites"}
+            <IconButton
+              label={note.is_favorite ? "Remove from favorites" : "Add to favorites"}
+              variant="secondary"
               aria-pressed={Boolean(note.is_favorite)}
-              className={`rounded-md border border-border bg-background p-1.5 transition-colors ${
-                note.is_favorite
-                  ? "text-amber-500 hover:text-amber-600"
-                  : "text-muted-foreground hover:text-amber-500"
-              }`}
-              title={note.is_favorite ? "Remove from favorites" : "Add to favorites"}
+              onClick={() => favoriteMut.mutate(!note.is_favorite)}
+              className={cn(HEADER_ICON, note.is_favorite ? "text-caution" : "text-ink-2 hover:text-caution")}
             >
-              <Star
-                size={13}
-                className={note.is_favorite ? "fill-amber-400 text-amber-500" : ""}
-              />
-            </button>
+              <Star className={cn(note.is_favorite && "fill-current")} />
+            </IconButton>
           )}
           {note && (
           <div className="relative">
-            <button
+            <IconButton
+              label="Export note"
+              variant="secondary"
+              aria-expanded={exportMenuOpen}
               onClick={() => setExportMenuOpen((v) => !v)}
               disabled={pdfExporting}
-              className={`rounded-md border border-border bg-background p-1.5 transition-colors hover:text-foreground disabled:opacity-50 ${
-                exportMenuOpen ? "text-foreground" : "text-muted-foreground"
-              }`}
-              title="Export note"
+              className={HEADER_ICON}
             >
-              {pdfExporting ? (
-                <Loader2 size={13} className="animate-spin" />
-              ) : (
-                <Download size={13} />
-              )}
-            </button>
+              {pdfExporting ? <Loader2 className="animate-spin" /> : <Download />}
+            </IconButton>
             {exportMenuOpen && (
               <div
-                className="absolute right-0 top-full z-50 mt-0.5 min-w-[150px] rounded border border-border bg-popover py-1 shadow-md"
+                className="absolute right-0 top-full z-50 mt-0.5 flex min-w-40 flex-col rounded-lg border border-hairline bg-raised p-1 shadow-overlay"
                 onMouseLeave={() => setExportMenuOpen(false)}
               >
-                <button
-                  type="button"
-                  className="w-full px-3 py-1 text-left text-xs hover:bg-accent"
-                  onClick={() => void handleExportMarkdown()}
-                >
+                <Button variant="ghost" className={MENU_ITEM} onClick={() => void handleExportMarkdown()}>
                   Markdown (.md)
-                </button>
-                <button
-                  type="button"
-                  className="w-full px-3 py-1 text-left text-xs hover:bg-accent"
+                </Button>
+                <Button
+                  variant="ghost"
+                  className={MENU_ITEM}
                   onClick={() => {
                     setExportMenuOpen(false)
                     setPdfExporting(true)
                   }}
                 >
                   PDF (print)
-                </button>
+                </Button>
               </div>
             )}
           </div>
           )}
           {note && (confirmDelete ? (
             <div className="flex items-center gap-2">
-              <span className="text-xs text-muted-foreground">Delete note forever?</span>
-              <button
-                onClick={() => deleteMut.mutate()}
-                disabled={deleteMut.isPending}
-                className="rounded bg-destructive px-2.5 py-1 text-xs font-medium text-white hover:bg-destructive/90 disabled:opacity-50"
-              >
+              <span className="text-caption text-ink-2">Delete note forever?</span>
+              <Button variant="danger" onClick={() => deleteMut.mutate()} disabled={deleteMut.isPending} className="h-7 px-2.5 text-caption">
                 Confirm
-              </button>
-              <button
-                onClick={() => setConfirmDelete(false)}
-                className="rounded border border-border px-2.5 py-1 text-xs hover:bg-accent"
-              >
+              </Button>
+              <Button onClick={() => setConfirmDelete(false)} className="h-7 px-2.5 text-caption">
                 Cancel
-              </button>
+              </Button>
             </div>
           ) : (
-            <button
+            <IconButton
+              label="Delete note"
+              variant="secondary"
               onClick={() => setConfirmDelete(true)}
-              className="rounded-md border border-border bg-background p-1.5 text-muted-foreground hover:border-destructive hover:text-destructive transition-colors"
-              title="Delete Note"
+              className={cn(HEADER_ICON, "text-ink-2 hover:border-danger/40 hover:text-danger")}
             >
-              <Trash2 size={13} />
-            </button>
+              <Trash2 />
+            </IconButton>
           ))}
         </div>
         <input
           value={editTitle}
           onChange={(e) => setEditTitle(e.target.value)}
           placeholder="Untitled note"
+          aria-label="Note title"
           readOnly={readingView}
-          className="w-full bg-transparent text-2xl font-semibold leading-tight text-foreground placeholder:font-normal placeholder:text-muted-foreground/60 focus:outline-none"
+          className="w-full bg-transparent text-h2 font-semibold leading-tight text-ink-1 placeholder:font-normal placeholder:text-ink-3 focus:outline-none sm:text-h1"
         />
       </div>
 
       <div className="flex min-h-0 flex-1">
         {showOutline && (
-          <nav className="hidden w-56 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border px-3 py-4 lg:flex">
-            <div className="mb-1 flex items-center gap-2 px-2 text-muted-foreground">
-              <List size={12} />
-              <span className="text-[10px] font-bold uppercase tracking-wider">Outline</span>
+          <nav aria-label="Outline" className="hidden w-56 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-hairline px-3 py-4 lg:flex">
+            <div className={cn(RAIL_HEADING, "mb-1 px-2")}>
+              <List aria-hidden size={12} />
+              <span className="lum-eyebrow">Outline</span>
             </div>
             {outline.map((item) => (
-              <button
+              <Button
                 key={`${item.line}-${item.text}`}
+                variant="ghost"
                 onClick={() => handleOutlineClick(item)}
-                className="truncate rounded px-2 py-1 text-left text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+                className="h-auto justify-start px-2 py-1 text-left text-caption font-normal"
                 style={{ paddingLeft: `${8 + (item.level - 1) * 12}px` }}
                 title={item.text}
               >
-                {item.text}
-              </button>
+                <span className="truncate">{item.text}</span>
+              </Button>
             ))}
           </nav>
         )}
@@ -654,7 +628,7 @@ export default function NotePage() {
             style={{ fontSize: `${notePreviewZoom * 0.875}rem` }}
             className="flex-1 overflow-auto"
           >
-            <div ref={proseRef} className="mx-auto max-w-3xl px-8 py-6">
+            <div ref={proseRef} className="mx-auto max-w-3xl px-4 py-6 sm:px-8">
               {editContent.trim() ? (
                 <MarkdownRenderer
                   reading
@@ -665,38 +639,39 @@ export default function NotePage() {
                   {editContent}
                 </MarkdownRenderer>
               ) : (
-                <p className="text-muted-foreground italic text-sm">Start writing...</p>
+                <p className="text-body italic text-ink-2">Start writing...</p>
               )}
-              <div className="mt-12 space-y-6 border-t border-border pt-6 pb-12">
+              <div className="mt-12 space-y-6 border-t border-hairline pb-12 pt-6">
                 <div className="flex flex-col gap-2">
-                  <div className="flex items-center gap-2 text-muted-foreground">
-                    <Tag size={12} />
-                    <span className="text-[10px] font-bold uppercase tracking-wider">Tags</span>
+                  <div className={RAIL_HEADING}>
+                    <Tag aria-hidden size={12} />
+                    <span className="lum-eyebrow">Tags</span>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {editTags.length ? (
                       editTags.map((t) => {
                         const parts = t.split("/")
                         return (
-                          <button
+                          <Button
                             key={t}
+                            variant="ghost"
                             onClick={() => {
                               navigate("/notes")
                               dispatchTagNavigate(t)
                             }}
-                            className="flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs hover:bg-accent transition-colors"
+                            className="h-6 gap-0 rounded-full bg-sunken px-2 text-caption font-normal"
                           >
-                            <span className="text-primary">{parts[0]}</span>
+                            <span className="text-ink-1">{parts[0]}</span>
                             {parts.length > 1 && (
-                              <span className="text-muted-foreground">
+                              <span className="text-ink-2">
                                 {"/" + parts.slice(1).join("/")}
                               </span>
                             )}
-                          </button>
+                          </Button>
                         )
                       })
                     ) : (
-                      <span className="text-xs text-muted-foreground italic">No tags</span>
+                      <span className="text-caption italic text-ink-2">No tags</span>
                     )}
                   </div>
                 </div>
@@ -714,7 +689,7 @@ export default function NotePage() {
           </div>
         ) : (
           <>
-            <div className="flex min-h-0 flex-1 flex-col gap-3 px-6 py-4">
+            <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 py-4 sm:px-6">
               <NoteEditor
                 layout={splitPreview ? "splitter" : "editor"}
                 content={editContent}
@@ -733,51 +708,44 @@ export default function NotePage() {
             </div>
 
             {propsRailOpen && (
-              <aside className="flex w-[320px] shrink-0 flex-col gap-5 overflow-hidden border-l border-border px-4 py-5">
+              <aside aria-label="Note properties" className="hidden w-80 shrink-0 flex-col gap-5 overflow-hidden border-l border-hairline px-4 py-5 sm:flex">
                 <div className="flex max-h-[30%] shrink-0 flex-col gap-2 overflow-y-auto">
                   <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-muted-foreground">
-                      <Tag size={12} />
-                      <span className="text-[10px] font-bold uppercase tracking-wider">Tags</span>
+                    <div className={RAIL_HEADING}>
+                      <Tag aria-hidden size={12} />
+                      <span className="lum-eyebrow">Tags</span>
                     </div>
-                    <button
+                    <Button
+                      variant="ghost"
                       onClick={() => void handleFetchSuggestions()}
                       disabled={isFetchingTags}
-                      className="flex items-center gap-1 text-[10px] text-primary hover:underline disabled:opacity-50"
+                      className="h-6 gap-1 px-1.5 text-caption [&_svg]:size-3"
                     >
-                      {isFetchingTags ? (
-                        <Loader2 size={10} className="animate-spin" />
-                      ) : (
-                        <Wand2 size={10} />
-                      )}
+                      {isFetchingTags ? <Loader2 aria-hidden className="animate-spin" /> : <Wand2 aria-hidden />}
                       Suggest tags
-                    </button>
+                    </Button>
                   </div>
                   <TagAutocomplete tags={editTags} onChange={setEditTags} />
                   {suggestedTags.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[10px] font-medium text-muted-foreground">
-                        Suggestions:
-                      </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-caption font-medium text-ink-2">Suggestions:</span>
                       {suggestedTags.map((tag) => (
-                        <button
+                        <Chip
                           key={tag}
                           onClick={() => {
                             setEditTags((prev) => [...new Set([...prev, tag])])
                             setSuggestedTags((prev) => prev.filter((t) => t !== tag))
                           }}
-                          className="flex items-center gap-1 rounded-full border border-dashed border-primary/30 bg-primary/5 px-2 py-0.5 text-[11px] text-primary hover:bg-primary/10 transition-colors"
+                          tip="Add this tag"
+                          className="h-6 border-dashed px-2 text-caption [&_svg]:size-2.5"
                         >
-                          <Check size={9} />
+                          <Check aria-hidden />
                           {tag}
-                        </button>
+                        </Chip>
                       ))}
-                      <button
-                        onClick={() => setSuggestedTags([])}
-                        className="text-[10px] text-muted-foreground hover:underline"
-                      >
+                      <Button variant="ghost" onClick={() => setSuggestedTags([])} className="h-6 px-1.5 text-caption font-normal">
                         Dismiss
-                      </button>
+                      </Button>
                     </div>
                   )}
                 </div>
@@ -789,11 +757,9 @@ export default function NotePage() {
                 )}
 
                 <div className="flex min-h-0 flex-1 flex-col gap-2">
-                  <div className="flex shrink-0 items-center gap-2 text-muted-foreground">
-                    <LayoutGrid size={12} />
-                    <span className="text-[10px] font-bold uppercase tracking-wider">
-                      Collections
-                    </span>
+                  <div className={cn(RAIL_HEADING, "shrink-0")}>
+                    <LayoutGrid aria-hidden size={12} />
+                    <span className="lum-eyebrow">Collections</span>
                   </div>
                   <NoteCollectionsField
                     collections={allCollections}
@@ -804,11 +770,9 @@ export default function NotePage() {
                   />
                 </div>
                 <div className="flex min-h-0 flex-1 flex-col gap-2">
-                  <div className="flex shrink-0 items-center gap-2 text-muted-foreground">
-                    <FileText size={12} />
-                    <span className="text-[10px] font-bold uppercase tracking-wider">
-                      Source Documents
-                    </span>
+                  <div className={cn(RAIL_HEADING, "shrink-0")}>
+                    <FileText aria-hidden size={12} />
+                    <span className="lum-eyebrow">Source Documents</span>
                   </div>
                   <NoteSourceDocsField
                     documents={documents}

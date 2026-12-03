@@ -2,6 +2,9 @@ import { useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ArrowDownLeft, ArrowUpRight, Link2, Trash2 } from "lucide-react"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Button, IconButton } from "@/components/ui/button"
+
+const TINY = "h-5 px-1.5 text-eyebrow tracking-normal"
 import {
   deleteNoteLink,
   fetchNoteLinks,
@@ -42,50 +45,44 @@ function LinkRow({
   }
 
   return (
-    <div className="group flex items-center gap-2 rounded-md border border-border px-2.5 py-1.5">
+    <div className="group flex items-center gap-2 rounded-md border border-hairline px-2.5 py-1">
       {direction === "outgoing" ? (
-        <ArrowUpRight size={12} className="shrink-0 text-muted-foreground" />
+        <ArrowUpRight aria-label="Links to" size={12} className="shrink-0 text-ink-3" />
       ) : (
-        <ArrowDownLeft size={12} className="shrink-0 text-muted-foreground" />
+        <ArrowDownLeft aria-label="Linked from" size={12} className="shrink-0 text-ink-3" />
       )}
-      <button
-        type="button"
-        disabled={!onOpenNote}
-        onClick={() => onOpenNote?.(item.note_id)}
-        className={`min-w-0 flex-1 truncate text-left text-xs text-foreground ${
-          onOpenNote ? "hover:text-primary hover:underline" : "cursor-default"
-        }`}
-        title={onOpenNote ? "Open linked note" : undefined}
-      >
-        {item.preview || "Untitled note"}
-      </button>
-      <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+      {onOpenNote ? (
+        <Button
+          variant="ghost"
+          onClick={() => onOpenNote(item.note_id)}
+          title="Open linked note"
+          className="h-6 min-w-0 flex-1 justify-start px-0 text-left text-caption font-normal text-ink-1 hover:bg-transparent hover:underline"
+        >
+          <span className="truncate">{item.preview || "Untitled note"}</span>
+        </Button>
+      ) : (
+        <span className="min-w-0 flex-1 truncate text-caption text-ink-1">{item.preview || "Untitled note"}</span>
+      )}
+      <span className="shrink-0 rounded-full bg-sunken px-1.5 py-0.5 text-eyebrow tracking-normal text-ink-2">
         {item.link_type}
       </span>
       {confirming ? (
         <span className="flex shrink-0 items-center gap-1">
-          <button
-            onClick={() => void handleDelete()}
-            className="rounded bg-destructive px-1.5 py-0.5 text-[10px] font-medium text-destructive-foreground hover:bg-destructive/90"
-          >
+          <Button variant="danger" onClick={() => void handleDelete()} className={TINY}>
             Remove
-          </button>
-          <button
-            onClick={() => setConfirming(false)}
-            className="rounded border border-border px-1.5 py-0.5 text-[10px] hover:bg-accent"
-          >
+          </Button>
+          <Button onClick={() => setConfirming(false)} className={TINY}>
             Keep
-          </button>
+          </Button>
         </span>
       ) : (
-        <button
+        <IconButton
+          label="Remove link"
           onClick={() => setConfirming(true)}
-          className="shrink-0 rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100"
-          title="Remove link"
-          aria-label="Remove link"
+          className="size-5 shrink-0 opacity-0 transition-opacity hover:text-danger focus-visible:opacity-100 group-hover:opacity-100 [&_svg]:size-3"
         >
-          <Trash2 size={11} />
-        </button>
+          <Trash2 />
+        </IconButton>
       )}
     </div>
   )
@@ -102,10 +99,10 @@ export function NoteBacklinks({ noteId, onOpenNote }: NoteBacklinksProps) {
   const incoming = data?.incoming ?? []
 
   return (
-    <div className="flex shrink-0 flex-col gap-2 border-t border-border pt-3">
-      <div className="flex items-center gap-2 text-muted-foreground">
-        <Link2 size={12} />
-        <span className="text-[10px] font-bold uppercase tracking-wider">Links</span>
+    <div className="flex shrink-0 flex-col gap-2 border-t border-hairline pt-3">
+      <div className="flex items-center gap-2 text-ink-2">
+        <Link2 aria-hidden size={12} />
+        <span className="lum-eyebrow">Links</span>
       </div>
       {isLoading ? (
         <div className="flex flex-col gap-1.5">
@@ -113,7 +110,7 @@ export function NoteBacklinks({ noteId, onOpenNote }: NoteBacklinksProps) {
           <Skeleton className="h-7 w-2/3 rounded-md" />
         </div>
       ) : outgoing.length === 0 && incoming.length === 0 ? (
-        <p className="text-xs italic text-muted-foreground">
+        <p className="text-caption italic text-ink-2">
           No links yet -- type [[ in the editor to connect notes.
         </p>
       ) : (
