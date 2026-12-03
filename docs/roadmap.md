@@ -105,8 +105,9 @@ exit gate cannot pass without; tracking rules are in "Bugs to 1.0" below.
 | | 0.17.0 | An architecture that can take tenants; snapshot/restore; the re-embed rail — **0.17.0 released 2026-10-28: the library root (#388), snapshot and the resumable re-embed (#390), and per-library preferences with the shared-resource audit (#389) are built; a key per principal is deferred to the hosted work. Carried to 0.17.1: #211, and #231's page-range windows and macOS shell check.** No SQL is left outside `repos/` (79 statements to 0, #337 to #339), and every `DATA_DIR` join goes through `app/storage.py`. Closed with numbers: #100; #307 (topic F1 1.0 on d2l, 21/21 against thinkpython2's PDF bookmarks); #252 (thinkpython2's chapter cards drawn from pp. 1–22: 10 of 14 before, 0 of 14 and 0 of 17 on two fresh runs); #332 and #333 (1,040 misplaced paragraphs across 41 local books, now 0; the Federalist Papers 8 sections to 85); #286 (Usher stored as narrative on 5 of 5 fresh ingests). Open: #211, a `notes_fts` insert refused within milliseconds although `busy_timeout` is 5 s. SQLite refuses at once only when the refused connection already holds a read as it begins to write, and another connection is writing (reproduced on 3.46); which path leaves that read open is unknown, and the busy report now names the connection's preceding statements; #231 passed in the Linux shell, and finishing a chapter's cards now returns the reader to the reading place (#397); page-range windows and the macOS shell are untested | #211, #223, #231, #252, #286, #332, #333, #388, #389, #390 | Every request resolves a principal and a library; a second library is fully isolated in tests; a killed re-embed resumes; a snapshot restores |
 | | 0.18.0 | Your own server; sources become connectors; plus what Checkpoints A and B left open: the hardware session and the Practice panel's cards (§7). **#155 and #156 closed on AWS (2026-10-21).** **Checkpoint C. 0.18.0 released 2026-11-18:** the server refuses tokenless requests beyond loopback (#511, run in a container reached by LAN address); the core ships no connector, YouTube installs from the catalogue, and older documents open, cite and re-import (bundled app); a template-built connector passes the conformance kit. **0.18.1 released 2026-11-19:** a refusing provider is retried, named, and shown on the document (#514); stated heading levels survive part marks (#516); Spaces. **0.18.2 released 2026-11-21:** Quiet background work runs one unattended call at a time (#527, I-78); a keychain prompt no longer freezes the backend (#525); the reader's notices clear the text-size button (#526). **Carried:** the CPU-only server with a paid key (no paid key was available; #514's fix was tested on Gemini's recorded refusals); #330 to 0.19.0 (two rated runs at 38% and 42% kept and correct); #211 and #476 (20-run soak on 0.18.1: 17 passed, 3 lost a worker; the test timeout is ruled out); #438's PyPI publish, waiting on the trusted publisher. What each release did not exercise is listed in its CHANGELOG section | #24, #99, #155, #156, #162, #211, #231, #330, #334, #348, #354, #355, #356, #357, #358, #378, #382, #430, #431–#438, #465, #467 | A container reachable beyond loopback refuses every request without a device token; a CPU-only server builds an enriched library with a key; the core ships no connector, the YouTube connector installs from the catalogue and ingests a link, and documents imported before keep opening, citing and re-importing; a connector built from the template outside this repo passes the conformance kit; zero open `bug` issues milestoned to Phase I, II or III |
 | IV. Separation | 0.19.0 | Components separated for mobile; beside it, the Ask track (§9) and the connector contract (§8). **Merged:** a paired device reaches only the routes that declare its scope, existing tokens narrowed on upgrade (#532, I-79, I-80); every request and API URL goes through one transport (#447); a learning card graduates on Good (#533); an Ask answer survives leaving the document (#539). **0.19.0 released 2026-11-24:** the change feed (#450), idempotent writes and note revisions (#451), revalidated sections (#452), the schedule log (#453), the phone's shell built for Android in CI (#448, #449), the Rust licence check (#534), connector protocol 2 and SDK 0.2 with both connector repos on it (#541–#543). **Carried:** #211 and #476 (a Windows CI worker crash, no user-facing symptom), #438's PyPI publish, #330 to 0.20.0 | #447–#453, #532–#534, #539, #541–#543 | An Android debug build of the mobile shell succeeds in CI, and the mobile entry passes tsc and vitest under the api/domain/ui boundary rules; the backend change feed passes a contract test; no raw `fetch(` outside `apiClient`; no shipped Rust crate outside the licence policy; a connector is written, run and validated against protocol 2 without a backend checkout |
-| V. Mobile | 0.20.0 | Topic notes and the draft inbox; mobile reading and note capture; the Ask track lands; the Practice panel's cards (#330, carried from 0.19.0). **Checkpoint D** | #173, #330, #454, #455; Ask track #66, #322, #440–#443 | A merge that leaves a source note out of every section is refused, a summary claim no source note supports is flagged, and undoing a merge restores every original; a phone reads cached documents and writes notes offline; the notes reach the server on reconnect with none lost or duplicated; follow-up retrieval moves on two documents with numbers before and after, and no suggested question gets a general-knowledge answer |
-| VI. Extras | 0.21.0 | Anki import; the capture extension; Supernote notebooks from a synced folder, on a folder source; Luminary as a read-only MCP server; card review on mobile | #349, #367, #456, #457, #458, #459, #544–#548 | No imported card shows a grounding verdict it did not earn, and its schedule comes from FSRS state; three source types round-trip from the browser to a readable document; a notebook edited on the device updates the same document, a note the user edited is never overwritten by a re-sync, and text Luminary did not take from the source is shown marked; an MCP client receives passages only from collections the user scoped, and nothing with the setting off or without the token; an offline review on the phone merges without overwriting FSRS state |
+| V. Mobile | 0.20.0 | Study and what it generates, on the design system; the Ask track lands; the Practice panel's cards (#330, carried from 0.19.0). Topic notes and mobile moved to 0.21.0 (decided 2026-12-03). **Merged:** due counts reviews only, and unseen cards join by a daily budget (#566, I-83); the quiz backend, behind Cloud mode (#572, I-84, I-85); chapter cards pass the factuality judge, and a teach-back pass must credit something the learner said (#575); the Study landing, shelves and chapter map (#576); the token layer, its ratchet and the primitives (#568–#570); the app shell and the hub on the tokens (#577, #578) | #66, #322, #330, #440–#443 | Follow-up retrieval moves on two documents with numbers before and after, and no suggested question gets a general-knowledge answer; Practice-panel cards pass the card-quality gate the chapter path passed; no UI colour, size or radius outside the token layer, held by a lint rule rather than the ratchet |
+| | 0.21.0 | Topic notes and the draft inbox; mobile reading and note capture, over the transport #535 designed. **Checkpoint D** | #173, #454, #455, #535 | A merge that leaves a source note out of every section is refused, a summary claim no source note supports is flagged, and undoing a merge restores every original; a phone reads cached documents and writes notes offline; the notes reach the server on reconnect with none lost or duplicated |
+| VI. Extras | 0.21.0 | Beside mobile in the same release: Anki import; the capture extension; Supernote notebooks from a synced folder, on a folder source; Luminary as a read-only MCP server; card review on mobile | #349, #367, #456, #457, #458, #459, #544–#548 | No imported card shows a grounding verdict it did not earn, and its schedule comes from FSRS state; three source types round-trip from the browser to a readable document; a notebook edited on the device updates the same document, a note the user edited is never overwritten by a re-sync, and text Luminary did not take from the source is shown marked; an MCP client receives passages only from collections the user scoped, and nothing with the setting off or without the token; an offline review on the phone merges without overwriting FSRS state |
 | VII. Models measured | 0.22.0 | Languages, the embedder, the reranker and figures, decided from measurements (§11) — **conditional** | #124, #377, #444, #445, #446 | Non-English degradation measured on the current stack first; every swap decided from its own numbers on two runs that agree, and a no-go is allowed and moves it to 1.1; at most one re-embed, through 0.17.0's rail |
 | | 1.0.0-rc → 1.0.0 | The release. **Checkpoint E** | | Zero open `bug` issues; every rung's exit gate green together, on one build; the code-quality targets met |
 | After 1.0 | 1.1.0 | Candidates. One moves onto a 0.x rung only by displacing planned work of equal size | #25, #103, #121, #137, #300, #314, #411, #460 | Each candidate's own done-when |
@@ -130,9 +131,9 @@ is re-planned at every tag.
 | 3 | Connectors batch C (#437, #467, #438 with #348) | Checkpoint C's manual pass, with #162 and #231's last checks | 0.18.0, Checkpoint C |
 | 4 | #532 and #447 (done); #450, then #451; #533 (done); #453 | #441, #442; connector protocol 2 and SDK 0.2 (#541, #542) | |
 | 5 | #452; #448, #449 narrowed; #534; #535's design | #443; both connector repos on SDK 0.2 (#543) | 0.19.0 |
-| 6 | #173, #454 | #66; #377's February re-check | |
-| 7 | #455; Checkpoint D | #322 closes; #444 measured | 0.20.0, Checkpoint D |
-| 8 | #456, #457, #458, #349; the folder source (#459), then Supernote (#544–#548) | | 0.21.0 |
+| 6 | Study refresh and card quality (#566, #572, #575, #576); the design system to its Study screens | #66; #377's February re-check | |
+| 7 | The design system, surface by surface, then its lint rule; #441–#443 | #322 closes; #330; #444 measured | 0.20.0 |
+| 8 | #173, #454, #455; Checkpoint D | #456, #457, #458, #349; the folder source (#459), then Supernote (#544–#548) | 0.21.0, Checkpoint D |
 | 9 | #445 (the one re-embed), #446, #124 | Feature freeze | 0.22.0 |
 | 10 | 1.0.0-rc and Checkpoint E | Bugs only | 1.0.0 |
 
@@ -744,7 +745,7 @@ The gate is that an unpaired origin or a revoked device is refused, proven by a 
 pairing is removed.
 
 **Pairing is per device, not per origin.** A one-time code shown by the desktop app is exchanged for a
-named, revocable token that is stored hashed. 0.18.0's server, 0.20.0's phone and 0.21.0's extension
+named, revocable token that is stored hashed. 0.18.0's server, and 0.21.0's phone and extension
 all reuse it; an origin allowlist would serve the extension and nothing after it. `TrustedHostMiddleware`
 in `main.py` pins loopback against DNS rebinding, and that pin may only widen when authentication is on.
 
@@ -772,7 +773,7 @@ fails (200, the write lands); with only the `revoked_at` check in `resolve_token
 
 *Open:*
 - A paired browser origin cannot read responses yet: `Authorization` forces a CORS preflight, and
-  public mode has no CORS. That lands with the first browser consumer (0.20.0 or 0.21.0).
+  public mode has no CORS. That lands with the first browser consumer (0.21.0).
 - Not run in the desktop shell; the Settings panel was driven in a browser against `make dev`.
 
 A token resolves to a principal. 0.17.0 hangs the request context off that principal, so the token
@@ -843,7 +844,7 @@ database takes a library through snapshot and restore rather than a column backf
 **Order of work.** Each batch is a few PRs and ends in a manual test pass on the app (Code quality
 to 1.0). Chapter card quality and the Ask fixes are not on this rung: they run beside it, so
 open-ended research cannot hold the architecture back. Card quality lands by Checkpoint C (§7), the
-Ask fixes by Checkpoint D (§9).
+Ask fixes in 0.20.0 (§9).
 
 | Batch | Work | Why it is here |
 |---|---|---|
@@ -889,7 +890,7 @@ beside 0.17.0, rather than after it:
 | Defects the 2026-10-21 runs found | #355; #354, #356, #357 and #358 closed | A `bug`, so it holds the tag. It closes on a CI check of the `.deb`'s `Recommends` |
 | Gate and release hygiene | #211 and #476, open; #231, #382 closed | #211's 60-run bar failed: 8 of 60 Windows runs lost a test worker, exit status 1, in in-process ingestion tests; 3 of 20 on 0.18.1, with pytest-timeout ruled out (#522) |
 | The Practice panel's cards | #330, carried to 0.19.0 | The step 4 gate on the unit path (§4). Rated 2026-11-17: 5 of 13 and 8 of 19 kept and correct, 38% and 53% discarded |
-| Ask on what the documents do not say | Moved to the Ask track, landing by Checkpoint D (§9) | 0.18.0 already carries the connector track |
+| Ask on what the documents do not say | Moved to the Ask track, landing in 0.20.0 (§9) | 0.18.0 already carries the connector track |
 | Sources become connectors | #348, #431–#438, #467; #430 fixed (#464) | Below |
 
 #### Sources become connectors
@@ -969,7 +970,7 @@ There is no peer-to-peer merge in 1.0.
 | 7 | #452 | **Done (#552).** A render-ready document over `GET /sections/{id}/content`, paged per section, with an ETag | Prose is never rebuilt from chunks (I-29) |
 | 8 | #448, #449 | **Done (#556, #558); surface manifest v3 moved to #454.** api/domain/ui boundaries enforced by ESLint inside `frontend/`; a mobile Vite entry; surface manifest v3 with per-surface mode sets; a separate mobile Tauri crate; CI gates on an Android debug build | Extracting packages moved no code the phone needs before it exists. The desktop crate's supervisor and single-instance lock stay out of the mobile crate |
 | 9 | #534 | **Done (#553, #558).** The shipped Rust crates are checked against the licence policy; MPL-2.0 allowed for unmodified crates | The mobile client is Apache-2.0 because it bundles no backend; the desktop builds stay AGPL-3.0 (PyMuPDF, ebooklib) |
-| 10 | #535 | **Designed (on #535).** The transport design, built in 0.20.0: beyond loopback over Tailscale with a ts.net certificate, plain HTTP refused, media through short-lived signed URLs | A webview cannot pin a self-signed certificate, and phones refuse cleartext HTTP |
+| 10 | #535 | **Designed (on #535).** The transport design, built in 0.21.0 with the phone: beyond loopback over Tailscale with a ts.net certificate, plain HTTP refused, media through short-lived signed URLs | A webview cannot pin a self-signed certificate, and phones refuse cleartext HTTP |
 
 **Beside it, the connector contract (#541–#543, §7 batch D).** It touches no mobile item and no
 migration. Protocol 2 and SDK 0.2 ship now so authors can build on them; `list` and the source kind
@@ -977,7 +978,7 @@ stay provisional until 0.21.0's folder source (#459) is their first consumer.
 
 Desktop-only code stays in `luminary-host` and `src-tauri`, as today.
 
-### 9. Topic notes, then mobile reading and note capture — 0.20.0
+### 9. Topic notes, then mobile reading and note capture — 0.21.0
 
 **Topic notes land first (#173), because dictation on a phone turns every thought into a small
 draft.** A topic note is written from several short notes: a summary, then one section per subtopic.
@@ -1002,7 +1003,7 @@ desktop, authenticates with 0.16.0's device token, and keeps a local cache of do
 outbox for notes written offline (#455). The outbox drains through 0.19.0's idempotent writes, so a
 retried note is never stored twice.
 
-**The Ask track runs beside 0.19.0 and 0.20.0 and lands by Checkpoint D.** It touches retrieval and
+**The Ask track lands in 0.20.0, ahead of the mobile rung.** It touches retrieval and
 the answer prompts, and the mobile rungs touch neither, so the two proceed in parallel. #322 is its
 parent:
 
@@ -1013,8 +1014,6 @@ parent:
 | 3 | #442 | Back-of-book indexes and back matter out of retrieval and citations |
 | 4 | #443 | One rule for general knowledge in an answer: labelled, never cited, refused for a question Luminary suggested |
 | 5 | #66 | Suggestions generated from chunk text, and dropped when retrieval cannot answer them |
-
-Then Checkpoint D.
 
 ### 10. Anki import, capture, the MCP server and mobile review — 0.21.0
 

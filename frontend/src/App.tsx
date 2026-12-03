@@ -193,8 +193,12 @@ function Sidebar({ mainTabs, devTabs }: { mainTabs: Surface[]; devTabs: Surface[
 
   return (
     <>
-      <nav className="flex h-full w-[4.5rem] flex-col items-center gap-1 bg-gradient-to-b from-sidebar via-sidebar to-primary/5 py-4 border-r border-border/50">
-        <LibrarySwitcher />
+      {/* Below sm the rail is a bottom tab bar: the learner tabs and settings only. Dev surfaces,
+          the streak, enrichment, theme and About are desk furniture and stay on the wide rail. */}
+      <nav className="fixed inset-x-0 bottom-0 z-40 flex h-14 flex-row items-center justify-around border-t border-border/50 bg-sidebar sm:static sm:h-full sm:w-[4.5rem] sm:flex-col sm:justify-start sm:gap-1 sm:border-r sm:border-t-0 sm:bg-gradient-to-b sm:from-sidebar sm:via-sidebar sm:to-primary/5 sm:py-4">
+        <div className="hidden sm:block">
+          <LibrarySwitcher />
+        </div>
         {mainTabs.map((s) => {
           const to = s.frontend!.route!
           const Icon = ICONS[s.id] ?? BookOpen
@@ -207,7 +211,7 @@ function Sidebar({ mainTabs, devTabs }: { mainTabs: Surface[]; devTabs: Surface[
               end={to === "/" || to === "/library"}
               className={({ isActive }) =>
                 cn(
-                  "relative flex h-14 w-14 flex-col items-center justify-center gap-0.5 rounded-xl text-sidebar-foreground/60 transition-all duration-200 hover:bg-accent hover:text-sidebar-foreground group",
+                  "relative flex h-12 w-12 flex-col items-center justify-center gap-0.5 rounded-xl text-sidebar-foreground/60 transition-all duration-200 hover:bg-accent hover:text-sidebar-foreground group sm:h-14 sm:w-14",
                   isActive && "bg-accent text-sidebar-foreground",
                 )
               }
@@ -219,7 +223,7 @@ function Sidebar({ mainTabs, devTabs }: { mainTabs: Surface[]; devTabs: Surface[
               {({ isActive }) => (
                 <>
                   {isActive && (
-                    <span className="absolute left-0 top-1/2 -translate-y-1/2 h-7 w-1 rounded-r-full bg-primary transition-all" />
+                    <span className="absolute left-0 top-1/2 hidden h-7 w-1 -translate-y-1/2 rounded-r-full bg-primary transition-all sm:block" />
                   )}
                   <Icon size={18} className={cn("transition-colors", isActive && "text-primary")} />
                   <span className={cn("text-eyebrow font-medium tracking-normal", isActive ? "text-foreground" : "text-sidebar-foreground/50 group-hover:text-sidebar-foreground/80")}>
@@ -231,11 +235,12 @@ function Sidebar({ mainTabs, devTabs }: { mainTabs: Surface[]; devTabs: Surface[
           )
         })}
         {/* Streak & XP widget */}
-        <div className="mt-auto mb-2 flex flex-col items-center gap-3">
+        <div className="mb-2 mt-auto hidden flex-col items-center gap-3 sm:flex">
           <EnrichmentStatus />
           <StreakXPWidget />
         </div>
         <div className="flex flex-col items-center gap-2">
+          <div className="hidden flex-col items-center gap-2 sm:flex">
           {/* Dev-rail surfaces (Quality/Admin/Monitoring) sit as small icons below
               the learner rail. They only ship in full mode — public builds shed
               them from the manifest entirely, so no link or route exists. */}
@@ -257,13 +262,16 @@ function Sidebar({ mainTabs, devTabs }: { mainTabs: Surface[]; devTabs: Surface[
               </NavLink>
             )
           })}
+          </div>
           <LLMModeBadge onClick={() => setSettingsOpen(true)} />
-          {/* Dark mode toggle — persists via lib/theme so it survives reloads. */}
-          <IconButton label="Toggle dark mode" onClick={() => toggleTheme()} className="[&_svg]:size-3.5">
-            <Sun className="dark:hidden" />
-            <Moon className="hidden dark:block" />
-          </IconButton>
-          <AboutButton />
+          <div className="hidden flex-col items-center gap-2 sm:flex">
+            {/* Dark mode toggle — persists via lib/theme so it survives reloads. */}
+            <IconButton label="Toggle dark mode" onClick={() => toggleTheme()} className="[&_svg]:size-3.5">
+              <Sun className="dark:hidden" />
+              <Moon className="hidden dark:block" />
+            </IconButton>
+            <AboutButton />
+          </div>
         </div>
       </nav>
       <SettingsDrawer open={settingsOpen} onClose={() => setSettingsOpen(false)} />
@@ -555,12 +563,16 @@ function AppShell() {
           100% of this element, so under a block box it measured the whole viewport
           while starting below a banner, and the strip that fell off the end was
           the docked panel's footer: its mic, Open full note and Done. */}
-      <main className="relative flex h-full min-h-0 flex-1 flex-col overflow-auto animate-[fadeIn_0.2s_ease-out]">
+      <main className="relative flex h-full min-h-0 flex-1 flex-col overflow-auto pb-14 animate-[fadeIn_0.2s_ease-out] sm:pb-0">
         {/* Above the Ollama warning: on a host that cannot run a local model at
-            all, "Ollama is unavailable" is a symptom and this is the cause. */}
-        <HostSupportBanner />
+            all, "Ollama is unavailable" is a symptom and this is the cause.
+            Both describe the machine running the models, so a narrow window, where
+            they would fill the screen, leaves them to Settings. */}
+        <div className="hidden sm:contents">
+          <HostSupportBanner />
+        </div>
         {ollamaUnavailable && !ollamaWarningDismissed && (
-          <div className="mx-4 mt-2 flex shrink-0 items-center gap-2 rounded-md border border-caution/40 bg-caution-soft px-3 py-2 text-caption text-caution-fg">
+          <div className="mx-4 mt-2 hidden shrink-0 items-center gap-2 rounded-md border border-caution/40 bg-caution-soft px-3 py-2 text-caption text-caution-fg sm:flex">
             <AlertTriangle size={14} className="shrink-0" />
             <span className="flex flex-1 flex-wrap items-center gap-x-2 gap-y-1">
               {ollamaModelMissing ? (
@@ -587,7 +599,7 @@ function AppShell() {
         )}
         {/* Focus timer pill (app-wide), only when pomodoro is visible */}
         {pomodoroVisible && (
-          <div className="flex shrink-0 items-center justify-end gap-2 px-4 pt-3">
+          <div className="hidden shrink-0 items-center justify-end gap-2 px-4 pt-3 sm:flex">
             <Suspense fallback={null}>
               <FocusTimerPill />
             </Suspense>
@@ -650,7 +662,7 @@ function App() {
           {/* Clear of the nav rail: it is w-[4.5rem] and unconditional, so a
               bottom-left overlay at left-5 sits on top of the streak widget,
               the dev icons and the settings controls at the foot of it. */}
-          <div className="pointer-events-none fixed bottom-5 left-24 z-40 flex flex-col gap-3">
+          <div className="pointer-events-none fixed bottom-16 left-4 z-40 flex flex-col gap-3 sm:bottom-5 sm:left-24">
             <IngestionProgressPills />
           </div>
           <Toaster />
