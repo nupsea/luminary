@@ -4,6 +4,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { apiGet, apiPatch } from "@/lib/apiClient"
 import { cn } from "@/lib/utils"
+import { Button, IconButton } from "@/components/ui/button"
+import { Notice } from "@/components/ui/notice"
+
+const CHIP_ICON = "size-5 [&_svg]:size-3"
 
 interface DocTagsResponse {
   id: string
@@ -103,12 +107,12 @@ export function TagsPanel({ documentId }: TagsPanelProps) {
   }
   if (isError) {
     return (
-      <div className="flex flex-col gap-2 text-sm">
-        <span className="text-amber-700">Could not load tags.</span>
-        <button onClick={() => void refetch()} className="self-start text-xs text-primary hover:underline">
-          Retry
-        </button>
-      </div>
+      <Notice
+        className="text-caption"
+        action={<Button onClick={() => void refetch()} className="h-6 px-2 text-caption">Retry</Button>}
+      >
+        Could not load tags.
+      </Notice>
     )
   }
 
@@ -116,23 +120,20 @@ export function TagsPanel({ documentId }: TagsPanelProps) {
     <div className="flex h-full flex-col gap-3" onKeyDown={onKeyDown} tabIndex={-1}>
       <div className="flex items-center gap-2">
         <div className="relative flex-1">
-          <Search size={12} className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <Search aria-hidden size={12} className="absolute left-2 top-1/2 -translate-y-1/2 text-ink-3" />
           <input
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             placeholder={`Filter ${tags.length} tag${tags.length === 1 ? "" : "s"}…`}
-            className="w-full rounded-md border border-border bg-background py-1 pl-7 pr-2 text-xs focus:border-primary focus:outline-none"
+            aria-label="Filter tags"
+            className="h-7 w-full rounded-md border border-hairline bg-raised pl-7 pr-2 text-caption text-ink-1 placeholder:text-ink-3 focus:border-focus focus:outline-none"
           />
         </div>
         {!adding ? (
-          <button
-            onClick={() => setAdding(true)}
-            className="flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
-            title="Add a manual tag"
-          >
-            <Pencil size={11} />
+          <Button onClick={() => setAdding(true)} title="Add a manual tag" className="h-7 gap-1 px-2 text-caption [&_svg]:size-3">
+            <Pencil aria-hidden />
             Add
-          </button>
+          </Button>
         ) : (
           <div className="flex items-center gap-1">
             <input
@@ -148,11 +149,12 @@ export function TagsPanel({ documentId }: TagsPanelProps) {
               }}
               onBlur={addTag}
               placeholder="new tag…"
-              className="h-6 w-32 rounded border border-primary bg-background px-1.5 text-xs focus:outline-none"
+              aria-label="New tag"
+              className="h-7 w-32 rounded-md border border-focus bg-raised px-1.5 text-caption text-ink-1 focus:outline-none"
             />
-            <button onClick={addTag} className="text-primary">
-              <Check size={12} />
-            </button>
+            <IconButton label="Add tag" tooltip={false} onClick={addTag} className={CHIP_ICON}>
+              <Check />
+            </IconButton>
           </div>
         )}
       </div>
@@ -167,53 +169,46 @@ export function TagsPanel({ documentId }: TagsPanelProps) {
               <span
                 key={tag}
                 className={cn(
-                  "group flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs transition-colors",
+                  "group flex h-7 items-center gap-0.5 rounded-full border pl-2.5 pr-1 text-caption transition-colors",
                   armed
-                    ? "border-destructive/50 bg-destructive/10 text-destructive"
-                    : "border-border bg-accent/40 text-foreground/80 hover:border-primary/50 hover:bg-primary/10",
+                    ? "border-danger/50 bg-negative-soft text-negative-fg"
+                    : "border-hairline bg-raised text-ink-2 hover:border-line-strong",
                 )}
               >
                 {armed ? (
                   <>
                     <span className="font-medium">Remove “{tag}”?</span>
-                    <button
-                      onClick={() => confirmRemove(tag)}
-                      className="rounded px-1 text-destructive hover:bg-destructive/20"
-                      title="Confirm remove"
-                    >
-                      <Check size={11} />
-                    </button>
-                    <button
-                      onClick={cancelRemove}
-                      className="rounded px-1 text-muted-foreground hover:bg-muted"
-                      title="Cancel"
-                    >
-                      <X size={11} />
-                    </button>
+                    <IconButton label="Confirm remove" onClick={() => confirmRemove(tag)} className={cn(CHIP_ICON, "text-danger")}>
+                      <Check />
+                    </IconButton>
+                    <IconButton label="Cancel" onClick={cancelRemove} className={CHIP_ICON}>
+                      <X />
+                    </IconButton>
                   </>
                 ) : (
                   <>
-                    <button
+                    <Button
+                      variant="ghost"
                       onClick={() => dispatchDocSearch(unslug(tag))}
-                      className="text-left"
                       title={`Find “${unslug(tag)}” in this document`}
+                      className="h-auto px-0 text-caption font-normal text-ink-1 hover:bg-transparent hover:underline"
                     >
                       {tag}
-                    </button>
-                    <button
+                    </Button>
+                    <IconButton
+                      label="Remove tag"
                       onClick={() => requestRemove(tag)}
-                      className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-opacity"
-                      title="Remove tag"
+                      className={cn(CHIP_ICON, "opacity-0 transition-opacity hover:text-danger focus-visible:opacity-100 group-hover:opacity-100")}
                     >
-                      <X size={10} />
-                    </button>
+                      <X />
+                    </IconButton>
                   </>
                 )}
               </span>
             )
           })}
           {visible.length === 0 && filter && (
-            <p className="text-xs text-muted-foreground">No tags match &ldquo;{filter}&rdquo;.</p>
+            <p className="text-caption text-ink-2">No tags match &ldquo;{filter}&rdquo;.</p>
           )}
         </div>
       )}

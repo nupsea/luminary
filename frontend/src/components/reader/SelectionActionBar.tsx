@@ -8,7 +8,11 @@
  */
 
 import { useEffect, useRef, useState } from "react"
+import { Button } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
 import { explainModeFor, placeBar, selectionBox, type Placement } from "./selectionBarLogic"
+
+const BAR_ACTION = "h-7 rounded-lg px-2.5 text-caption text-ink-1"
 
 export type ExplainMode = "define" | "plain" | "eli5" | "analogy"
 
@@ -192,23 +196,24 @@ export function SelectionActionBar({
       ref={barRef}
       data-testid="selection-action-bar"
       data-side={placement.side}
-      className={`fixed z-[100] flex -translate-x-1/2 ${placement.side === "above" ? "-translate-y-full" : ""} gap-1 rounded-2xl border border-border/50 bg-background/80 p-1.5 shadow-2xl backdrop-blur-xl animate-in fade-in-0 duration-150`}
+      className={cn(
+        "fixed z-[100] flex -translate-x-1/2 gap-1 rounded-xl border border-hairline bg-raised/90 p-1 shadow-overlay backdrop-blur-xl animate-in fade-in-0 duration-150",
+        placement.side === "above" && "-translate-y-full",
+      )}
       style={{ top: placement.top, left: placement.left }}
     >
-      <button
+      <Button
+        variant="ghost"
         onMouseDown={act(() => onExplain(text, mode))}
         title={mode === "define" ? "Define this term as the document uses it" : "Rewrite this passage in plain English"}
-        className="rounded-xl px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent/80"
+        className={BAR_ACTION}
       >
         {mode === "define" ? "Define" : "Simplify"}
-      </button>
-      <button
-        onMouseDown={act(() => onAskInChat(text, sourceRef))}
-        className="rounded-xl px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent/80"
-      >
+      </Button>
+      <Button variant="ghost" onMouseDown={act(() => onAskInChat(text, sourceRef))} className={BAR_ACTION}>
         Ask
-      </button>
-      <div className="ml-0.5 flex items-center gap-0.5 border-l border-border pl-1.5">
+      </Button>
+      <div className="ml-0.5 flex items-center gap-0.5 border-l border-hairline pl-1.5">
         {HIGHLIGHT_SWATCHES.map((swatch) => (
           <button
             key={swatch.color}

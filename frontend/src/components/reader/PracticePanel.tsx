@@ -28,6 +28,8 @@ import { toast } from "sonner"
 import { apiGet, apiPost } from "@/lib/apiClient"
 import type { Flashcard } from "@/lib/studyApi"
 import { ModelSelector } from "@/components/ModelSelector"
+import { Button, IconButton } from "@/components/ui/button"
+import { Notice } from "@/components/ui/notice"
 import {
   buildModelOptions,
   cloudOverrideAllowed,
@@ -343,14 +345,13 @@ export function PracticePanel({
             </p>
           </div>
           {scoped && !run && (
-            <button
+            <IconButton
+              label="Use the whole document"
               onClick={() => { setStartError(null); setGeneratedNote(null); onClearScope() }}
-              aria-label="Clear the selected scope"
-              title="Use the whole document"
-              className="shrink-0 text-muted-foreground transition-colors hover:text-foreground"
+              className="size-7"
             >
-              <X size={16} />
-            </button>
+              <X />
+            </IconButton>
           )}
         </div>
       </div>
@@ -392,12 +393,9 @@ export function PracticePanel({
                 Looking at what you have here...
               </div>
             ) : isError ? (
-              <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+              <Notice tone="negative" action={<Button onClick={() => void refetch()}>Retry</Button>}>
                 Could not load this deck.
-                <button onClick={() => void refetch()} className="ml-2 underline hover:no-underline">
-                  Retry
-                </button>
-              </div>
+              </Notice>
             ) : (
               <>
                 {openRun && (
@@ -654,41 +652,39 @@ function OpenRunBanner({
       )}
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <button
+        <Button
+          variant="primary"
+          size="md"
           data-testid="resume-run"
           onClick={() => onStart(openRun.mode, false, openRun.id)}
           disabled={starting !== null || isDiscarding}
-          className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
         >
-          {starting !== null && <Loader2 size={14} className="animate-spin" />}
+          {starting !== null && <Loader2 aria-hidden className="animate-spin" />}
           Pick it back up
-        </button>
+        </Button>
 
-        <button
-          type="button"
-          onClick={() => setPeek((v) => !v)}
-          className="flex items-center gap-1 rounded-lg border border-border bg-background px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
-        >
-          {peek ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+        <Button size="md" aria-expanded={peek} onClick={() => setPeek((v) => !v)} className="gap-1 px-3 text-caption [&_svg]:size-3.5">
+          {peek ? <ChevronUp aria-hidden /> : <ChevronDown aria-hidden />}
           {peek ? "Hide answers" : "Peek answers"}
-        </button>
+        </Button>
 
         {!confirmDiscard ? (
-          <button
-            type="button"
+          <Button
+            size="md"
             onClick={() => setConfirmDiscard(true)}
             disabled={isDiscarding}
-            className="flex items-center gap-1.5 rounded-lg border border-destructive/30 px-3 py-2 text-xs font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50"
             title="Discard this incomplete run"
+            className="gap-1.5 px-3 text-caption text-danger hover:border-danger/40 [&_svg]:size-3.5"
           >
-            <Trash2 size={13} />
+            <Trash2 aria-hidden />
             Discard run
-          </button>
+          </Button>
         ) : (
-          <div className="flex items-center gap-1.5 text-xs">
-            <span className="text-destructive font-medium">Discard?</span>
-            <button
-              type="button"
+          <div className="flex items-center gap-1.5 text-caption">
+            <span className="font-medium text-negative-fg">Discard?</span>
+            <Button
+              variant="danger"
+              className="h-7 px-2.5 text-caption"
               onClick={async () => {
                 setIsDiscarding(true)
                 try {
@@ -699,17 +695,12 @@ function OpenRunBanner({
                 }
               }}
               disabled={isDiscarding}
-              className="rounded bg-destructive px-2.5 py-1 text-xs font-medium text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50"
             >
-              {isDiscarding ? <Loader2 size={11} className="animate-spin" /> : "Yes"}
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirmDiscard(false)}
-              className="rounded border border-border bg-background px-2 py-1 text-xs hover:bg-muted"
-            >
+              {isDiscarding ? <Loader2 aria-label="Discarding" className="animate-spin" /> : "Yes"}
+            </Button>
+            <Button onClick={() => setConfirmDiscard(false)} className="h-7 px-2 text-caption">
               No
-            </button>
+            </Button>
           </div>
         )}
       </div>
