@@ -8,10 +8,12 @@ import {
   XAxis,
   YAxis,
 } from "recharts"
+import { SectionHeading } from "@/components/ui/heading"
+import { Progress } from "@/components/ui/progress"
 import { Skeleton } from "@/components/ui/skeleton"
 import { apiGet } from "@/lib/apiClient"
 import { cn } from "@/lib/utils"
-import { ChartTooltip } from "@/components/ui/chart-tooltip"
+import { CHART_GRID, CHART_TICK, ChartTooltip, chartColor } from "@/components/ui/chart-tooltip"
 
 // Types
 
@@ -156,57 +158,33 @@ export function StudyHabitsSection() {
           how much you know, and presenting them beside retention invites the
           reader to treat them as if they did. */}
       <section className="flex flex-col gap-3">
-        <div className="rounded-2xl bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-transparent px-6 py-4 border border-amber-500/10">
-          <h2 className="text-lg font-bold text-foreground">Motivation</h2>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Streaks, XP, focus sessions and achievements. These track showing up,
-            not what you have learned.
-          </p>
+        <div>
+          <SectionHeading title="Motivation" />
+          <p className="text-caption text-ink-2">These track showing up, not what you have learned.</p>
         </div>
-
-        {/* Quick stats row */}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
           <QuickStat
             icon={Flame}
             label="Streak"
             value={`${streak?.current_streak ?? 0}d`}
-            sub={`Best: ${streak?.longest_streak ?? 0}d`}
-            color="text-amber-500"
+            sub={`Best ${streak?.longest_streak ?? 0}d`}
           />
-          <QuickStat
-            icon={Zap}
-            label="Level"
-            value={`${xp?.level ?? 0}`}
-            sub={`${xp?.total_xp ?? 0} XP total`}
-            color="text-primary"
-          />
+          <QuickStat icon={Zap} label="Level" value={`${xp?.level ?? 0}`} sub={`${xp?.total_xp ?? 0} XP`} />
           <QuickStat
             icon={Timer}
             label="Focus (7d)"
             value={`${Math.round(focusStats?.total_focus_minutes ?? 0)}m`}
             sub={`${focusStats?.completed_sessions ?? 0} sessions`}
-            color="text-emerald-500"
           />
-          <QuickStat
-            icon={Trophy}
-            label="Achievements"
-            value={`${unlockedCount}/${totalCount}`}
-            sub="unlocked"
-            color="text-rose-500"
-          />
+          <QuickStat icon={Trophy} label="Achievements" value={`${unlockedCount}/${totalCount}`} sub="unlocked" />
         </div>
       </section>
 
-      {/* XP History Chart */}
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold text-foreground">
-          XP Earned (Last 30 Days)
-          {xp ? (
-            <span className="ml-2 text-sm font-normal text-muted-foreground">
-              +{xp.today_xp} today
-            </span>
-          ) : null}
-        </h2>
+        <SectionHeading
+          title="XP, last 30 days"
+          action={xp ? <span className="text-caption tabular-nums text-ink-2">+{xp.today_xp} today</span> : null}
+        />
         {historyLoading ? (
           <div className="flex flex-col gap-3">
             {[1, 2, 3].map((i) => (
@@ -214,25 +192,22 @@ export function StudyHabitsSection() {
             ))}
           </div>
         ) : chartData.every((d) => d.xp === 0) ? (
-          <div className="flex h-24 items-center justify-center rounded-lg border border-dashed border-border text-sm text-muted-foreground">
-            No XP earned yet. Review flashcards or create notes to start earning.
-          </div>
+          <Placeholder>No XP yet. Review cards or write notes to earn it.</Placeholder>
         ) : (
           <ResponsiveContainer width="100%" height={180}>
-            <BarChart data={chartData} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-              <XAxis dataKey="date" tick={{ fontSize: 10 }} />
-              <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
+            <BarChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+              <CartesianGrid {...CHART_GRID} vertical={false} />
+              <XAxis dataKey="date" tick={CHART_TICK} minTickGap={16} />
+              <YAxis allowDecimals={false} width={32} tick={CHART_TICK} />
               <ChartTooltip />
-              <Bar dataKey="xp" name="XP" fill="#f59e0b" radius={[2, 2, 0, 0]} />
+              <Bar dataKey="xp" name="XP" fill={chartColor(4)} radius={[2, 2, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         )}
       </section>
 
-      {/* Achievements grid */}
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold text-foreground">Achievements</h2>
+        <SectionHeading title="Achievements" />
         {achievementsLoading ? (
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
             {[1, 2, 3, 4].map((i) => (
@@ -240,9 +215,7 @@ export function StudyHabitsSection() {
             ))}
           </div>
         ) : !achievements || achievements.length === 0 ? (
-          <div className="flex h-20 items-center justify-center rounded-lg border border-dashed border-border text-sm text-muted-foreground">
-            No achievements yet.
-          </div>
+          <Placeholder>No achievements yet.</Placeholder>
         ) : (
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
             {achievements.map((ach) => (
@@ -255,29 +228,33 @@ export function StudyHabitsSection() {
   )
 }
 
-// Sub-components
+function Placeholder({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="flex min-h-16 items-center justify-center rounded-lg border border-dashed border-hairline px-4 py-3 text-center text-ui text-ink-2">
+      {children}
+    </p>
+  )
+}
 
 function QuickStat({
   icon: Icon,
   label,
   value,
   sub,
-  color,
 }: {
   icon: typeof Trophy
   label: string
   value: string
   sub: string
-  color: string
 }) {
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3">
-      <Icon size={20} className={color} />
-      <div className="flex flex-col">
-        <span className="text-xs text-muted-foreground">{label}</span>
-        <span className="text-lg font-bold tabular-nums">{value}</span>
-        <span className="text-[10px] text-muted-foreground">{sub}</span>
+    <div className="flex flex-col gap-1 rounded-lg border border-hairline bg-raised px-3 py-2.5 sm:px-4 sm:py-3">
+      <div className="flex items-center gap-2">
+        <Icon aria-hidden className="size-4 text-ink-3" />
+        <span className="lum-eyebrow">{label}</span>
       </div>
+      <span className="text-h3 font-semibold tabular-nums text-ink-1">{value}</span>
+      <span className="text-caption text-ink-2">{sub}</span>
     </div>
   )
 }
@@ -292,40 +269,26 @@ function AchievementCard({ achievement: ach }: { achievement: Achievement }) {
   return (
     <div
       className={cn(
-        "flex flex-col gap-1.5 rounded-lg border px-3 py-2.5 transition-colors",
-        unlocked
-          ? "border-amber-500/30 bg-amber-500/5"
-          : "border-border bg-card opacity-60",
+        "flex flex-col gap-1.5 rounded-lg border px-3 py-2.5",
+        unlocked ? "border-line-strong bg-raised" : "border-hairline bg-sunken",
       )}
       title={ach.description}
     >
       <div className="flex items-center gap-2">
-        <Icon
-          size={16}
-          className={unlocked ? "text-amber-500" : "text-muted-foreground/40"}
-        />
-        <span className={cn("text-xs font-semibold", unlocked ? "text-foreground" : "text-muted-foreground")}>
-          {ach.title}
-        </span>
+        <Icon aria-hidden className={cn("size-4 shrink-0", unlocked ? "text-ink-1" : "text-ink-3")} />
+        <span className={cn("text-ui font-semibold", unlocked ? "text-ink-1" : "text-ink-2")}>{ach.title}</span>
       </div>
-      <p className="text-[10px] text-muted-foreground leading-tight">{ach.description}</p>
-      {!unlocked && (
+      {/* The title says enough on a phone; the description would double each card's height. */}
+      <p className="hidden text-caption text-ink-2 sm:block">{ach.description}</p>
+      {unlocked ? (
+        <span className="text-caption text-ink-2">Unlocked {new Date(ach.unlocked_at!).toLocaleDateString()}</span>
+      ) : (
         <div className="flex items-center gap-2">
-          <div className="h-1 flex-1 rounded-full bg-muted/50 overflow-hidden">
-            <div
-              className="h-full rounded-full bg-primary/40 transition-all"
-              style={{ width: `${pct}%` }}
-            />
-          </div>
-          <span className="text-[9px] tabular-nums text-muted-foreground">
+          <Progress value={pct} label={`${ach.title} progress`} className="h-1 flex-1" />
+          <span className="text-caption tabular-nums text-ink-2">
             {ach.progress_current}/{ach.progress_target}
           </span>
         </div>
-      )}
-      {unlocked && (
-        <span className="text-[9px] text-amber-600">
-          Unlocked {new Date(ach.unlocked_at!).toLocaleDateString()}
-        </span>
       )}
     </div>
   )
