@@ -14,6 +14,7 @@ import { Link } from "react-router-dom"
 
 import { LuminaryGlyph } from "@/components/icons/LuminaryGlyph"
 import { InstallComponentButton } from "@/components/setup/InstallComponentButton"
+import { Button } from "@/components/ui/button"
 import { apiGet } from "@/lib/apiClient"
 import { isDocumentReady } from "@/lib/documentReadiness"
 import { launchStudy } from "@/lib/studyLauncher"
@@ -97,9 +98,9 @@ export function FirstRunGuide() {
 
   return (
     <>
-      <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 rounded-2xl border border-border bg-card/60 px-6 py-10">
+      <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 rounded-xl border border-border bg-card/60 px-6 py-10">
         <div className="flex flex-col items-center gap-3 text-center">
-          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 ring-1 ring-primary/15">
+          <span className="flex h-14 w-14 items-center justify-center rounded-xl bg-primary/10 ring-1 ring-primary/15">
             <LuminaryGlyph size={28} className="text-primary" />
           </span>
           <h2 className="text-xl font-semibold text-foreground">Welcome to Luminary</h2>
@@ -130,13 +131,10 @@ export function FirstRunGuide() {
             }
             action={
               !step1Done && (
-                <button
-                  onClick={() => setUploadOpen()}
-                  className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-                >
-                  <BookPlus size={14} />
+                <Button variant="primary" onClick={() => setUploadOpen()}>
+                  <BookPlus aria-hidden />
                   Add
-                </button>
+                </Button>
               )
             }
           />
@@ -155,13 +153,13 @@ export function FirstRunGuide() {
                   Processing your document…
                 </span>
               ) : ollamaDown ? (
-                <span className="flex items-center gap-1.5 text-amber-700 dark:text-amber-400">
+                <span className="flex items-center gap-1.5 text-caution-fg">
                   <AlertTriangle size={12} className="shrink-0" />
                   The local model server is not responding. Reopening Luminary usually
                   restarts it.
                 </span>
               ) : modelMissing ? (
-                <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-amber-700 dark:text-amber-400">
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-caution-fg">
                   <span className="flex items-center gap-1.5">
                     <AlertTriangle size={12} className="shrink-0" />
                     Generating cards needs a local model.
@@ -195,15 +193,15 @@ export function FirstRunGuide() {
             detail="Predict, then rate — Luminary tracks how well-calibrated you are."
             action={
               step2Done && (
-                <button
+                <Button
+                  variant="primary"
                   onClick={() =>
                     launchStudy({ type: "doc", ref: firstDoc!.id, label: firstDoc!.title })
                   }
-                  className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90"
                 >
                   Start review
-                  <ArrowRight size={14} />
-                </button>
+                  <ArrowRight aria-hidden />
+                </Button>
               )
             }
           />
@@ -251,7 +249,7 @@ function StepRow({
         className={cn(
           "flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
           state === "done"
-            ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+            ? "bg-positive-soft text-positive-fg"
             : state === "active"
               ? "bg-primary text-primary-foreground"
               : "bg-muted text-muted-foreground",

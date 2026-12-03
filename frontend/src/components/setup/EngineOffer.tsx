@@ -15,6 +15,7 @@ import { Cloud } from "lucide-react"
 import { useState } from "react"
 
 import { EngineChoice } from "@/components/setup/EngineChoice"
+import { Button } from "@/components/ui/button"
 import { useHostVerdict } from "@/hooks/useHostVerdict"
 import { apiGet, apiPatch } from "@/lib/apiClient"
 import { engineOfferCopy, shouldOfferEngineChoice } from "@/lib/engineOffer"
@@ -55,7 +56,7 @@ export function EngineOffer() {
   return (
     <section className="flex flex-col gap-3 rounded-xl border border-border bg-card/60 p-4">
       <div className="flex items-start gap-2.5">
-        <Cloud size={15} className="mt-0.5 shrink-0 text-blue-500" />
+        <Cloud size={15} className="mt-0.5 shrink-0 text-info" />
         <div className="flex flex-col gap-1">
           <h2 className="text-sm font-semibold text-foreground">{copy.title}</h2>
           {/* What each mode sends is stated once, on its card in EngineChoice.
@@ -71,21 +72,17 @@ export function EngineOffer() {
         </div>
       ) : (
         <div className="flex items-center gap-3 pl-6">
-          <button
-            type="button"
-            onClick={() => setOpen(true)}
-            className="rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90"
-          >
+          <Button variant="primary" onClick={() => setOpen(true)} className="h-7 px-2.5 text-caption">
             Choose where answers come from
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="ghost"
             onClick={() => dismiss.mutate()}
             disabled={dismiss.isPending}
-            className="text-xs text-muted-foreground hover:text-foreground disabled:opacity-60"
+            className="h-7 px-2 text-caption font-normal"
           >
             Not now
-          </button>
+          </Button>
         </div>
       )}
     </section>
