@@ -1,7 +1,8 @@
 // goalTypeMeta — maps goal types to display metadata and focus surface; pure so vitest can cover without DOM
 
 import { BookOpen, Brain, Compass, GraduationCap, Pencil, type LucideIcon } from "lucide-react"
-import type { GoalType, GoalProgressMetrics, TargetUnit } from "@/lib/goalsApi"
+import type { BadgeVariant } from "@/components/ui/badge"
+import type { Goal, GoalType, GoalProgressMetrics, TargetUnit } from "@/lib/goalsApi"
 import type { Surface } from "@/lib/focusUtils"
 
 export const GOAL_TYPE_LABEL: Record<GoalType, string> = {
@@ -18,6 +19,24 @@ export const GOAL_TYPE_ICON: Record<GoalType, LucideIcon> = {
   recall: Brain,
   write: Pencil,
   explore: Compass,
+}
+
+export const TARGET_UNITS: TargetUnit[] = ["minutes", "pages", "cards", "notes", "turns"]
+
+/** Parses the target field: blank means no target; anything else must be a positive integer. */
+export function parseTarget(raw: string): { value: number | null } | { error: string } {
+  const tv = raw.trim()
+  if (tv === "") return { value: null }
+  const n = Number(tv)
+  if (!Number.isInteger(n) || n < 1) return { error: "Target must be a whole number of at least 1" }
+  return { value: n }
+}
+
+export const GOAL_STATUS_BADGE: Record<Goal["status"], BadgeVariant> = {
+  active: "info",
+  paused: "caution",
+  completed: "positive",
+  archived: "neutral",
 }
 
 // Map a goal type to the focus-pill surface that genuinely contributes to its

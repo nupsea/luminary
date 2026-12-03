@@ -1,6 +1,5 @@
-// GoalProgressBar — bar + label showing goal progress
-
 import { Progress } from "@/components/ui/progress"
+import { Skeleton } from "@/components/ui/skeleton"
 import {
   progressLabel,
   progressPercent,
@@ -18,14 +17,14 @@ export function GoalProgressBar({ goal, metrics, loading, errored }: Props) {
   if (loading) {
     return (
       <div className="flex flex-col gap-1" aria-label="Loading goal progress">
-        <div className="h-3 w-24 animate-pulse rounded bg-muted" />
-        <div className="h-2 w-full animate-pulse rounded-full bg-muted" />
+        <Skeleton className="h-3 w-24" />
+        <Skeleton className="h-2 w-full rounded-full" />
       </div>
     )
   }
   if (errored || !metrics) {
     return (
-      <div role="alert" className="text-[11px] text-destructive">
+      <div role="alert" className="text-caption text-negative-fg">
         Could not load progress
       </div>
     )
@@ -39,11 +38,11 @@ export function GoalProgressBar({ goal, metrics, loading, errored }: Props) {
   const pct = progressPercent(metrics)
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-        <span>{label}</span>
+      <div className="flex items-center justify-between gap-2 text-caption text-ink-2">
+        <span className="min-w-0 truncate">{label}</span>
         <span className="tabular-nums">{pct.toFixed(0)}%</span>
       </div>
-      <Progress value={pct} />
+      <Progress value={pct} label={`${goal.title} progress`} className="h-1.5" />
     </div>
   )
 }

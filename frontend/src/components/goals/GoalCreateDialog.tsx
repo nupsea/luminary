@@ -1,7 +1,9 @@
-// GoalCreateDialog — dialog for creating a new typed learning goal, submits to POST /goals
-
 import { useEffect, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { Button } from "@/components/ui/button"
+import { Input, Select, Textarea } from "@/components/ui/input"
+import { Notice } from "@/components/ui/notice"
+import { GoalField as Field } from "./GoalField"
 import {
   Dialog,
   DialogContent,
@@ -16,7 +18,7 @@ import {
   type TargetUnit,
   createGoal,
 } from "@/lib/goalsApi"
-import { defaultTargetUnitForGoalType, GOAL_TYPE_LABEL } from "./goalTypeMeta"
+import { defaultTargetUnitForGoalType, GOAL_TYPE_LABEL, TARGET_UNITS, parseTarget } from "./goalTypeMeta"
 import { apiGet } from "@/lib/apiClient"
 
 interface DocItem {
@@ -87,14 +89,6 @@ async function fetchCollections(): Promise<CollectionOption[]> {
   }
 }
 
-const TARGET_UNITS: TargetUnit[] = [
-  "minutes",
-  "pages",
-  "cards",
-  "notes",
-  "turns",
-]
-
 const GOAL_TYPES: GoalType[] = ["studying", "read", "recall", "write", "explore"]
 
 interface Props {
@@ -150,8 +144,7 @@ export function GoalCreateDialog({ open, onOpenChange }: Props) {
     }
   }, [open])
 
-  // Auto-set the default unit when goal type changes -- but only if user hasn't
-  // diverged from the previous default already.
+  // A type change resets the unit to that type's default, even one the user picked.
   useEffect(() => {
     setTargetUnit(defaultTargetUnitForGoalType(goalType))
   }, [goalType])
@@ -174,22 +167,17 @@ export function GoalCreateDialog({ open, onOpenChange }: Props) {
       setError("Title is required")
       return
     }
-    const tv = targetValue.trim()
-    let tvNum: number | null = null
-    if (tv !== "") {
-      const n = Number(tv)
-      if (!Number.isFinite(n) || !Number.isInteger(n) || n < 1) {
-        setError("Target value must be a positive integer")
-        return
-      }
-      tvNum = n
+    const target = parseTarget(targetValue)
+    if ("error" in target) {
+      setError(target.error)
+      return
     }
     createMutation.mutate({
       title: cleanTitle,
       description: description.trim() || null,
       goal_type: goalType,
-      target_value: tvNum,
-      target_unit: tvNum !== null ? targetUnit : null,
+      target_value: target.value,
+      target_unit: target.value !== null ? targetUnit : null,
       document_id: documentId || null,
       deck_id: deckId || null,
       collection_id: collectionId || null,
@@ -198,153 +186,74 @@ export function GoalCreateDialog({ open, onOpenChange }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      {/* Seven fields outgrow a phone screen: the dialog scrolls instead of clipping its buttons. */}
+      <DialogContent className="max-h-dvh overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>New Goal</DialogTitle>
-          <DialogDescription>
-            Set a learning goal and track progress as you focus.
-          </DialogDescription>
+          <DialogTitle>New goal</DialogTitle>
+          <DialogDescription>Set a learning goal and track progress toward it.</DialogDescription>
         </DialogHeader>
 
         <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="text-muted-foreground">Title</span>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Master The Time Machine"
-              className="rounded-md border border-border bg-background px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-ring"
-            />
-          </label>
-
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="text-muted-foreground">Description (optional)</span>
-            <textarea
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              rows={2}
-              className="rounded-md border border-border bg-background px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-ring"
-            />
-          </label>
+          <Field label="Title">
+            <Input value={title} onChange={(e) => setTitle(e.target.value)} />
+          </Field>
+          <Field label="Description" optional>
+            <Textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} />
+          </Field>
 
           <div className="grid grid-cols-2 gap-3">
-            <label className="flex flex-col gap-1 text-sm">
-              <span className="text-muted-foreground">Type</span>
-              <select
-                value={goalType}
-                onChange={(e) => setGoalType(e.target.value as GoalType)}
-                className="rounded-md border border-border bg-background px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-ring"
-              >
+            <Field label="Type">
+              <Select value={goalType} onChange={(e) => setGoalType(e.target.value as GoalType)}>
                 {GOAL_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {GOAL_TYPE_LABEL[t]}
-                  </option>
+                  <option key={t} value={t}>{GOAL_TYPE_LABEL[t]}</option>
                 ))}
-              </select>
-            </label>
-
-            <label className="flex flex-col gap-1 text-sm">
-              <span className="text-muted-foreground">Target unit</span>
-              <select
-                value={targetUnit}
-                onChange={(e) => setTargetUnit(e.target.value as TargetUnit)}
-                className="rounded-md border border-border bg-background px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-ring"
-              >
+              </Select>
+            </Field>
+            <Field label="Unit">
+              <Select value={targetUnit} onChange={(e) => setTargetUnit(e.target.value as TargetUnit)}>
                 {TARGET_UNITS.map((u) => (
-                  <option key={u} value={u}>
-                    {u}
-                  </option>
+                  <option key={u} value={u}>{u}</option>
                 ))}
-              </select>
-            </label>
+              </Select>
+            </Field>
           </div>
 
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="text-muted-foreground">Target value (optional)</span>
-            <input
-              type="number"
-              min={1}
-              value={targetValue}
-              onChange={(e) => setTargetValue(e.target.value)}
-              placeholder="e.g. 50"
-              className="rounded-md border border-border bg-background px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-ring"
-            />
-          </label>
+          <Field label="Target" optional>
+            <Input type="number" min={1} value={targetValue} onChange={(e) => setTargetValue(e.target.value)} />
+          </Field>
 
-          <div className="grid grid-cols-1 gap-3">
-            <label className="flex flex-col gap-1 text-sm">
-              <span className="text-muted-foreground">Book/document (optional)</span>
-              <select
-                value={documentId}
-                onChange={(e) => setDocumentId(e.target.value)}
-                className="rounded-md border border-border bg-background px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-ring"
-              >
-                <option value="">- none -</option>
-                {(docsQuery.data ?? []).map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.title}
-                  </option>
-                ))}
-              </select>
-            </label>
+          <Field label="Document" optional>
+            <Select value={documentId} onChange={(e) => setDocumentId(e.target.value)}>
+              <option value="">None</option>
+              {(docsQuery.data ?? []).map((d) => (
+                <option key={d.id} value={d.id}>{d.title}</option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Deck" optional>
+            <Select value={deckId} onChange={(e) => setDeckId(e.target.value)}>
+              <option value="">None</option>
+              {(decksQuery.data ?? []).map((d) => (
+                <option key={d.id} value={d.id}>{d.name}</option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Collection" optional>
+            <Select value={collectionId} onChange={(e) => setCollectionId(e.target.value)}>
+              <option value="">None</option>
+              {(collectionsQuery.data ?? []).map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </Select>
+          </Field>
 
-            <label className="flex flex-col gap-1 text-sm">
-              <span className="text-muted-foreground">Deck (optional)</span>
-              <select
-                value={deckId}
-                onChange={(e) => setDeckId(e.target.value)}
-                className="rounded-md border border-border bg-background px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-ring"
-              >
-                <option value="">- none -</option>
-                {(decksQuery.data ?? []).map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+          {error && <Notice tone="negative">{error}</Notice>}
 
-            <label className="flex flex-col gap-1 text-sm">
-              <span className="text-muted-foreground">Collection (optional)</span>
-              <select
-                value={collectionId}
-                onChange={(e) => setCollectionId(e.target.value)}
-                className="rounded-md border border-border bg-background px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-ring"
-              >
-                <option value="">- none -</option>
-                {(collectionsQuery.data ?? []).map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-
-          {error && (
-            <div
-              role="alert"
-              className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-1.5 text-xs text-destructive"
-            >
-              {error}
-            </div>
-          )}
-
-          <DialogFooter>
-            <button
-              type="button"
-              onClick={() => onOpenChange(false)}
-              className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-accent"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={createMutation.isPending}
-              className="rounded-md bg-primary px-3 py-1.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-            >
+          <DialogFooter className="gap-2">
+            <Button onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button type="submit" variant="primary" disabled={createMutation.isPending}>
               {createMutation.isPending ? "Creating..." : "Create goal"}
-            </button>
+            </Button>
           </DialogFooter>
         </form>
       </DialogContent>
