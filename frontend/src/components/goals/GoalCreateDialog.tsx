@@ -186,8 +186,7 @@ export function GoalCreateDialog({ open, onOpenChange }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      {/* Seven fields outgrow a phone screen: the dialog scrolls instead of clipping its buttons. */}
-      <DialogContent className="max-h-dvh overflow-y-auto">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>New goal</DialogTitle>
           <DialogDescription>Set a learning goal and track progress toward it.</DialogDescription>

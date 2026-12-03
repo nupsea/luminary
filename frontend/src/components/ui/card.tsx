@@ -6,13 +6,7 @@ interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
 
 export function Card({ className, children, ...props }: CardProps) {
   return (
-    <div
-      className={cn(
-        "rounded-lg border border-border bg-background p-4 shadow-sm transition-shadow hover:shadow-md",
-        className,
-      )}
-      {...props}
-    >
+    <div className={cn("rounded-lg border border-hairline bg-raised p-4", className)} {...props}>
       {children}
     </div>
   )
