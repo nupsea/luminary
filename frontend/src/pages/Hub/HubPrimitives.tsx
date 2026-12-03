@@ -1,9 +1,10 @@
 import type { LucideIcon } from "lucide-react"
 
+import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 /**
- * The hub's section label: 10px, uppercase, widely tracked.
+ * The hub's section label: the eyebrow style.
  *
  * One label style for every section is what lets the page be scanned in a
  * single pass. `accent` marks the one section the page is actually for; the
@@ -22,8 +23,8 @@ export function SectionLabel({
     <div className="flex flex-wrap items-baseline gap-2.5">
       <span
         className={cn(
-          "text-[10px] font-bold uppercase leading-none tracking-[0.15em]",
-          accent ? "text-primary" : "text-muted-foreground/70",
+          "text-eyebrow font-bold uppercase",
+          accent ? "text-primary" : "text-ink-2",
         )}
       >
         {children}
@@ -82,19 +83,18 @@ export function HubRow({
   bordered?: boolean
 }) {
   return (
-    <button
+    <Button
+      variant={bordered ? "secondary" : "ghost"}
       onClick={onClick}
       title={title}
       className={cn(
-        "group flex w-full items-center gap-3.5 text-left transition-colors",
-        bordered
-          ? "rounded-2xl border border-border bg-card px-4 py-4 hover:border-muted-foreground/35 hover:bg-accent/50"
-          : "-mx-3.5 rounded-xl px-3.5 py-3 hover:bg-accent/55",
+        "group h-auto w-full justify-start gap-3.5 whitespace-normal text-left font-normal [&_svg]:size-3.5",
+        bordered ? "rounded-xl px-4 py-4" : "-mx-3.5 rounded-xl px-3.5 py-3",
       )}
     >
       {(Icon || badge) && (
-        <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[10px] bg-muted text-[11px] font-semibold text-muted-foreground">
-          {badge ?? (Icon ? <Icon size={14} strokeWidth={1.5} /> : null)}
+        <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-lg bg-muted text-caption font-semibold text-muted-foreground">
+          {badge ?? (Icon ? <Icon strokeWidth={1.5} /> : null)}
         </span>
       )}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -102,7 +102,7 @@ export function HubRow({
         {meta && <span className="truncate text-xs text-muted-foreground">{meta}</span>}
       </span>
       {trailing}
-    </button>
+    </Button>
   )
 }
 
@@ -119,10 +119,11 @@ export function MiniRow({
   onClick: () => void
 }) {
   return (
-    <button
+    <Button
+      variant="ghost"
       onClick={onClick}
       title={label}
-      className="-mx-2.5 flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left transition-colors hover:bg-accent/55"
+      className="-mx-2.5 h-auto justify-start gap-2.5 rounded-lg px-2.5 py-2 text-left font-normal"
     >
       {dot && (
         <span
@@ -131,8 +132,8 @@ export function MiniRow({
           aria-hidden
         />
       )}
-      <span className="min-w-0 flex-1 truncate text-[13px] text-foreground/85">{label}</span>
-      <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">{value}</span>
-    </button>
+      <span className="min-w-0 flex-1 truncate text-ui text-foreground/85">{label}</span>
+      <span className="shrink-0 text-caption tabular-nums text-muted-foreground">{value}</span>
+    </Button>
   )
 }

@@ -7,6 +7,7 @@ import { useState } from "react"
 import { Sparkles } from "lucide-react"
 
 import { InstallComponentButton } from "@/components/setup/InstallComponentButton"
+import { Button } from "@/components/ui/button"
 import { useComponents } from "@/hooks/useSetup"
 
 const DISMISSED_KEY = "luminary.modelSuggestions.dismissed"
@@ -58,13 +59,9 @@ export function ModelSuggestions() {
         ))}
       </ul>
 
-      <button
-        type="button"
-        onClick={dismiss}
-        className="self-start pl-6 text-xs text-muted-foreground hover:text-foreground"
-      >
+      <Button variant="ghost" onClick={dismiss} className="ml-4 h-7 self-start px-2 text-caption font-normal">
         Not now
-      </button>
+      </Button>
     </section>
   )
 }

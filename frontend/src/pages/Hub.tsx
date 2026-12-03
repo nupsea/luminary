@@ -23,6 +23,8 @@ import { FirstRunGuide } from "@/components/FirstRunGuide"
 import { EngineOffer } from "@/components/setup/EngineOffer"
 import { ModelSuggestions } from "@/components/setup/ModelSuggestions"
 import { useStartupStatus } from "@/hooks/useSetup"
+import { Button } from "@/components/ui/button"
+import { Chip } from "@/components/ui/chip"
 import { Skeleton } from "@/components/ui/skeleton"
 import { apiGet, apiPost } from "@/lib/apiClient"
 import { launchStudy } from "@/lib/studyLauncher"
@@ -171,19 +173,19 @@ function HubHeader() {
           <LuminaryGlyph size={20} className="text-foreground/75" />
         </span>
         <div className="flex flex-col gap-0.5">
-          <h1 className="text-[30px] font-semibold leading-none tracking-[-0.02em] text-foreground">
+          <h1 className="text-h1 font-semibold leading-none text-foreground">
             {greetingHeadline()}
           </h1>
-          <span className="text-[13px] text-muted-foreground">{dateLabel}</span>
+          <span className="text-ui text-muted-foreground">{dateLabel}</span>
         </div>
       </div>
       {/* The quote is ambient: a rule, a serif line, an attribution. It used to
           be a full-width gradient block that pushed every action below the fold. */}
       <figure
-        className="flex max-w-[620px] flex-col gap-2 border-l-2 border-border pl-[18px]"
+        className="flex max-w-[620px] flex-col gap-2 border-l-2 border-border pl-4"
         title={`${quote.text} — ${quote.author}, ${quote.source}`}
       >
-        <blockquote className="font-serif text-[17px] leading-[1.55] text-foreground/[0.82]">
+        <blockquote className="font-serif text-h3 font-normal leading-[1.55] text-foreground/[0.82]">
           &ldquo;{quote.text}&rdquo;
         </blockquote>
         <figcaption className="text-xs text-muted-foreground">{quote.author}</figcaption>
@@ -251,7 +253,7 @@ function WhereYouLeftOff({
 
   return (
     <HubSection label="Start here" accent gap="gap-5">
-      <div className="flex flex-col gap-6 rounded-3xl border border-border bg-card px-7 py-6 transition-colors hover:border-primary/35">
+      <div className="flex flex-col gap-6 rounded-xl border border-border bg-card px-7 py-6 transition-colors hover:border-primary/35">
         {action && total > 0 && (
           <>
             <div className="flex flex-wrap items-center justify-between gap-3.5">
@@ -266,17 +268,14 @@ function WhereYouLeftOff({
                 <span className="truncate text-sm font-medium text-foreground">
                   {action.collection_name ?? "Your daily review"}
                 </span>
-                <span className="shrink-0 text-[13px] text-muted-foreground">
+                <span className="shrink-0 text-ui text-muted-foreground">
                   · {focusCount} card{focusCount === 1 ? "" : "s"} due
                 </span>
               </div>
-              <button
-                onClick={startSession}
-                className="flex shrink-0 items-center gap-2 rounded-xl border border-border bg-transparent px-4 py-2.5 text-[13px] font-semibold text-foreground transition-colors hover:border-muted-foreground/40 hover:bg-accent active:translate-y-px"
-              >
+              <Button onClick={startSession} className="h-auto px-4 py-2.5 font-semibold">
                 Start {sessionSize}-card session
-                <span className="font-normal text-muted-foreground">~{estimatedMin} min</span>
-              </button>
+                <span className="font-normal text-ink-2">~{estimatedMin} min</span>
+              </Button>
             </div>
             <div className="h-px bg-border" />
           </>
@@ -287,12 +286,12 @@ function WhereYouLeftOff({
               <ProgressRing pct={pct} size={46} label={`${pct}%`} />
               <div className="flex min-w-0 flex-col gap-1.5">
                 <h2
-                  className="truncate text-[22px] font-semibold leading-tight tracking-[-0.015em] text-foreground"
+                  className="truncate text-h2 font-semibold tracking-[-0.015em] text-foreground"
                   title={resume.title}
                 >
                   {humanizeTitle(resume.title)}
                 </h2>
-                <span className="text-[13px] text-muted-foreground">
+                <span className="text-ui text-muted-foreground">
                   {sinceLabel(resume.last_meaningful_at)}
                   {resume.sections_total > 0 && (
                     <>
@@ -304,24 +303,26 @@ function WhereYouLeftOff({
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-3.5">
-              <button
+              <Button
+                variant="primary"
+                size="md"
                 onClick={() =>
                   navigate(`/library?doc=${encodeURIComponent(resume.document_id)}`, {
                     state: { from: "/" },
                   })
                 }
-                className="flex items-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 active:translate-y-px"
+                className="h-11 px-5"
               >
                 Dive back in
-                <ArrowRight size={15} />
-              </button>
-              <span className="text-[13px] text-muted-foreground">
+                <ArrowRight aria-hidden />
+              </Button>
+              <span className="text-ui text-muted-foreground">
                 or take a note while it&rsquo;s fresh
               </span>
             </div>
           </>
         ) : (
-          <p className="text-[15px] text-muted-foreground">
+          <p className="text-title font-normal text-muted-foreground">
             Nothing open yet — add something to your library to pick up here.
           </p>
         )}
@@ -433,7 +434,7 @@ function ContinueSection({
 
 function KindTag({ children }: { children: React.ReactNode }) {
   return (
-    <span className="shrink-0 text-[11px] uppercase tracking-[0.08em] text-muted-foreground/75">
+    <span className="shrink-0 text-eyebrow uppercase text-ink-2">
       {children}
     </span>
   )
@@ -448,7 +449,7 @@ function ThisWeek({ stats }: { stats: WeeklyStats }) {
       <div className="flex flex-col gap-2.5">
         {bars.map((bar) => (
           <div key={bar.key} className="flex items-center gap-3">
-            <span className="w-16 shrink-0 text-[13px] text-muted-foreground">{bar.label}</span>
+            <span className="w-16 shrink-0 text-ui text-muted-foreground">{bar.label}</span>
             <span className="h-1 flex-1 overflow-hidden rounded-sm bg-muted">
               <span
                 className="block h-full rounded-sm bg-primary/75"
@@ -489,7 +490,7 @@ function ActiveProjects({ collections }: { collections: ActiveCollection[] }) {
     <div className="flex flex-col gap-3.5">
       <SectionLabel>Active projects</SectionLabel>
       {collections.length === 0 ? (
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-ui text-muted-foreground">
           Group documents into a project to track them together.
         </p>
       ) : (
@@ -549,18 +550,16 @@ function TopicsBlock({ tags }: { tags: RecentTag[] }) {
       <SectionLabel>Topics</SectionLabel>
       <div className="flex flex-wrap gap-1.5">
         {tags.slice(0, 8).map((tag) => (
-          <button
+          <Chip
             key={tag.id}
             onClick={() =>
               navigate(`/library?tag=${encodeURIComponent(tag.id)}`, { state: { from: "/" } })
             }
-            className="flex items-baseline gap-1.5 rounded-full bg-muted/60 px-3 py-1 text-[13px] text-foreground/80 transition-colors hover:bg-primary/10 hover:text-primary"
+            count={tag.document_count + tag.note_count}
+            className="h-7"
           >
             {tag.display_name}
-            <span className="text-[11px] tabular-nums text-muted-foreground">
-              {tag.document_count + tag.note_count}
-            </span>
-          </button>
+          </Chip>
         ))}
       </div>
     </div>
@@ -598,7 +597,7 @@ function ProgressRing({ pct, size = 32, label }: { pct: number; size?: number; l
           x={size / 2}
           y={size / 2 + 4}
           textAnchor="middle"
-          className="fill-foreground text-[11px] font-semibold"
+          className="fill-foreground text-caption font-semibold"
         >
           {label}
         </text>
@@ -638,10 +637,10 @@ function HubLoading() {
         </div>
         <Skeleton className="h-14 w-full max-w-[620px]" />
       </div>
-      <Skeleton className="h-52 w-full rounded-3xl" />
+      <Skeleton className="h-52 w-full rounded-xl" />
       <div className="flex flex-col gap-2">
-        <Skeleton className="h-16 rounded-2xl" />
-        <Skeleton className="h-16 rounded-2xl" />
+        <Skeleton className="h-16 rounded-xl" />
+        <Skeleton className="h-16 rounded-xl" />
       </div>
       <div className="grid grid-cols-1 gap-x-10 gap-y-8 sm:grid-cols-2">
         <Skeleton className="h-32" />
@@ -685,17 +684,17 @@ function DecayDebtWidget() {
         {data.items.map((item) => {
           const retPct = Math.round(item.avg_retention * 100)
           return (
-            <button
+            <Button
               key={item.document_id}
               onClick={() => {
                 setActiveCollectionId(null)
                 setActiveDocument(item.document_id)
                 navigate("/study", { state: { from: "/" } })
               }}
-              className="flex items-center gap-3 rounded-xl border border-border bg-card/60 px-4 py-3 text-left transition-colors hover:bg-accent/50"
+              className="h-auto justify-start gap-3 rounded-xl px-4 py-3 text-left font-normal [&_svg]:size-3"
             >
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                <RefreshCw size={12} />
+                <RefreshCw aria-hidden />
               </span>
               <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
                 {item.document_title}
@@ -704,16 +703,17 @@ function DecayDebtWidget() {
                 {item.card_count} card{item.card_count !== 1 ? "s" : ""}
               </span>
               <RetentionBar pct={retPct} />
-            </button>
+            </Button>
           )
         })}
         {data.total_at_risk > 3 && (
-          <button
+          <Button
+            variant="ghost"
             onClick={() => navigate("/study", { state: { from: "/" } })}
-            className="self-start pl-1 text-xs text-muted-foreground hover:text-foreground"
+            className="h-7 self-start px-1 text-caption font-normal"
           >
             +{data.total_at_risk - 3} more in Study →
-          </button>
+          </Button>
         )}
       </div>
     </HubSection>
@@ -721,12 +721,7 @@ function DecayDebtWidget() {
 }
 
 function RetentionBar({ pct }: { pct: number }) {
-  const barColor =
-    pct === 0
-      ? "bg-red-400 dark:bg-red-500"
-      : pct < 50
-        ? "bg-amber-400 dark:bg-amber-500"
-        : "bg-emerald-400 dark:bg-emerald-500"
+  const barColor = pct === 0 ? "bg-negative" : pct < 50 ? "bg-caution" : "bg-positive"
   return (
     <div className="flex shrink-0 flex-col items-end gap-0.5">
       <div className="h-1.5 w-16 overflow-hidden rounded-full bg-muted">
@@ -735,7 +730,7 @@ function RetentionBar({ pct }: { pct: number }) {
           style={{ width: pct === 0 ? "4%" : `${pct}%` }}
         />
       </div>
-      <span className="text-[10px] text-muted-foreground">
+      <span className="text-eyebrow tracking-normal text-ink-2">
         {pct === 0 ? "review now" : `${pct}% retained`}
       </span>
     </div>
@@ -762,15 +757,12 @@ function HubError({ onRetry }: { onRetry: () => void }) {
 
   return (
     <PageSurface>
-      <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-300">
+      <div className="rounded-xl border border-caution/40 bg-caution-soft px-4 py-3 text-body text-caution-fg">
         Could not load your hub overview.
       </div>
-      <button
-        onClick={onRetry}
-        className="self-start rounded-md border border-border bg-background px-3 py-1.5 text-sm text-foreground hover:bg-accent"
-      >
+      <Button onClick={onRetry} className="self-start">
         Retry
-      </button>
+      </Button>
     </PageSurface>
   )
 }
