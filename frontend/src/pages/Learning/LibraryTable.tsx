@@ -8,6 +8,9 @@ import { toggleDocumentFavorite } from "./api"
 
 import { humanizeTitle } from "@/lib/humanizeTitle"
 import { Badge } from "@/components/ui/badge"
+import { Button, IconButton } from "@/components/ui/button"
+import { Notice } from "@/components/ui/notice"
+import { cn } from "@/lib/utils"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   Table,
@@ -40,10 +43,8 @@ function SortIcon({
   sortCol: TableSortCol | null
   sortDir: "asc" | "desc"
 }) {
-  if (sortCol !== col) return <ChevronsUpDown size={12} className="ml-1 inline text-muted-foreground/50" />
-  return sortDir === "asc"
-    ? <ChevronUp size={12} className="ml-1 inline text-foreground" />
-    : <ChevronDown size={12} className="ml-1 inline text-foreground" />
+  if (sortCol !== col) return <ChevronsUpDown aria-hidden className="text-ink-3" />
+  return sortDir === "asc" ? <ChevronUp aria-hidden className="text-ink-1" /> : <ChevronDown aria-hidden className="text-ink-1" />
 }
 
 export function LibraryTable({ items, isLoading, isError, onRowClick, onRetry, onToggleFavorite }: LibraryTableProps) {
@@ -85,42 +86,35 @@ export function LibraryTable({ items, isLoading, isError, onRowClick, onRetry, o
 
   if (isError) {
     return (
-      <div className="flex items-center gap-3 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
-        <span className="flex-1">Could not load library. Check that the backend is running.</span>
-        <button
-          onClick={onRetry}
-          className="rounded border border-amber-300 bg-white px-3 py-1 text-xs text-amber-700 hover:bg-amber-50 dark:border-amber-800 dark:bg-transparent dark:text-amber-300 dark:hover:bg-amber-900/40"
-        >
-          Retry
-        </button>
-      </div>
+      <Notice action={<Button onClick={onRetry}>Retry</Button>}>
+        Could not load library. Check that the backend is running.
+      </Notice>
     )
   }
+
+  const sortHeader = (col: TableSortCol, label: string) => (
+    <Button
+      variant="ghost"
+      onClick={() => handleColClick(col)}
+      className="-ml-2 h-7 gap-1 px-2 text-caption [&_svg]:size-3"
+    >
+      {label}
+      <SortIcon col={col} sortCol={sortCol} sortDir={sortDir} />
+    </Button>
+  )
 
   return (
     <Table>
       <TableHeader>
         <TableRow>
           <TableHead className="w-8 px-2" aria-label="Favorite" />
-          <TableHead>
-            <button
-              onClick={() => handleColClick("title")}
-              className="flex items-center text-xs font-medium text-muted-foreground hover:text-foreground"
-            >
-              Title
-              <SortIcon col="title" sortCol={sortCol} sortDir={sortDir} />
-            </button>
+          <TableHead aria-sort={sortCol === "title" ? (sortDir === "asc" ? "ascending" : "descending") : undefined}>
+            {sortHeader("title", "Title")}
           </TableHead>
           <TableHead>Content Type</TableHead>
           <TableHead>Format</TableHead>
-          <TableHead>
-            <button
-              onClick={() => handleColClick("created_at")}
-              className="flex items-center text-xs font-medium text-muted-foreground hover:text-foreground"
-            >
-              Ingested At
-              <SortIcon col="created_at" sortCol={sortCol} sortDir={sortDir} />
-            </button>
+          <TableHead aria-sort={sortCol === "created_at" ? (sortDir === "asc" ? "ascending" : "descending") : undefined}>
+            {sortHeader("created_at", "Ingested At")}
           </TableHead>
           <TableHead className="text-right">Chunks</TableHead>
           <TableHead>Status</TableHead>
@@ -142,7 +136,7 @@ export function LibraryTable({ items, isLoading, isError, onRowClick, onRetry, o
           : sorted.length === 0
           ? (
               <TableRow>
-                <TableCell colSpan={7} className="py-10 text-center text-sm text-muted-foreground">
+                <TableCell colSpan={7} className="py-10 text-center text-body text-ink-2">
                   No documents yet. Upload your first document to get started.
                 </TableCell>
               </TableRow>
@@ -154,36 +148,39 @@ export function LibraryTable({ items, isLoading, isError, onRowClick, onRetry, o
                 onClick={() => onRowClick(doc.id)}
               >
                 <TableCell className="w-8 px-2">
-                  <button
-                    type="button"
-                    onClick={(e) => void handleStarClick(e, doc.id, Boolean(doc.is_favorite))}
-                    aria-label={doc.is_favorite ? "Remove from favorites" : "Add to favorites"}
+                  <IconButton
+                    label={doc.is_favorite ? "Remove from favorites" : "Add to favorites"}
+                    tooltip={false}
                     aria-pressed={Boolean(doc.is_favorite)}
-                    className="rounded p-1 hover:bg-accent focus:outline-none transition-colors"
+                    onClick={(e) => void handleStarClick(e, doc.id, Boolean(doc.is_favorite))}
+                    className={cn("size-6 [&_svg]:size-3.5", doc.is_favorite ? "text-caution" : "text-ink-3 hover:text-caution")}
                   >
-                    <Star
-                      size={14}
-                      className={
-                        doc.is_favorite
-                          ? "fill-amber-400 text-amber-500"
-                          : "text-muted-foreground/30 hover:text-amber-500"
-                      }
-                    />
-                  </button>
+                    <Star className={cn(doc.is_favorite && "fill-current")} />
+                  </IconButton>
                 </TableCell>
-                <TableCell className="font-medium text-foreground">
-                  {humanizeTitle(doc.title)}
+                <TableCell>
+                  {/* The row is a mouse target; this is the keyboard's way in. */}
+                  <Button
+                    variant="ghost"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      onRowClick(doc.id)
+                    }}
+                    className="-mx-2 h-auto min-h-7 whitespace-normal px-2 text-left text-body font-medium text-ink-1 hover:bg-transparent hover:underline"
+                  >
+                    {humanizeTitle(doc.title)}
+                  </Button>
                 </TableCell>
                 <TableCell>
                   <Badge variant="neutral">{KIND_LABELS[doc.kind]}</Badge>
                 </TableCell>
-                <TableCell className="text-xs text-muted-foreground capitalize">
+                <TableCell className="text-caption capitalize text-ink-2">
                   {doc.format}
                 </TableCell>
-                <TableCell className="text-xs text-muted-foreground">
+                <TableCell className="text-caption text-ink-2">
                   {formatDate(doc.created_at)}
                 </TableCell>
-                <TableCell className="text-right text-xs text-muted-foreground">
+                <TableCell className="text-right text-caption tabular-nums text-ink-2">
                   {doc.chunk_count}
                 </TableCell>
                 <TableCell>
