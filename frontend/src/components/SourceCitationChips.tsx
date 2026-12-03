@@ -24,7 +24,7 @@ export function SourceCitationChips({ citations, navigateToCitation }: Props) {
 
   return (
     <div className="mt-3 space-y-1 animate-in fade-in duration-300">
-      <span className="text-xs font-medium text-muted-foreground">
+      <span className="text-caption font-medium text-ink-2">
         From {deduped.length} {deduped.length === 1 ? "source" : "sources"}
       </span>
       <div className="flex flex-wrap gap-1.5 mt-1">
@@ -48,15 +48,13 @@ export function SourceCitationChips({ citations, navigateToCitation }: Props) {
           return (
             <button
               key={i}
+              type="button"
               onClick={() => navigateToCitation(c)}
               title={tooltipLines}
-              className="inline-flex items-center"
+              className="inline-flex max-w-full items-center rounded-sm"
             >
-              <Badge
-                variant="info"
-                className="cursor-pointer hover:opacity-80 transition-opacity"
-              >
-                {titleAbbrev}{headingAbbrev}{locusLabel}
+              <Badge variant="info" className="max-w-full cursor-pointer truncate transition-opacity hover:opacity-80">
+                <span className="truncate">{titleAbbrev}{headingAbbrev}{locusLabel}</span>
               </Badge>
             </button>
           )

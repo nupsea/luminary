@@ -507,18 +507,6 @@ html {
   }
 }
 
-@keyframes lum-halo {
-  0%,
-  100% {
-    opacity: 0.5;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.85;
-    transform: scale(1.06);
-  }
-}
-
 .lum-msg-enter {
   animation: lum-msg-in var(--dur-slow) var(--ease-out) both;
 }
@@ -533,25 +521,20 @@ html {
   animation-delay: 0.3s;
 }
 
-.lum-halo {
-  animation: lum-halo 4s var(--ease-in-out) infinite;
-}
-
-/* The composer lifts and gains a primary-tinted ring when focused, so the
-   caret target reads as the page's active element without a hard border. */
+/* The composer takes the focus colour when its textarea has focus, so the caret
+   target reads as the page's active element. */
 .lum-composer {
   transition: box-shadow var(--dur) var(--ease-out),
     border-color var(--dur) var(--ease-out);
 }
 .lum-composer:focus-within {
-  border-color: hsl(var(--primary) / 0.45);
-  box-shadow: var(--shadow-md), 0 0 0 4px hsl(var(--primary) / 0.1);
+  border-color: hsl(var(--lum-focus));
+  box-shadow: 0 0 0 3px hsl(var(--lum-focus) / 0.15);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .lum-msg-enter,
   .lum-typing-dot,
-  .lum-halo,
   .lum-voice-bar-1,
   .lum-voice-bar-2,
   .lum-voice-bar-3,

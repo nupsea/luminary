@@ -7,6 +7,7 @@
 import { Cpu, Info } from "lucide-react"
 import { useState } from "react"
 
+import { Button, IconButton } from "@/components/ui/button"
 import { shortModelLabel } from "@/lib/chatSettingsUtils"
 import { modelScopeCopy, type ModelSurface } from "@/lib/modelScope"
 import { cn } from "@/lib/utils"
@@ -36,18 +37,18 @@ export function ModelSelector({
     <div className="relative flex items-center gap-1">
       <label
         className={cn(
-          "flex items-center gap-1.5 rounded-md border bg-background px-2.5 py-1.5 text-xs text-foreground transition-colors hover:bg-accent",
-          pinned ? "border-amber-400 dark:border-amber-700" : "border-border",
+          "flex h-8 items-center gap-1.5 rounded-md border bg-raised px-2.5 text-ui text-ink-1 transition-colors hover:border-line-strong",
+          pinned ? "border-caution" : "border-hairline",
         )}
         title={copy.status}
       >
-        <Cpu size={13} className="shrink-0 text-muted-foreground" />
-        <span className="text-muted-foreground">{pinned ? "Pinned:" : "Model:"}</span>
+        <Cpu size={13} className="shrink-0 text-ink-2" />
+        <span className="text-ink-2">{pinned ? "Pinned:" : "Model:"}</span>
         <select
           value={value}
           onChange={(e) => onChange(e.target.value)}
           aria-label="Model for this surface"
-          className="max-w-[160px] cursor-pointer truncate bg-transparent font-medium text-foreground focus:outline-none"
+          className="max-w-40 cursor-pointer truncate bg-transparent font-medium text-ink-1 focus:outline-none"
         >
           <option value="">Auto · {shortModelLabel(effectiveDefault)}</option>
           {localModels.length > 0 && (
@@ -70,41 +71,41 @@ export function ModelSelector({
           )}
         </select>
       </label>
-      <button
-        type="button"
+      <IconButton
+        label="What this model choice affects"
+        tooltip={false}
         onClick={() => setOpen(!open)}
         aria-expanded={open}
-        aria-label="What this model choice affects"
-        className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+        className="h-7 w-7 [&_svg]:size-3.5"
       >
-        <Info size={13} />
-      </button>
+        <Info />
+      </IconButton>
       {open && (
         <div
           role="dialog"
           aria-label="What this model choice affects"
-          className="absolute right-0 top-full z-30 mt-1 w-72 space-y-2 rounded-lg border border-border bg-popover p-3 text-xs text-popover-foreground shadow-lg"
+          className="absolute right-0 top-full z-30 mt-1 w-72 space-y-2 rounded-lg border border-hairline bg-raised p-3 text-ui text-ink-1 shadow-overlay"
         >
           <p className="font-medium">{copy.status}</p>
           <div>
-            <p className="text-muted-foreground">Changes</p>
+            <p className="text-ink-2">Changes</p>
             <p>{copy.affects}</p>
           </div>
           <div>
-            <p className="text-muted-foreground">Does not change</p>
+            <p className="text-ink-2">Does not change</p>
             <p>{copy.leaves}</p>
           </div>
           {pinned && (
-            <button
-              type="button"
+            <Button
+              variant="ghost"
               onClick={() => {
                 onChange("")
                 setOpen(false)
               }}
-              className="text-primary hover:underline"
+              className="-ml-3"
             >
               Use Auto
-            </button>
+            </Button>
           )}
         </div>
       )}

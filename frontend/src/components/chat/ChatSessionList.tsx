@@ -10,7 +10,14 @@ import {
   renameChatSession,
 } from "@/lib/chatSessionsApi"
 import { apiGet } from "@/lib/apiClient"
+import { Button, IconButton } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { SegmentedControl } from "@/components/ui/segmented-control"
+import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
+
+const ROW_ACTION = "h-7 w-7 [&_svg]:size-3.5"
 
 interface ChatSessionListProps {
   activeSessionId: string | null
@@ -142,66 +149,64 @@ export function ChatSessionList({
   }, [sessions, groupBy, docTitle])
 
   return (
-    <div className="flex h-full flex-col bg-muted/20 border-r border-border">
-      <div className="px-3 pt-3 pb-2 flex items-center gap-2">
-        <button
-          onClick={onNewChat}
-          className="flex flex-1 items-center justify-center gap-2 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium hover:bg-accent transition-colors"
-          title="Start a new chat"
-        >
-          <MessageSquarePlus size={14} />
+    <div className="flex h-full flex-col border-r border-hairline bg-rail">
+      <div className="px-3 pt-3 pb-2">
+        <Button onClick={onNewChat} className="w-full">
+          <MessageSquarePlus />
           New chat
-        </button>
+        </Button>
       </div>
 
       <div className="px-3 pb-2">
         <div className="relative">
           <Search
             size={12}
-            className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground"
+            aria-hidden
+            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-2"
           />
-          <input
-            type="text"
+          <Input
+            type="search"
             value={rawQuery}
             onChange={(e) => setRawQuery(e.target.value)}
             placeholder="Search chats"
-            className="w-full rounded-md border border-border bg-background pl-7 pr-7 py-1.5 text-xs outline-none focus:ring-1 focus:ring-ring"
+            aria-label="Search chats"
+            className="h-8 pl-7 pr-8 text-ui"
           />
           {rawQuery && (
-            <button
+            <IconButton
+              label="Clear search"
+              tooltip={false}
               onClick={() => setRawQuery("")}
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:bg-accent"
-              aria-label="Clear search"
+              className={cn("absolute right-0.5 top-1/2 -translate-y-1/2", ROW_ACTION)}
             >
-              <X size={11} />
-            </button>
+              <X />
+            </IconButton>
           )}
         </div>
       </div>
 
-      <div className="px-3 pb-2 flex items-center gap-1 text-[11px]">
-        <span className="mr-1 text-muted-foreground">Group</span>
-        {(["recent", "doc"] as const).map((g) => (
-          <button
-            key={g}
-            onClick={() => setGroupBy(g)}
-            className={cn(
-              "rounded px-2 py-0.5 transition-colors",
-              groupBy === g
-                ? "bg-accent font-medium text-foreground"
-                : "text-muted-foreground hover:bg-accent/60",
-            )}
-          >
-            {g === "recent" ? "Recent" : "By document"}
-          </button>
-        ))}
+      <div className="px-3 pb-2">
+        <SegmentedControl
+          label="Group chats"
+          value={groupBy}
+          onChange={setGroupBy}
+          options={[
+            { value: "recent", label: "Recent" },
+            { value: "doc", label: "By document" },
+          ]}
+          className="w-full"
+        />
       </div>
 
       <div className="flex-1 overflow-y-auto px-1.5 pb-3">
         {isLoading ? (
-          <div className="px-2 py-4 text-xs text-muted-foreground">Loading...</div>
+          <div className="space-y-2 px-2 py-3">
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-8 w-3/4" />
+          </div>
         ) : !sessions || sessions.length === 0 ? (
-          <div className="px-3 py-8 text-center text-xs text-muted-foreground">
+          <div className="px-3 py-8 text-center text-caption text-ink-2">
             {debouncedQuery
               ? "No chats match your search."
               : "No chats yet. Send a message to start one."}
@@ -218,18 +223,18 @@ export function ChatSessionList({
                 return (
                   <div
                     key={s.id}
-                    className={`group relative rounded-md px-2 py-1.5 text-xs cursor-pointer transition-colors ${
-                      isActive ? "bg-accent" : "hover:bg-accent/60"
-                    }`}
-                    onClick={() => !isRenaming && onSelect(s.id)}
+                    className={cn(
+                      "group flex items-start gap-1 rounded-md px-2 py-1.5 text-caption transition-colors",
+                      isActive ? "bg-hover" : "hover:bg-hover",
+                    )}
                   >
                     {isRenaming ? (
-                      <div className="flex items-center gap-1">
-                        <input
+                      <div className="flex flex-1 items-center gap-1">
+                        <Input
                           autoFocus
+                          aria-label="Chat title"
                           value={renameValue}
                           onChange={(e) => setRenameValue(e.target.value)}
-                          onClick={(e) => e.stopPropagation()}
                           onKeyDown={(e) => {
                             if (e.key === "Enter") {
                               renameMut.mutate({ id: s.id, title: renameValue })
@@ -237,64 +242,43 @@ export function ChatSessionList({
                               setRenamingId(null)
                             }
                           }}
-                          className="flex-1 rounded border border-border bg-background px-1.5 py-1 text-xs outline-none focus:ring-1 focus:ring-ring"
+                          className="h-7 flex-1 px-1.5 text-caption"
                         />
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            renameMut.mutate({ id: s.id, title: renameValue })
-                          }}
-                          className="rounded p-1 hover:bg-accent"
-                          aria-label="Save rename"
+                        <IconButton
+                          label="Save rename"
+                          tooltip={false}
+                          onClick={() => renameMut.mutate({ id: s.id, title: renameValue })}
+                          className={ROW_ACTION}
                         >
-                          <Check size={12} />
-                        </button>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            setRenamingId(null)
-                          }}
-                          className="rounded p-1 hover:bg-accent"
-                          aria-label="Cancel rename"
-                        >
-                          <X size={12} />
-                        </button>
+                          <Check />
+                        </IconButton>
+                        <IconButton label="Cancel rename" tooltip={false} onClick={() => setRenamingId(null)} className={ROW_ACTION}>
+                          <X />
+                        </IconButton>
                       </div>
                     ) : (
                       <>
-                        <div className="flex items-start justify-between gap-1">
-                          <div className="flex-1 min-w-0">
-                            <div className="truncate font-medium">{s.title}</div>
-                            {s.preview && (
-                              <div className="truncate text-muted-foreground mt-0.5">
-                                {s.preview}
-                              </div>
-                            )}
-                          </div>
-                          <div className="hidden group-hover:flex items-center gap-0.5 -mr-1">
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                startRename(s)
-                              }}
-                              className="rounded p-1 text-muted-foreground hover:bg-background hover:text-foreground"
-                              aria-label="Rename chat"
-                              title="Rename"
-                            >
-                              <Pencil size={11} />
-                            </button>
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                setPendingDelete(s)
-                              }}
-                              className="rounded p-1 text-muted-foreground hover:bg-background hover:text-destructive"
-                              aria-label="Delete chat"
-                              title="Delete"
-                            >
-                              <Trash2 size={11} />
-                            </button>
-                          </div>
+                        <button
+                          type="button"
+                          onClick={() => onSelect(s.id)}
+                          aria-current={isActive ? "true" : undefined}
+                          className="min-w-0 flex-1 rounded-sm text-left"
+                        >
+                          <span className="block truncate font-medium text-ink-1">{s.title}</span>
+                          {s.preview && <span className="mt-0.5 block truncate text-ink-2">{s.preview}</span>}
+                        </button>
+                        {/* Touch has no hover, so below `sm` the actions stay out. */}
+                        <div className="-mr-1 hidden items-center group-focus-within:flex group-hover:flex max-sm:flex">
+                          <IconButton label="Rename chat" onClick={() => startRename(s)} className={ROW_ACTION}>
+                            <Pencil />
+                          </IconButton>
+                          <IconButton
+                            label="Delete chat"
+                            onClick={() => setPendingDelete(s)}
+                            className={cn(ROW_ACTION, "hover:text-danger")}
+                          >
+                            <Trash2 />
+                          </IconButton>
                         </div>
                       </>
                     )}
@@ -306,59 +290,28 @@ export function ChatSessionList({
         )}
       </div>
 
-      {pendingDelete && (
-        <DeleteConfirmDialog
-          session={pendingDelete}
-          onCancel={() => setPendingDelete(null)}
-          onConfirm={() => {
-            const id = pendingDelete.id
-            setPendingDelete(null)
-            deleteMut.mutate(id)
-          }}
-        />
-      )}
-    </div>
-  )
-}
-
-function DeleteConfirmDialog({
-  session,
-  onCancel,
-  onConfirm,
-}: {
-  session: ChatSessionListItem
-  onCancel: () => void
-  onConfirm: () => void
-}) {
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
-      onClick={onCancel}
-    >
-      <div
-        className="w-full max-w-sm rounded-lg border border-border bg-background p-5 shadow-lg"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h3 className="text-sm font-semibold">Delete this chat?</h3>
-        <p className="mt-2 text-xs text-muted-foreground">
-          This will permanently remove "{session.title}" and all of its messages.
-          This cannot be undone.
-        </p>
-        <div className="mt-4 flex justify-end gap-2">
-          <button
-            onClick={onCancel}
-            className="rounded-md border border-border px-3 py-1.5 text-xs hover:bg-accent"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={onConfirm}
-            className="rounded-md bg-destructive px-3 py-1.5 text-xs font-medium text-destructive-foreground hover:bg-destructive/90"
-          >
-            Delete
-          </button>
-        </div>
-      </div>
+      <Dialog open={pendingDelete !== null} onOpenChange={(open) => !open && setPendingDelete(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogTitle className="text-title">Delete this chat?</DialogTitle>
+          <DialogDescription className="text-ui">
+            This will permanently remove "{pendingDelete?.title}" and all of its messages. This cannot be undone.
+          </DialogDescription>
+          <DialogFooter className="gap-2">
+            <Button onClick={() => setPendingDelete(null)}>Cancel</Button>
+            <Button
+              variant="danger"
+              onClick={() => {
+                if (!pendingDelete) return
+                const id = pendingDelete.id
+                setPendingDelete(null)
+                deleteMut.mutate(id)
+              }}
+            >
+              Delete
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

@@ -104,7 +104,6 @@ export interface ChatMessage {
   failedQuestion?: string
 }
 
-export type SessionPlanResponse = components["schemas"]["SessionPlanResponse"]
 
 export interface CloudProvider {
   name: string

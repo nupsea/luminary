@@ -2,6 +2,8 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 
+import { Skeleton } from "@/components/ui/skeleton"
+
 import { fetchCachedSuggestions, fetchSuggestions, markSuggestionAsked } from "./api"
 import type { SuggestionsResponse } from "./types"
 
@@ -35,25 +37,27 @@ export function SuggestionPills({ documentId, onSuggest }: SuggestionPillsProps)
 
   if (isInitialLoading) {
     return (
-      <div className="flex flex-wrap gap-2 border-t border-border px-6 py-3">
-        <div className="h-7 w-40 animate-pulse rounded-full bg-muted" />
-        <div className="h-7 w-40 animate-pulse rounded-full bg-muted" />
+      <div className="flex flex-wrap gap-2 border-t border-hairline px-3 py-3 sm:px-6">
+        <Skeleton className="h-7 w-40 rounded-full" />
+        <Skeleton className="h-7 w-40 rounded-full" />
       </div>
     )
   }
   if (!hasSuggestions) return null
 
+  // Below `sm` the suggestions scroll in one row, so they never push the composer off screen.
   return (
-    <div className="flex flex-wrap gap-2 border-t border-border px-6 py-3">
+    <div className="flex gap-2 border-t border-hairline px-3 py-3 max-sm:overflow-x-auto sm:flex-wrap sm:px-6">
       {data.suggestions.map((s) => (
         <button
           key={s.id || s.text}
+          type="button"
           onClick={() => {
             if (s.id) markSuggestionAsked(s.id)
             onSuggest(s.text)
           }}
           title={s.text}
-          className="max-w-full whitespace-normal break-words text-left rounded-2xl border border-primary/30 bg-primary/5 px-3 py-1.5 text-xs leading-snug text-primary hover:bg-primary/10 transition-colors"
+          className="shrink-0 rounded-lg border border-hairline bg-raised px-3 py-1.5 text-left text-ui text-ink-1 transition-colors hover:border-line-strong hover:bg-hover max-sm:w-64 sm:max-w-full sm:shrink sm:whitespace-normal sm:break-words"
         >
           {s.text}
         </button>

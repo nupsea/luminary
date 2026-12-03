@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { AlertTriangle, ArrowLeft, BookMarked, BookOpen, PanelLeft, PanelLeftClose, RefreshCw, Send, Settings, Sparkles, Trash2, WifiOff, X, Zap } from "lucide-react"
+import { AlertTriangle, ArrowLeft, History, PanelLeft, PanelLeftClose, RefreshCw, Send, Settings, Sparkles, Trash2, WifiOff, X, Zap } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import { useBackNavigation } from "@/hooks/useBackNavigation"
@@ -17,6 +17,10 @@ import {
   updateChatSessionModel,
 } from "@/lib/chatSessionsApi"
 import { Badge } from "@/components/ui/badge"
+import { Button, IconButton } from "@/components/ui/button"
+import { Chip } from "@/components/ui/chip"
+import { Notice } from "@/components/ui/notice"
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
 import { SourceCitationChips } from "@/components/SourceCitationChips"
 import type { SourceCitation } from "@/components/SourceCitationChips"
 import { GapResultCard } from "@/components/GapResultCard"
@@ -33,7 +37,7 @@ import { logger } from "@/lib/logger"
 import { modelUnavailableMessage } from "@/lib/engineModes"
 import { useAppStore } from "@/store"
 import { PAGE_THREAD, preloadIsFor, settleUnanswered, threadOf, UNANSWERED } from "@/store/chatThreads"
-import { buildModelOptions, cloudOverrideAllowed, effectiveDefaultModel, shouldClearPrivateModeOverride } from "@/lib/chatSettingsUtils"
+import { cloudOverrideAllowed, effectiveDefaultModel, shouldClearPrivateModeOverride } from "@/lib/chatSettingsUtils"
 
 import { apiFetch, apiGet, apiUrl } from "@/lib/apiClient"
 import { buildCitationTarget, targetToStateValue } from "@/lib/citation"
@@ -53,7 +57,6 @@ import type {
   Citation,
   Confidence,
   QuizCardData,
-  SessionPlanResponse,
   TransparencyInfo,
   WebSearchSettings,
   WebSource,
@@ -139,12 +142,13 @@ export function ChatConversation({
   )
   const sidebarOpen = useAppStore((s) => s.chatSidebarOpen)
   const setSidebarOpen = useAppStore((s) => s.setChatSidebarOpen)
+  // Below `sm` the session list is a sheet, not a column beside the thread.
+  const [listSheetOpen, setListSheetOpen] = useState(false)
   const [hydratingSession, setHydratingSession] = useState(false)
   const [webEnabled, setWebEnabled] = useState(false)
   const [creativeEnabled, setCreativeEnabled] = useState(false)
   const [directEnabled, setDirectEnabled] = useState(false)
   const [webCallsUsed, setWebCallsUsed] = useState(0)
-  const [showPlanPanel, setShowPlanPanel] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
@@ -252,19 +256,6 @@ export function ChatConversation({
     refetchOnWindowFocus: false,
   })
 
-  const {
-    data: sessionPlan,
-    isLoading: planLoading,
-    isError: planError,
-    refetch: refetchPlan,
-  } = useQuery<SessionPlanResponse>({
-    queryKey: ["session-plan"],
-    queryFn: () => apiGet<SessionPlanResponse>("/study/session-plan", { minutes: 20 }),
-    enabled: showPlanPanel,
-    staleTime: 60_000,
-  })
-
-  const modelOptions = buildModelOptions(llmSettings)
 
   // Cloud models for the configured provider, so the header selector can offer
   // a frontier model per-conversation (the /qa model override routes to it
@@ -803,54 +794,85 @@ export function ChatConversation({
   const effectiveDocId = selectedDocId ?? activeDocumentId
   const noDocumentSelected = scope === "single" && !effectiveDocId
 
+  const modelSelector = llmSettings ? (
+    <ModelSelector
+      value={activeModel}
+      onChange={(m) => {
+        setModel(m)
+        const sid = here().sessionId
+        if (sid) void updateChatSessionModel(sid, m || null).catch(() => {})
+      }}
+      localModels={localModelChoices}
+      cloudModels={cloudModelChoices}
+      effectiveDefault={effectiveModel}
+      surface="chat"
+    />
+  ) : null
+
+  const sessionList = (
+    <ChatSessionList
+      activeSessionId={activeSessionId}
+      onSelect={(id) => {
+        if (isStreaming) return
+        setListSheetOpen(false)
+        setActiveSessionId(id)
+        void hydrateSession(id)
+      }}
+      onNewChat={() => {
+        if (isStreaming) return
+        setListSheetOpen(false)
+        startNewChat()
+      }}
+    />
+  )
+
   return (
     <div className="flex h-full">
       {isPage && sidebarOpen && (
-        <aside className="w-72 shrink-0 hidden md:flex md:flex-col">
-          <ChatSessionList
-            activeSessionId={activeSessionId}
-            onSelect={(id) => {
-              if (isStreaming) return
-              setActiveSessionId(id)
-              void hydrateSession(id)
-            }}
-            onNewChat={() => {
-              if (isStreaming) return
-              startNewChat()
-            }}
-          />
-        </aside>
+        <aside className="hidden w-72 shrink-0 sm:flex sm:flex-col">{sessionList}</aside>
+      )}
+      {isPage && (
+        <Sheet open={listSheetOpen} onOpenChange={setListSheetOpen}>
+          <SheetContent side="left" className="flex w-80 max-w-[85vw] flex-col p-0 pt-10">
+            <SheetTitle className="sr-only">Chats</SheetTitle>
+            {sessionList}
+          </SheetContent>
+        </Sheet>
       )}
       <div className="flex h-full flex-col flex-1 min-w-0">
-      {/* Header controls */}
       {/* Wraps: docked beside a document the row is narrower than its controls. */}
-      <div className={`sticky top-0 z-20 flex flex-wrap items-center gap-2 border-b border-border bg-background/80 ${isPage ? "px-6" : "px-3"} py-2.5 backdrop-blur-md supports-[backdrop-filter]:bg-background/60`}>
+      <div className={`sticky top-0 z-20 flex flex-wrap items-center gap-2 border-b border-hairline bg-canvas/90 ${isPage ? "px-3 sm:px-6" : "px-3"} py-2 backdrop-blur-md`}>
         {isPage && canGoBack && (
-          <button
-            onClick={goBack}
-            className="flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-          >
-            <ArrowLeft size={12} />
-            {backLabel}
-          </button>
+          <>
+            <IconButton label={backLabel} onClick={goBack} className="sm:hidden">
+              <ArrowLeft />
+            </IconButton>
+            <Button variant="ghost" onClick={goBack} className="hidden sm:inline-flex">
+              <ArrowLeft />
+              {backLabel}
+            </Button>
+          </>
         )}
         {isPage && (
-        <button
-          onClick={() => setSidebarOpen(!sidebarOpen)}
-          className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
-          title={sidebarOpen ? "Hide chat list" : "Show chat list"}
-          aria-label={sidebarOpen ? "Hide chat list" : "Show chat list"}
-        >
-          {sidebarOpen ? <PanelLeftClose size={15} /> : <PanelLeft size={15} />}
-        </button>
+          <>
+            <IconButton label="Browse chats" onClick={() => setListSheetOpen(true)} className="sm:hidden">
+              <History />
+            </IconButton>
+            <IconButton
+              label={sidebarOpen ? "Hide chat list" : "Show chat list"}
+              onClick={() => setSidebarOpen(!sidebarOpen)}
+              className="hidden sm:inline-flex"
+            >
+              {sidebarOpen ? <PanelLeftClose /> : <PanelLeft />}
+            </IconButton>
+          </>
         )}
         {hydratingSession && (
-          <span className="text-xs text-muted-foreground">Loading chat...</span>
+          <span role="status" className="text-caption text-ink-2">Loading chat...</span>
         )}
-        {/* S186: Inline document scope combobox */}
         {!pinnedDocumentId && (
         <div
-          className={`transition-opacity duration-200 ${directEnabled ? "opacity-40 pointer-events-none" : ""}`}
+          className={`min-w-0 transition-opacity duration-200 ${directEnabled ? "pointer-events-none opacity-40" : ""}`}
           title={directEnabled ? "Document scope is inactive while Direct mode is on" : undefined}
         >
           <DocumentScopeCombobox
@@ -872,123 +894,88 @@ export function ChatConversation({
         </div>
         )}
 
-        {/* Inline model indicator + per-conversation override */}
-        {!llmLoading && llmSettings && (
-          <ModelSelector
-            value={activeModel}
-            onChange={(m) => {
-              setModel(m)
-              const sid = here().sessionId
-              if (sid) void updateChatSessionModel(sid, m || null).catch(() => {})
-            }}
-            localModels={localModelChoices}
-            cloudModels={cloudModelChoices}
-            effectiveDefault={effectiveModel}
-            surface="chat"
-          />
-        )}
+        {/* On a phone the model is chosen in Chat settings, not on the header row. */}
+        {!llmLoading && modelSelector && <div className="hidden sm:block">{modelSelector}</div>}
 
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          {/* Direct mode -- per-question toggle (ask model directly without grounding) */}
-          <button
+        <div className="ml-auto flex items-center justify-end gap-1.5 sm:gap-2">
+          {/* Below `sm` the two modes keep their icons; the label is for screen readers. */}
+          <Chip
+            selected={directEnabled}
             onClick={() => setDirectEnabled((prev) => !prev)}
-            aria-pressed={directEnabled}
-            title={
+            tip={
               directEnabled
-                ? "Direct mode is on: asking the model directly without library retrieval. Click for library-grounded answers."
+                ? "Direct mode is on: asking the model directly without library retrieval."
                 : "Direct mode: ask the model directly without searching your library."
             }
-            className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-all duration-200 ${
-              directEnabled
-                ? "border-amber-400 bg-amber-50 text-amber-800 shadow-[0_0_0_3px_rgba(245,158,11,0.15)] dark:border-amber-600 dark:bg-amber-950/40 dark:text-amber-300"
-                : "border-border text-muted-foreground hover:border-amber-300 hover:bg-accent hover:text-foreground"
-            }`}
+            className="max-sm:px-2.5"
           >
-            <Zap size={13} className={directEnabled ? "text-amber-500 fill-amber-500/20" : ""} />
-            Direct
-          </button>
-
-          {/* Creative mode -- primary per-question toggle (grounded generative answers) */}
-          <button
+            <Zap />
+            <span className="max-sm:sr-only">Direct</span>
+          </Chip>
+          <Chip
+            selected={creativeEnabled}
             onClick={() => setCreativeEnabled((prev) => !prev)}
-            aria-pressed={creativeEnabled}
-            title={
+            tip={
               creativeEnabled
-                ? "Creative mode is on: imaginative answers grounded in your material. Click for strict, cited answers."
-                : "Creative mode: turn answers into stories, poems, and analogies grounded in your own material."
+                ? "Creative mode is on: imaginative answers grounded in your material."
+                : "Creative mode: stories, poems and analogies grounded in your own material."
             }
-            className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-all duration-200 ${
-              creativeEnabled
-                ? "border-purple-300 bg-purple-50 text-purple-700 shadow-[0_0_0_3px_rgba(168,85,247,0.12)] dark:border-purple-800 dark:bg-purple-950/40 dark:text-purple-300"
-                : "border-border text-muted-foreground hover:border-purple-200 hover:bg-accent hover:text-foreground"
-            }`}
+            className="max-sm:px-2.5"
           >
-            <Sparkles size={13} className={creativeEnabled ? "text-purple-500" : ""} />
-            Creative
-          </button>
+            <Sparkles />
+            <span className="max-sm:sr-only">Creative</span>
+          </Chip>
 
-          {/* Web call counter -- shown when web is enabled and conversation is active */}
           {webEnabled && messages.length > 0 && (
-            <span className="rounded-full bg-muted px-2 py-1 text-xs tabular-nums text-muted-foreground">
-              Web {webCallsUsed}/3
-            </span>
+            <Badge className="tabular-nums">Web {webCallsUsed}/3</Badge>
           )}
 
-          {/* Clear conversation button -- only shown when there are messages */}
           {messages.length > 0 && !isStreaming && (
-            <button
-              onClick={clearConversation}
-              className="flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
-              title="Clear conversation"
-            >
-              <Trash2 size={13} />
-              Clear
-            </button>
+            <>
+              <IconButton label="Clear conversation" onClick={clearConversation} className="sm:hidden">
+                <Trash2 />
+              </IconButton>
+              <Button variant="ghost" onClick={clearConversation} className="hidden sm:inline-flex">
+                <Trash2 />
+                Clear
+              </Button>
+            </>
           )}
 
-          {/* Settings gear icon -- opens ChatSettingsDrawer */}
-          <button
-            onClick={() => setSettingsOpen(true)}
-            className="rounded-full p-2 text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
-            title="Chat settings"
-          >
-            <Settings size={15} />
-          </button>
+          <IconButton label="Chat settings" onClick={() => setSettingsOpen(true)}>
+            <Settings />
+          </IconButton>
         </div>
       </div>
 
-      {/* Chat settings drawer -- model selector, web toggle */}
       <ChatSettingsDrawer
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
-        model={model}
-        onModelChange={setModel}
-        modelOptions={modelOptions}
+        modelControl={modelSelector ?? <p className="text-caption text-ink-2">LLM settings unavailable</p>}
         llmLoading={llmLoading}
         webEnabled={webEnabled}
         onWebToggle={() => setWebEnabled((prev) => !prev)}
         webSearchSettings={webSearchSettings}
       />
 
-      {/* LLM settings unavailable warning */}
       {llmError && (
-        <div className="mx-6 mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
-          LLM settings unavailable — using defaults
-        </div>
+        <Notice className="mx-3 mt-2 sm:mx-6">LLM settings unavailable — using defaults</Notice>
       )}
 
-      {/* QA error banner — inline amber alert */}
       {qaError && (
-        <div className="mx-6 mt-2 flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
-          <span className="flex-1">{qaError}</span>
-          <button onClick={() => setQaError(null)} className="hover:text-amber-900" aria-label="Dismiss">
-            <X size={14} />
-          </button>
-        </div>
+        <Notice
+          className="mx-3 mt-2 sm:mx-6"
+          action={
+            <IconButton label="Dismiss" tooltip={false} onClick={() => setQaError(null)} className="-my-1 text-current">
+              <X />
+            </IconButton>
+          }
+        >
+          {qaError}
+        </Notice>
       )}
 
-      {/* Message list */}
-      <div className="flex-1 overflow-auto px-6 py-6">
+      <div className="flex-1 overflow-auto px-3 py-4 sm:px-6 sm:py-6">
         {llmLoading ? (
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 py-4">
             <Skeleton className="h-10 w-3/4 self-end" />
@@ -1017,11 +1004,11 @@ export function ChatConversation({
             {messages.map((msg) => (
               msg.type === "divider" ? (
                 <div key={msg.id} className="flex items-center gap-3 py-1">
-                  <div className="h-px flex-1 bg-gradient-to-r from-transparent to-border" />
-                  <span className="rounded-full border border-border bg-muted/50 px-2.5 py-0.5 text-xs text-muted-foreground">
+                  <div className="h-px flex-1 bg-hairline" />
+                  <span className="rounded-full border border-hairline bg-sunken px-2.5 py-0.5 text-caption text-ink-2">
                     {msg.text}
                   </span>
-                  <div className="h-px flex-1 bg-gradient-to-l from-transparent to-border" />
+                  <div className="h-px flex-1 bg-hairline" />
                 </div>
               ) : (
                 <div
@@ -1029,18 +1016,18 @@ export function ChatConversation({
                   className={`lum-msg-enter flex items-start gap-3 ${msg.role === "user" ? "justify-end" : "justify-start"}`}
                 >
                   {msg.role !== "user" && (
-                    <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-primary/20 bg-gradient-to-br from-primary/15 to-purple-500/10">
+                    <div className="mt-0.5 hidden h-7 w-7 shrink-0 items-center justify-center rounded-full border border-hairline bg-sunken sm:flex">
                       <LuminaryGlyph size={16} />
                     </div>
                   )}
                   <div
-                    className={`max-w-[80%] px-4 py-3 transition-shadow ${msg.role === "user"
-                        ? "rounded-2xl rounded-br-md bg-primary text-primary-foreground shadow-[var(--shadow-md)]"
-                        : "rounded-2xl rounded-tl-md border border-border bg-card text-card-foreground shadow-[var(--shadow-sm)] hover:shadow-[var(--shadow-md)]"
+                    className={`px-4 py-3 ${msg.role === "user"
+                        ? "max-w-[85%] rounded-xl rounded-br-sm bg-action text-action-fg sm:max-w-[80%]"
+                        : "min-w-0 max-w-full rounded-xl rounded-tl-sm border border-hairline bg-raised text-ink-1 sm:max-w-[80%]"
                       }`}
                   >
                     {msg.notice && msg.role === "assistant" && (
-                      <div className="mb-2 flex items-center gap-1.5 rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-700 dark:text-amber-400">
+                      <div className="mb-2 flex items-center gap-1.5 rounded-md border border-caution/40 bg-caution-soft px-2.5 py-1.5 text-caption text-caution-fg">
                         <WifiOff size={12} className="shrink-0" />
                         <span>{msg.notice}</span>
                       </div>
@@ -1059,55 +1046,54 @@ export function ChatConversation({
                       ) : msg.cardData.type === "gap_result" ? (
                         <GapResultCard data={msg.cardData as GapCardData} documentId={effectiveDocId ?? undefined} />
                       ) : (
-                        <p className="text-xs text-muted-foreground">Unknown card type</p>
+                        <p className="text-caption text-ink-2">Unknown card type</p>
                       )
                     ) : msg.error ? (
                       <div className="space-y-2">
-                        <p className="flex items-start gap-1.5 text-sm text-destructive">
+                        <p className="flex items-start gap-1.5 text-body text-negative-fg">
                           <AlertTriangle size={14} className="mt-0.5 shrink-0" />
                           <span>{msg.error}</span>
                         </p>
                         {msg.errorReason === "model_missing" && (
                           <InstallComponentButton componentId="chat_model" />
                         )}
-                        <button
+                        <Button
                           onClick={() => retryMessage(msg.id, msg.failedQuestion ?? "")}
                           disabled={isStreaming || !msg.failedQuestion}
-                          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted disabled:opacity-50"
                         >
-                          <RefreshCw size={12} />
+                          <RefreshCw />
                           Retry
-                        </button>
+                        </Button>
                       </div>
                     ) : msg.not_found ? (
-                      <p className="text-sm text-blue-600">
+                      <p className="text-body text-info-fg">
                         This information was not found in the selected content.
                       </p>
                     ) : msg.role === "user" ? (
-                      <p className="whitespace-pre-wrap text-sm">{msg.text}</p>
+                      <p className="whitespace-pre-wrap text-body">{msg.text}</p>
                     ) : msg.isStreaming && msg.text === "" ? (
                       // Shown while waiting for a card SSE event (e.g. quiz, teach-back, gap)
                       // or before the first token of a streamed text response arrives.
                       <div className="flex items-center gap-1.5 py-1" role="status" aria-label="Thinking">
-                        <span className="lum-typing-dot h-2 w-2 rounded-full bg-primary" />
-                        <span className="lum-typing-dot h-2 w-2 rounded-full bg-primary" />
-                        <span className="lum-typing-dot h-2 w-2 rounded-full bg-primary" />
+                        <span className="lum-typing-dot h-2 w-2 rounded-full bg-ink-2" />
+                        <span className="lum-typing-dot h-2 w-2 rounded-full bg-ink-2" />
+                        <span className="lum-typing-dot h-2 w-2 rounded-full bg-ink-2" />
                       </div>
                     ) : (
-                      <div className="[&_p]:text-sm [&_p]:leading-relaxed [&_p]:my-1
-                      [&_ol]:text-sm [&_ol]:my-1 [&_ol]:pl-5 [&_ol]:list-decimal
-                      [&_ul]:text-sm [&_ul]:my-1 [&_ul]:pl-5 [&_ul]:list-disc
+                      <div className="[&_p]:text-body [&_p]:my-1
+                      [&_ol]:text-body [&_ol]:my-1 [&_ol]:pl-5 [&_ol]:list-decimal
+                      [&_ul]:text-body [&_ul]:my-1 [&_ul]:pl-5 [&_ul]:list-disc
                       [&_li]:my-0.5
                       [&_strong]:font-semibold
-                      [&_h1]:text-base [&_h1]:font-semibold [&_h1]:mt-2 [&_h1]:mb-1
-                      [&_h2]:text-sm [&_h2]:font-semibold [&_h2]:mt-2 [&_h2]:mb-1
-                      [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:mt-1">
+                      [&_h1]:text-title [&_h1]:font-semibold [&_h1]:mt-2 [&_h1]:mb-1
+                      [&_h2]:text-body [&_h2]:font-semibold [&_h2]:mt-2 [&_h2]:mb-1
+                      [&_h3]:text-body [&_h3]:font-semibold [&_h3]:mt-1">
                         <MarkdownRenderer>{msg.text}</MarkdownRenderer>
                         {msg.isStreaming && (
-                          <span className="ml-0.5 inline-block h-4 w-[3px] animate-pulse rounded-full bg-primary align-text-bottom" />
+                          <span className="ml-0.5 inline-block h-4 w-[3px] animate-pulse rounded-full bg-ink-1 align-text-bottom" />
                         )}
                         {!msg.isStreaming && msg.stopped === "repetition" && (
-                          <p className="mt-2 flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400">
+                          <p className="mt-2 flex items-start gap-1.5 text-caption text-caution-fg">
                             <AlertTriangle size={12} className="mt-0.5 shrink-0" />
                             <span>Stopped here: the model began repeating itself. The repeated text was removed.</span>
                           </p>
@@ -1127,17 +1113,13 @@ export function ChatConversation({
                           {labelledCitations(msg.citations).map((c, i) => (
                             <span
                               key={i}
-                              className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2 py-0.5 text-xs text-muted-foreground"
+                              className="inline-flex items-center gap-1 rounded-full border border-hairline bg-sunken px-2 py-0.5 text-caption text-ink-2"
                               title={c.excerpt}
                             >
                               {c.document_title
                                 ? `${c.document_title.slice(0, 20)}${c.document_title.length > 20 ? "…" : ""}${c.page > 0 ? ` · p.${c.page}` : ""}`
                                 : c.page > 0 ? `p.${c.page}` : "Doc"}
-                              {c.version_mismatch && (
-                                <span className="ml-1 rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-xs text-amber-700 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
-                                  Version mismatch
-                                </span>
-                              )}
+                              {c.version_mismatch && <Badge variant="caution" className="ml-1">Version mismatch</Badge>}
                             </span>
                           ))}
                         </div>
@@ -1157,14 +1139,14 @@ export function ChatConversation({
                     {/* Web sources — shown after streaming completes (S142) */}
                     {!msg.isStreaming && msg.web_sources && msg.web_sources.length > 0 && (
                       <div className="mt-2 space-y-1">
-                        <span className="text-xs font-medium text-muted-foreground">Web sources:</span>
+                        <span className="text-caption font-medium text-ink-2">Web sources:</span>
                         {msg.web_sources.map((s, i) => (
                           <a
                             key={i}
                             href={s.url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="block truncate text-xs text-blue-600 hover:underline"
+                            className="block truncate text-caption text-info-fg hover:underline"
                             title={s.title}
                           >
                             [Web: {s.domain}] {s.title}
@@ -1199,7 +1181,7 @@ export function ChatConversation({
                             key={id}
                             src={apiUrl(`/images/${id}/raw`)}
                             alt="Diagram from document"
-                            className="h-24 w-auto rounded border border-border object-contain"
+                            className="h-24 w-auto rounded border border-hairline object-contain"
                             loading="lazy"
                             onError={(e) => {
                               // Hide the broken image element if the file is missing on disk
@@ -1229,75 +1211,9 @@ export function ChatConversation({
           />
         )}
 
-      {/* Session plan slide-up panel — positioned above the input area */}
-      <div
-        className={`border-t border-border bg-background transition-[max-height,opacity] duration-300 ease-in-out overflow-hidden ${showPlanPanel ? "max-h-96 opacity-100" : "max-h-0 opacity-0 pointer-events-none"}`}
-      >
-        {/* Panel header */}
-        <div className="flex items-center justify-between border-b border-border px-6 py-3">
-          <span className="text-sm font-medium">
-            Your study plan ({sessionPlan?.total_minutes ?? 20} min)
-          </span>
-          <button
-            onClick={() => setShowPlanPanel(false)}
-            className="rounded p-0.5 text-muted-foreground hover:bg-accent"
-            aria-label="Close plan panel"
-          >
-            <X size={14} />
-          </button>
-        </div>
-        {/* Panel body */}
-        <div className="px-6 py-3">
-          {planLoading ? (
-            <div className="flex flex-col gap-2">
-              <div className="h-10 animate-pulse rounded bg-muted" />
-              <div className="h-10 animate-pulse rounded bg-muted" />
-              <div className="h-10 animate-pulse rounded bg-muted" />
-            </div>
-          ) : planError ? (
-            <div className="flex items-center gap-3 text-sm text-destructive">
-              <span>Could not load your study plan. Try again.</span>
-              <button
-                onClick={() => void refetchPlan()}
-                className="rounded border border-destructive px-2 py-0.5 text-xs hover:bg-destructive/10"
-              >
-                Retry
-              </button>
-            </div>
-          ) : !sessionPlan || sessionPlan.items.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No study tasks found. You are all caught up!</p>
-          ) : (
-            <div className="flex flex-col gap-2">
-              {sessionPlan.items.map((item, idx) => (
-                <div key={idx} className="flex items-center justify-between rounded-md border border-border px-3 py-2">
-                  <div className="flex items-center gap-2">
-                    {item.type === "review" ? (
-                      <BookOpen size={14} className="shrink-0 text-blue-500" />
-                    ) : item.type === "gap" ? (
-                      <AlertTriangle size={14} className="shrink-0 text-amber-500" />
-                    ) : (
-                      <BookMarked size={14} className="shrink-0 text-green-500" />
-                    )}
-                    <span className="text-sm">{item.title}</span>
-                    <span className="rounded bg-muted px-1 text-xs text-muted-foreground">{item.minutes} min</span>
-                  </div>
-                  <button
-                    onClick={() => { navigate(item.action_target) }}
-                    className="ml-3 shrink-0 rounded border border-border px-2 py-0.5 text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground"
-                  >
-                    {item.action_label}
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Input area */}
-      <div className="border-t border-border bg-background px-6 py-4">
+      <div className="border-t border-hairline bg-canvas px-3 py-3 sm:px-6 sm:py-4">
         <div className="mx-auto w-full max-w-3xl">
-          <div className="lum-composer flex items-end gap-2 rounded-2xl border border-border bg-card p-2 shadow-[var(--shadow-sm)]">
+          <div className="lum-composer flex items-end gap-2 rounded-xl border border-hairline bg-raised p-2 shadow-sm">
             <textarea
               ref={textareaRef}
               value={input}
@@ -1309,12 +1225,13 @@ export function ChatConversation({
               placeholder={noDocumentSelected ? "Select a document first..." : "Ask a question about your material..."}
               disabled={noDocumentSelected || isStreaming}
               rows={1}
-              className="flex-1 resize-none bg-transparent px-2 py-1.5 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground focus:outline-none disabled:opacity-50"
+              aria-label="Question"
+              className="min-w-0 flex-1 resize-none bg-transparent px-2 py-1.5 text-body text-ink-1 placeholder:text-ink-2 focus:outline-none disabled:opacity-50"
             />
             <VoiceRecordButton
               size="default"
               variant="icon"
-              className="h-9 w-9 p-0 rounded-xl shrink-0"
+              className="h-9 w-9 shrink-0 rounded-lg p-0"
               onTranscribed={(text) => {
                 setInput((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text))
                 setTimeout(() => {
@@ -1326,16 +1243,19 @@ export function ChatConversation({
               }}
               title="Dictate question with voice (Whisper)"
             />
-            <button
+            <IconButton
+              label="Send message"
+              tooltip={false}
+              variant="primary"
+              size="md"
               onClick={() => void sendMessage(input)}
               disabled={!input.trim() || isStreaming || noDocumentSelected}
-              aria-label="Send message"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-[var(--shadow-sm)] transition-all duration-200 hover:bg-primary/90 hover:shadow-[var(--shadow-md)] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none disabled:hover:bg-primary"
+              className="rounded-lg"
             >
-              <Send size={15} />
-            </button>
+              <Send />
+            </IconButton>
           </div>
-          <p className="mt-2 text-center text-xs text-muted-foreground/70">
+          <p className="mt-2 hidden text-center text-caption text-ink-2 sm:block">
             Enter to send · Shift+Enter for newline
           </p>
         </div>
