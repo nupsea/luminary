@@ -140,7 +140,6 @@
     "components/VoiceRecordButton.tsx": 2,
     "components/evals/StrategyFunnel.tsx": 1,
     "components/notes/NotePdfExport.tsx": 1,
-    "components/ui/dialog.tsx": 2,
     "pages/Monitoring/Charts.tsx": 1
   },
   "off_scale_radius": {
@@ -162,9 +161,6 @@
     "components/blog/BlogPreview.tsx": 1,
     "components/notes/MarkdownCodeEditor.tsx": 1,
     "components/study/CollectionStudyDashboard.tsx": 8,
-    "components/ui/card.tsx": 1,
-    "components/ui/dialog.tsx": 1,
-    "components/ui/sheet.tsx": 1,
     "pages/Admin.tsx": 1,
     "pages/CollectionWorkspace.tsx": 1,
     "pages/Monitoring/SharedUI.tsx": 1,
