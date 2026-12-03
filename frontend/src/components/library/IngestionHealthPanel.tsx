@@ -1,4 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Notice } from "@/components/ui/notice"
 import { Skeleton } from "@/components/ui/skeleton"
 
 import { apiGet } from "@/lib/apiClient"
@@ -22,10 +25,10 @@ interface MetricCardProps {
 
 function MetricCard({ label, value, note }: MetricCardProps) {
   return (
-    <div className="rounded-md border border-border bg-background p-3">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="text-xl font-semibold text-foreground">{value}</p>
-      {note && <p className="text-xs text-muted-foreground">{note}</p>}
+    <div className="rounded-lg border border-hairline bg-raised p-3">
+      <p className="text-caption text-ink-2">{label}</p>
+      <p className="text-h2 font-semibold tabular-nums text-ink-1">{value}</p>
+      {note && <p className="text-caption text-ink-2">{note}</p>}
     </div>
   )
 }
@@ -48,25 +51,9 @@ function healthBadge(data: DiagnosticsResponse): React.ReactElement {
   const allZero = counts.every((c) => c === 0)
   const anyZero = counts.some((c) => c === 0)
 
-  if (allZero) {
-    return (
-      <span className="inline-flex items-center rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-medium text-red-700 dark:bg-red-950/40 dark:text-red-300">
-        Empty — ingestion may have failed
-      </span>
-    )
-  }
-  if (anyZero) {
-    return (
-      <span className="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
-        Partial
-      </span>
-    )
-  }
-  return (
-    <span className="inline-flex items-center rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-medium text-green-700 dark:bg-green-950/40 dark:text-green-300">
-      Healthy
-    </span>
-  )
+  if (allZero) return <Badge variant="negative">Empty — ingestion may have failed</Badge>
+  if (anyZero) return <Badge variant="caution">Partial</Badge>
+  return <Badge variant="positive">Healthy</Badge>
 }
 
 export function IngestionHealthPanel({ documentId, stage }: IngestionHealthPanelProps) {
@@ -81,7 +68,7 @@ export function IngestionHealthPanel({ documentId, stage }: IngestionHealthPanel
 
   if (stage !== "complete") {
     return (
-      <div className="text-xs text-muted-foreground">Ingestion in progress...</div>
+      <div className="text-caption text-ink-2">Ingestion in progress...</div>
     )
   }
 
@@ -97,15 +84,12 @@ export function IngestionHealthPanel({ documentId, stage }: IngestionHealthPanel
 
   if (isError || !data) {
     return (
-      <div className="flex items-center gap-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
-        <span>Could not load ingestion health</span>
-        <button
-          onClick={() => void refetch()}
-          className="ml-auto shrink-0 rounded border border-amber-400 px-2 py-0.5 text-xs font-medium hover:bg-amber-100 dark:border-amber-700 dark:hover:bg-amber-900/50"
-        >
-          Retry
-        </button>
-      </div>
+      <Notice
+        className="text-caption"
+        action={<Button onClick={() => void refetch()} className="h-6 px-2 text-caption">Retry</Button>}
+      >
+        Could not load ingestion health
+      </Notice>
     )
   }
 

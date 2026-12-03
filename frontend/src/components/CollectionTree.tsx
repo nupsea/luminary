@@ -18,7 +18,10 @@ import { ChevronDown, ChevronRight, Download, Pencil, Settings, Trash2 } from "l
 import { useRef, useState } from "react"
 import { toast } from "sonner"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { Button, IconButton } from "@/components/ui/button"
+import { Notice } from "@/components/ui/notice"
 import { Skeleton } from "@/components/ui/skeleton"
+import { cn } from "@/lib/utils"
 import {
   Dialog,
   DialogContent,
@@ -64,6 +67,10 @@ const addMemberToCollection = (
     member_ids: [memberId],
     member_type: memberType,
   })
+
+const ROW_ICON = "size-5 text-ink-3 [&_svg]:size-3"
+const COUNT_PILL = "rounded-full px-1.5 py-0.5 text-eyebrow font-medium tracking-normal"
+const MENU_ITEM = "h-7 w-full justify-start px-2 text-caption font-normal"
 
 // Single tree item row
 
@@ -199,18 +206,15 @@ function CollectionTreeItemRow({
   return (
     <>
       <div
-        className={`group flex items-center gap-1 rounded px-2 py-1 text-sm cursor-pointer transition-colors ${
+        className={cn(
+          "group flex items-center gap-1 rounded-md px-2 py-0.5 text-body transition-colors",
           isActive
-            ? "bg-accent font-medium text-foreground"
+            ? "bg-hover font-medium text-ink-1"
             : isDragOver
-              ? "bg-accent/50"
-              : "text-muted-foreground hover:bg-accent/60"
-        }`}
+              ? "bg-hover/60"
+              : "text-ink-2 hover:bg-hover/60",
+        )}
         style={{ paddingLeft }}
-        onClick={() => {
-          if (!renaming) onSelect()
-        }}
-        onDoubleClick={() => startRename()}
         draggable={false}
         onDragOver={(e) => {
           e.preventDefault()
@@ -224,26 +228,20 @@ function CollectionTreeItemRow({
           if (memberId) dropMut.mutate(memberId)
         }}
       >
-        {/* Expand/collapse chevron */}
-        <button
-          type="button"
-          className="shrink-0 text-muted-foreground"
-          onClick={(e) => {
-            e.stopPropagation()
-            if (hasChildren) onToggleExpand()
-          }}
-          style={{ visibility: hasChildren ? "visible" : "hidden" }}
-        >
-          {isExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-        </button>
+        {hasChildren ? (
+          <IconButton
+            label={isExpanded ? `Collapse ${item.name}` : `Expand ${item.name}`}
+            tooltip={false}
+            aria-expanded={isExpanded}
+            onClick={onToggleExpand}
+            className={ROW_ICON}
+          >
+            {isExpanded ? <ChevronDown /> : <ChevronRight />}
+          </IconButton>
+        ) : (
+          <span aria-hidden className="size-5 shrink-0" />
+        )}
 
-        {/* Colored dot */}
-        <span
-          className="shrink-0 h-2.5 w-2.5 rounded-sm"
-          style={{ backgroundColor: item.color }}
-        />
-
-        {/* Name or inline rename input */}
         {renaming ? (
           <input
             ref={inputRef}
@@ -259,119 +257,64 @@ function CollectionTreeItemRow({
               }
             }}
             onBlur={commitRename}
-            onClick={(e) => e.stopPropagation()}
-            className="flex-1 min-w-0 rounded border border-primary bg-background px-1 text-xs text-foreground focus:outline-none"
+            aria-label="Collection name"
+            className="h-6 min-w-0 flex-1 rounded-sm border border-focus bg-raised px-1 text-ui text-ink-1 focus:outline-none"
           />
         ) : (
-          <span
-            className={`flex-1 min-w-0 truncate text-sm ${
-              offKind && !isActive ? "opacity-60" : ""
-            }`}
+          <button
+            type="button"
+            aria-pressed={isActive}
+            onClick={onSelect}
+            onDoubleClick={startRename}
+            className="flex h-7 min-w-0 flex-1 items-center gap-2 rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
           >
-            {item.name}
-          </span>
+            <span aria-hidden className="size-2.5 shrink-0 rounded-sm" style={{ backgroundColor: item.color }} />
+            <span className={cn("min-w-0 flex-1 truncate", offKind && !isActive && "opacity-60")}>{item.name}</span>
+            {/* Which pills are present IS the kind: documents, notes, or both. A zero pill is never rendered. */}
+            {/* Gives way to the row actions, which would otherwise squeeze the name out. */}
+            <span className="flex shrink-0 items-center gap-1 group-focus-within:hidden group-hover:hidden" title={kindLabel}>
+              {item.document_count > 0 && <span className={cn(COUNT_PILL, "bg-info-soft text-info-fg")}>{item.document_count}d</span>}
+              {item.note_count > 0 && <span className={cn(COUNT_PILL, "bg-caution-soft text-caution-fg")}>{item.note_count}n</span>}
+              {isEmpty && <span className={cn(COUNT_PILL, "bg-sunken text-ink-3")}>empty</span>}
+            </span>
+          </button>
         )}
 
-        {/* Which pills are present IS the kind: documents, notes, or both. A
-            zero pill is never rendered. */}
         {!renaming && (
-          <div className="ml-auto flex items-center gap-1 shrink-0" title={kindLabel}>
-            {item.document_count > 0 && (
-              <span className="rounded-full bg-sky-100/60 dark:bg-sky-900/30 px-1.5 py-0.5 text-[10px] font-medium text-sky-700 dark:text-sky-300">
-                {item.document_count}d
-              </span>
-            )}
-            {item.note_count > 0 && (
-              <span className="rounded-full bg-amber-100/60 dark:bg-amber-900/30 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
-                {item.note_count}n
-              </span>
-            )}
-            {isEmpty && (
-              <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground/70">
-                empty
-              </span>
-            )}
-          </div>
-        )}
-
-        {/* Action icons — shown on hover */}
-        {!renaming && (
-          <div className="hidden group-hover:flex items-center gap-0.5 ml-1">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation()
-                setHealthOpen(true)
-              }}
-              className="rounded p-0.5 hover:bg-accent hover:text-foreground"
-              title="Collection Health"
-            >
-              <Settings size={11} />
-            </button>
-            {/* Export submenu trigger */}
+          <div className="ml-0.5 hidden items-center group-focus-within:flex group-hover:flex">
+            <IconButton label="Collection health" onClick={() => setHealthOpen(true)} className={ROW_ICON}>
+              <Settings />
+            </IconButton>
             <div className="relative">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  setExportMenuOpen((v) => !v)
-                }}
+              <IconButton
+                label="Export"
+                aria-expanded={exportMenuOpen}
+                onClick={() => setExportMenuOpen((v) => !v)}
                 disabled={exportLoading}
-                className="rounded p-0.5 hover:bg-accent hover:text-foreground disabled:opacity-50"
-                title="Export"
+                className={ROW_ICON}
               >
-                <Download size={11} />
-              </button>
+                <Download />
+              </IconButton>
               {exportMenuOpen && (
                 <div
-                  className="absolute right-0 top-full mt-0.5 z-50 min-w-[140px] rounded border border-border bg-popover py-1 shadow-md"
+                  className="absolute right-0 top-full z-50 mt-0.5 flex min-w-36 flex-col rounded-lg border border-hairline bg-raised p-1 shadow-overlay"
                   onMouseLeave={() => setExportMenuOpen(false)}
                 >
-                  <button
-                    type="button"
-                    className="w-full px-3 py-1 text-left text-xs hover:bg-accent"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      void handleExport("markdown")
-                    }}
-                  >
+                  <Button variant="ghost" onClick={() => void handleExport("markdown")} className={MENU_ITEM}>
                     Markdown Vault (.zip)
-                  </button>
-                  <button
-                    type="button"
-                    className="w-full px-3 py-1 text-left text-xs hover:bg-accent"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      void handleExport("anki")
-                    }}
-                  >
+                  </Button>
+                  <Button variant="ghost" onClick={() => void handleExport("anki")} className={MENU_ITEM}>
                     Anki Deck (.apkg)
-                  </button>
+                  </Button>
                 </div>
               )}
             </div>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation()
-                startRename()
-              }}
-              className="rounded p-0.5 hover:bg-accent hover:text-foreground"
-              title="Rename"
-            >
-              <Pencil size={11} />
-            </button>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation()
-                setConfirmDelete(true)
-              }}
-              className="rounded p-0.5 hover:bg-accent hover:text-destructive"
-              title="Delete"
-            >
-              <Trash2 size={11} />
-            </button>
+            <IconButton label="Rename" onClick={startRename} className={ROW_ICON}>
+              <Pencil />
+            </IconButton>
+            <IconButton label="Delete" onClick={() => setConfirmDelete(true)} className={cn(ROW_ICON, "hover:text-danger")}>
+              <Trash2 />
+            </IconButton>
           </div>
         )}
       </div>
@@ -394,19 +337,10 @@ function CollectionTreeItemRow({
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <button
-              onClick={() => setConfirmDelete(false)}
-              className="rounded border border-border px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground"
-            >
-              Cancel
-            </button>
-            <button
-              onClick={() => deleteMut.mutate()}
-              disabled={deleteMut.isPending}
-              className="rounded bg-destructive px-3 py-1.5 text-sm text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50"
-            >
+            <Button onClick={() => setConfirmDelete(false)}>Cancel</Button>
+            <Button variant="danger" onClick={() => deleteMut.mutate()} disabled={deleteMut.isPending}>
               Delete
-            </button>
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -486,25 +420,17 @@ export function CollectionTree({
 
   if (isError) {
     return (
-      <div className="flex flex-col gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
-        <span>Could not load collections</span>
-        <button
-          onClick={() => void refetch()}
-          className="self-start rounded border border-amber-300 bg-white px-2 py-0.5 text-xs text-amber-700 hover:bg-amber-50 dark:border-amber-800 dark:bg-transparent dark:text-amber-300 dark:hover:bg-amber-900/40"
-        >
-          Retry
-        </button>
-      </div>
+      <Notice
+        className="px-2 py-1.5 text-caption"
+        action={<Button onClick={() => void refetch()} className="h-6 px-2 text-caption">Retry</Button>}
+      >
+        Could not load collections
+      </Notice>
     )
   }
 
   if (!tree || tree.length === 0) {
-    return (
-      <div className="flex flex-col items-center gap-1 py-4 text-center text-xs text-muted-foreground">
-        <span>Create your first collection</span>
-        <span className="text-muted-foreground/60">using the + button below</span>
-      </div>
-    )
+    return <p className="py-4 text-center text-caption text-ink-2">No collections yet. Create one with +.</p>
   }
 
   return (

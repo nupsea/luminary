@@ -5,6 +5,7 @@ import { MarkdownRenderer } from "@/components/MarkdownRenderer"
 import { apiGet, apiPost, apiUrl } from "@/lib/apiClient"
 import { renderPage } from "@/lib/pageRender"
 import { cn } from "@/lib/utils"
+import { Button, IconButton } from "@/components/ui/button"
 import type { components } from "@/types/api"
 import { useResizablePanel } from "@/hooks/useResizablePanel"
 import { PanelResizer } from "./PanelResizer"
@@ -60,6 +61,9 @@ function scrollPortOf(el: Element): { top: number; height: number } {
   return { top: 0, height: window.innerHeight }
 }
 
+const READER_NOTICE = "mb-8 rounded-md border border-caution/40 bg-caution-soft px-3 py-2 text-caption leading-relaxed text-caution-fg"
+const TEXT_ACTION = "h-auto px-0 py-0 text-caption text-ink-1 underline-offset-2 hover:bg-transparent hover:underline"
+
 const HIGHLIGHT_COLORS: Record<string, string> = {
   yellow: "bg-yellow-200/60 dark:bg-yellow-500/30",
   green: "bg-green-200/60 dark:bg-green-500/30",
@@ -87,17 +91,19 @@ const TocItem = memo(({
 }) => {
   return (
     <li key={section.section_id}>
-      <button
+      <Button
+        variant="ghost"
+        aria-current={isActive ? "location" : undefined}
         className={cn(
-          "w-full text-left text-xs px-2 py-1 rounded hover:bg-accent truncate transition-colors",
-          isActive ? "bg-accent text-foreground font-medium" : "text-muted-foreground"
+          "h-auto w-full justify-start px-2 py-1 text-left text-caption font-normal",
+          isActive && "bg-hover font-medium text-ink-1",
         )}
         style={{ paddingLeft: `${(section.level - 1) * 8 + 8}px` }}
         onClick={() => onClick(section.section_id)}
         title={sectionTitle(section)}
       >
-        {sectionTitle(section)}
-      </button>
+        <span className="truncate">{sectionTitle(section)}</span>
+      </Button>
     </li>
   )
 })
@@ -279,14 +285,14 @@ const LazySection = memo(({
         )}
         <SectionFigures images={images} />
         {stillShort && (
-          <div className="mt-4 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+          <div className="mt-4 rounded-md border border-hairline bg-sunken px-3 py-2 text-caption text-ink-2">
             <p>
               Showing the first {body.length.toLocaleString()} of{" "}
               {section.content_chars.toLocaleString()} characters — this section is unusually
               long.
             </p>
-            <button
-              type="button"
+            <Button
+              variant="ghost"
               disabled={loadingWhole}
               onClick={() => {
                 setLoadingWhole(true)
@@ -294,10 +300,10 @@ const LazySection = memo(({
                   .then((s) => setWhole(s.content))
                   .finally(() => setLoadingWhole(false))
               }}
-              className="mt-1 font-semibold text-foreground underline-offset-2 hover:underline disabled:opacity-50"
+              className={cn(TEXT_ACTION, "mt-1 font-semibold")}
             >
               {loadingWhole ? "Loading…" : "Show the whole section"}
-            </button>
+            </Button>
           </div>
         )}
       </div>
@@ -897,34 +903,25 @@ export function ReadView({
     <div data-zoom-panel="reader" className="flex h-full">
       {/* TOC sidebar */}
       {toc.collapsed ? (
-        <button
-          type="button"
+        <IconButton
+          label="Show contents"
           onClick={toc.toggle}
-          aria-label="Show contents"
-          title="Show contents"
-          className="flex h-full w-8 shrink-0 items-start justify-center border-r pt-3 text-muted-foreground hover:bg-accent hover:text-foreground"
+          className="h-full w-8 shrink-0 items-start rounded-none border-r border-hairline pt-3 max-sm:hidden"
         >
-          <PanelLeftOpen size={16} />
-        </button>
+          <PanelLeftOpen />
+        </IconButton>
       ) : (
       <div
-        className="shrink-0 border-r overflow-y-auto p-2 scrollbar-thin"
+        // Below sm the Sections tab is the contents; a sidebar would leave the text no room.
+        className="shrink-0 overflow-y-auto border-r border-hairline p-2 scrollbar-thin max-sm:hidden"
         ref={attachToc}
         style={{ width: toc.width }}
       >
         <div className="mb-3 flex items-center justify-between px-2">
-          <p className="text-xs font-semibold uppercase text-muted-foreground tracking-wider">
-            Contents
-          </p>
-          <button
-            type="button"
-            onClick={toc.toggle}
-            aria-label="Hide contents"
-            title="Hide contents"
-            className="text-muted-foreground hover:text-foreground"
-          >
-            <PanelLeftClose size={14} />
-          </button>
+          <p className="lum-eyebrow">Contents</p>
+          <IconButton label="Hide contents" onClick={toc.toggle} className="size-6 [&_svg]:size-3.5">
+            <PanelLeftClose />
+          </IconButton>
         </div>
         <ul className="space-y-0.5">
           {tocEntries.slice(0, TOC_LIMIT).map((sec) => (
@@ -936,7 +933,7 @@ export function ReadView({
             />
           ))}
           {tocEntries.length > TOC_LIMIT && (
-            <li className="mt-2 text-center text-[10px] italic text-muted-foreground">
+            <li className="mt-2 text-center text-eyebrow italic tracking-normal text-ink-2">
               {tocEntries.length - TOC_LIMIT} more sections
             </li>
           )}
@@ -944,18 +941,20 @@ export function ReadView({
       </div>
       )}
       {!toc.collapsed && (
-        <PanelResizer
-          onPointerDown={toc.onPointerDown}
-          dragging={toc.dragging}
-          label="Resize contents panel"
-        />
+        <div className="contents max-sm:hidden">
+          <PanelResizer
+            onPointerDown={toc.onPointerDown}
+            dragging={toc.dragging}
+            label="Resize contents panel"
+          />
+        </div>
       )}
 
       {/* Reading content */}
       <div
         ref={contentRef}
         className={cn(
-          "relative flex-1 overflow-auto px-8 py-6",
+          "relative flex-1 overflow-auto px-4 py-6 sm:px-8",
           spec.tinted && "bg-[#faf6ec] dark:bg-[#1b1917]",
         )}
       >
@@ -988,15 +987,12 @@ export function ReadView({
               sourceUrl={sourceUrl}
             />
             {enrichmentNotice && (
-              <p
-                role="status"
-                className="mb-8 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-muted-foreground"
-              >
+              <p role="status" className={READER_NOTICE}>
                 {enrichmentNotice}
               </p>
             )}
             {degradedCount > 0 && (
-              <div className="mb-8 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+              <div className={READER_NOTICE}>
                 <p>
                   {degradedCount} of the {sections.length} sections loaded were stored before
                   Luminary kept full section text, so their paragraph breaks are approximate.
@@ -1070,7 +1066,7 @@ function ImportFidelityNotice({
   if (dropped.length === 0 && notes.length === 0) return null
 
   return (
-    <div className="mb-8 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+    <div className={READER_NOTICE}>
       {dropped.length > 0 && (
         <p>
           This import is missing{" "}
@@ -1140,14 +1136,9 @@ function ReimportAction({ documentId, sourceUrl }: { documentId: string; sourceU
   return (
     <div className="mt-2 flex flex-col gap-1.5">
       {!preview ? (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void call(false)}
-          className="self-start text-xs font-medium text-foreground underline-offset-2 hover:underline disabled:opacity-50"
-        >
+        <Button variant="ghost" disabled={busy} onClick={() => void call(false)} className={cn(TEXT_ACTION, "self-start")}>
           {busy ? "Checking…" : "Re-import this document"}
-        </button>
+        </Button>
       ) : (
         <>
           <p>{preview.detail}</p>
@@ -1158,25 +1149,16 @@ function ReimportAction({ documentId, sourceUrl }: { documentId: string; sourceU
             </p>
           )}
           <div className="flex gap-3">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void call(true)}
-              className="text-xs font-semibold text-foreground underline-offset-2 hover:underline disabled:opacity-50"
-            >
+            <Button variant="ghost" disabled={busy} onClick={() => void call(true)} className={cn(TEXT_ACTION, "font-semibold")}>
               {busy ? "Starting…" : "Re-import now"}
-            </button>
-            <button
-              type="button"
-              onClick={() => setPreview(null)}
-              className="text-xs text-muted-foreground underline-offset-2 hover:underline"
-            >
+            </Button>
+            <Button variant="ghost" onClick={() => setPreview(null)} className={cn(TEXT_ACTION, "font-normal text-ink-2")}>
               Cancel
-            </button>
+            </Button>
           </div>
         </>
       )}
-      {error && <p className="text-destructive">{error}</p>}
+      {error && <p role="alert" className="text-negative-fg">{error}</p>}
     </div>
   )
 }

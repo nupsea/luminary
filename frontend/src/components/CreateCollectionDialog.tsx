@@ -7,8 +7,10 @@
  * The parent select is create-only: the update endpoint takes no parent.
  */
 
-import { useState } from "react"
+import { useId, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { Button, IconButton } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
 import {
   Dialog,
   DialogContent,
@@ -21,18 +23,20 @@ import { apiGet, apiPost, apiPut } from "@/lib/apiClient"
 import type { CollectionTreeItem } from "@/lib/collectionUtils"
 import { normalizeCollectionName } from "@/lib/tagUtils"
 
-// 8 colour swatches
-
-const COLLECTION_COLORS = [
-  "#6366F1", // indigo
-  "#8B5CF6", // violet
-  "#EC4899", // pink
-  "#EF4444", // red
-  "#F59E0B", // amber
-  "#10B981", // emerald
-  "#3B82F6", // blue
-  "#6B7280", // gray
+// Stored on the collection and shown in both themes, so these are data, not theme tokens.
+const COLLECTION_COLORS: { hex: string; name: string }[] = [
+  { hex: "#6366F1", name: "Indigo" },
+  { hex: "#8B5CF6", name: "Violet" },
+  { hex: "#EC4899", name: "Pink" },
+  { hex: "#EF4444", name: "Red" },
+  { hex: "#F59E0B", name: "Amber" },
+  { hex: "#10B981", name: "Emerald" },
+  { hex: "#3B82F6", name: "Blue" },
+  { hex: "#6B7280", name: "Gray" },
 ]
+
+const FIELD = "rounded-md border border-hairline bg-raised px-3 py-1.5 text-body text-ink-1 placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-focus"
+const LABEL = "text-caption font-medium text-ink-1"
 
 async function fetchCollectionTree(): Promise<CollectionTreeItem[]> {
   try {
@@ -104,7 +108,8 @@ export function CreateCollectionDialog({
   const source = detail ?? collection
   const name = edits.name ?? source?.name ?? defaultName
   const description = edits.description ?? source?.description ?? ""
-  const color = edits.color ?? source?.color ?? COLLECTION_COLORS[0]
+  const color = edits.color ?? source?.color ?? COLLECTION_COLORS[0].hex
+  const fieldId = useId()
   const parentId = edits.parentId ?? ""
 
   const setName = (v: string) => setEdits((e) => ({ ...e, name: v }))
@@ -166,45 +171,46 @@ export function CreateCollectionDialog({
         <div className="flex flex-col gap-3">
           {/* Name */}
           <div className="flex flex-col gap-1">
-            <label className="text-xs font-medium text-foreground">Name *</label>
+            <label htmlFor={`${fieldId}-name`} className={LABEL}>Name *</label>
             <input
+              id={`${fieldId}-name`}
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Collection name"
-              className="rounded border border-border bg-background px-3 py-1.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+              className={FIELD}
             />
             {name.trim() && normalizedName !== name.trim() && (
-              <span className="text-[10px] text-muted-foreground">{normalizedName}</span>
+              <span className="text-caption text-ink-3">{normalizedName}</span>
             )}
           </div>
 
-          {/* Description */}
           <div className="flex flex-col gap-1">
-            <label className="text-xs font-medium text-foreground">Description</label>
+            <label htmlFor={`${fieldId}-desc`} className={LABEL}>Description</label>
             <textarea
+              id={`${fieldId}-desc`}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Optional description"
               rows={2}
-              className="resize-none rounded border border-border bg-background px-3 py-1.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+              className={cn(FIELD, "resize-none")}
             />
           </div>
 
-          {/* Color picker */}
           <div className="flex flex-col gap-1">
-            <label className="text-xs font-medium text-foreground">Color</label>
-            <div className="flex gap-2">
+            <span id={`${fieldId}-color`} className={LABEL}>Color</span>
+            <div role="group" aria-labelledby={`${fieldId}-color`} className="flex gap-2">
               {COLLECTION_COLORS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => setColor(c)}
-                  className={`h-5 w-5 rounded-sm transition-transform ${
-                    color === c ? "ring-2 ring-primary ring-offset-1 scale-110" : "hover:scale-110"
-                  }`}
-                  style={{ backgroundColor: c }}
-                  title={c}
+                <IconButton
+                  key={c.hex}
+                  label={c.name}
+                  aria-pressed={color === c.hex}
+                  onClick={() => setColor(c.hex)}
+                  className={cn(
+                    "size-5 rounded-sm hover:opacity-90",
+                    color === c.hex && "ring-2 ring-focus ring-offset-1 ring-offset-raised",
+                  )}
+                  style={{ backgroundColor: c.hex }}
                 />
               ))}
             </div>
@@ -213,11 +219,12 @@ export function CreateCollectionDialog({
           {/* Parent select -- create only; the update endpoint takes no parent. */}
           {!isEdit && (
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-medium text-foreground">Parent collection</label>
+              <label htmlFor={`${fieldId}-parent`} className={LABEL}>Parent collection</label>
               <select
+                id={`${fieldId}-parent`}
                 value={parentId}
                 onChange={(e) => setParentId(e.target.value)}
-                className="rounded border border-border bg-background px-3 py-1.5 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                className={FIELD}
               >
                 <option value="">None (top-level)</option>
                 {topLevelCollections.map((c) => (
@@ -230,26 +237,17 @@ export function CreateCollectionDialog({
           )}
 
           {createMut.isError && (
-            <p className="text-xs text-red-600">
+            <p role="alert" className="text-caption text-negative-fg">
               Failed to {isEdit ? "update" : "create"} collection. Please try again.
             </p>
           )}
         </div>
 
         <DialogFooter>
-          <button
-            onClick={handleClose}
-            className="rounded border border-border px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={() => createMut.mutate()}
-            disabled={!normalizedName || createMut.isPending}
-            className="rounded bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-          >
+          <Button onClick={handleClose}>Cancel</Button>
+          <Button variant="primary" onClick={() => createMut.mutate()} disabled={!normalizedName || createMut.isPending}>
             {isEdit ? "Save" : "Create"}
-          </button>
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

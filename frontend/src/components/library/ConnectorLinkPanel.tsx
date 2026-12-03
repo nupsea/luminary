@@ -1,5 +1,9 @@
 import { Loader2 } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { Notice } from "@/components/ui/notice"
 import { type Connector, type ConnectorPreview, type Picks, togglePick } from "@/lib/connectorsApi"
+
+const LINK_ACTION = "h-6 gap-1 px-2 text-caption font-medium text-ink-1 [&_svg]:size-3"
 
 interface ConnectorLinkPanelProps {
   connector: Connector
@@ -32,45 +36,46 @@ export function ConnectorLinkPanel({
   return (
     <div className="mt-2 space-y-2">
       {needsSignIn ? (
-        <div className="flex items-center justify-between rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-xs text-foreground">
-          <span>{connector.label} link: sign in first</span>
-          <button type="button" onClick={onConnect} className="ml-2 font-medium text-primary hover:underline">
-            Connect
-          </button>
-        </div>
+        <Notice
+          role="status"
+          className="px-2.5 py-1.5 text-caption"
+          action={<Button variant="ghost" onClick={onConnect} className={LINK_ACTION}>Connect</Button>}
+        >
+          {connector.label} link: sign in first
+        </Notice>
       ) : (
-        <div className="flex items-center justify-between rounded-md border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-1.5 text-xs text-foreground">
-          <span>{connector.label} link</span>
-          {connector.preview && !preview && (
-            <button
-              type="button"
-              onClick={onPreview}
-              disabled={previewing}
-              className="ml-2 inline-flex items-center gap-1 font-medium text-primary hover:underline disabled:opacity-50"
-            >
-              {previewing && <Loader2 className="h-3 w-3 animate-spin" />}
-              {previewing ? "Reading..." : "Choose what to import"}
-            </button>
-          )}
-        </div>
+        <Notice
+          tone="info"
+          className="px-2.5 py-1.5 text-caption"
+          action={
+            connector.preview && !preview ? (
+              <Button variant="ghost" onClick={onPreview} disabled={previewing} className={LINK_ACTION}>
+                {previewing && <Loader2 aria-hidden className="animate-spin" />}
+                {previewing ? "Reading..." : "Choose what to import"}
+              </Button>
+            ) : undefined
+          }
+        >
+          {connector.label} link
+        </Notice>
       )}
       {connector.inputs.map((field) => (
-        <div key={field.name} className="text-xs">
-          <label htmlFor={`input-${field.name}`} className="mb-1 block font-medium text-foreground">
+        <div key={field.name} className="text-caption">
+          <label htmlFor={`input-${field.name}`} className="mb-1 block font-medium text-ink-1">
             {field.label}
-            {!(field.required ?? true) && <span className="ml-1 font-normal text-muted-foreground">(optional)</span>}
+            {!(field.required ?? true) && <span className="ml-1 font-normal text-ink-2">(optional)</span>}
           </label>
           <input
             id={`input-${field.name}`}
             type={field.secret ? "password" : "text"}
             value={inputs[field.name] ?? ""}
             onChange={(e) => onInputs({ ...inputs, [field.name]: e.target.value })}
-            className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+            className="w-full rounded-md border border-hairline bg-raised px-2.5 py-1.5 text-caption text-ink-1 focus:outline-none focus:ring-2 focus:ring-focus"
           />
-          {field.help && <p className="mt-0.5 text-muted-foreground">{field.help}</p>}
+          {field.help && <p className="mt-0.5 text-ink-2">{field.help}</p>}
         </div>
       ))}
-      {previewError && <p className="text-xs text-red-500">{previewError}</p>}
+      {previewError && <p role="alert" className="text-caption text-negative-fg">{previewError}</p>}
       {preview && <PreviewChoices preview={preview} picks={picks} onPicks={onPicks} />}
     </div>
   )
@@ -86,14 +91,14 @@ function PreviewChoices({
   onPicks: (picks: Picks) => void
 }) {
   return (
-    <div className="space-y-2 rounded-md border border-border bg-muted/40 px-2.5 py-2 text-xs">
+    <div className="space-y-2 rounded-md border border-hairline bg-sunken px-2.5 py-2 text-caption">
       <div>
-        <p className="font-medium text-foreground">{preview.title}</p>
-        {preview.detail && <p className="text-muted-foreground">{preview.detail}</p>}
+        <p className="font-medium text-ink-1">{preview.title}</p>
+        {preview.detail && <p className="text-ink-2">{preview.detail}</p>}
       </div>
       {preview.choices.map((choice) => (
         <fieldset key={choice.field} className="space-y-1">
-          <legend className="font-medium text-foreground">{choice.label}</legend>
+          <legend className="font-medium text-ink-1">{choice.label}</legend>
           <div className="max-h-48 space-y-1 overflow-y-auto">
             {choice.options.map((option) => (
               <label key={option.value} className="flex cursor-pointer items-start gap-2 select-none">
@@ -104,9 +109,9 @@ function PreviewChoices({
                   onChange={() => onPicks(togglePick(picks, choice, option.value))}
                   className="mt-0.5 h-3.5 w-3.5"
                 />
-                <span className="text-foreground">
+                <span className="text-ink-1">
                   {option.label}
-                  {option.detail && <span className="ml-1 text-muted-foreground">{option.detail}</span>}
+                  {option.detail && <span className="ml-1 text-ink-2">{option.detail}</span>}
                 </span>
               </label>
             ))}
