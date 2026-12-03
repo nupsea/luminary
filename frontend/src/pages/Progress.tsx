@@ -1,19 +1,13 @@
-/**
- * Progress tab -- learner-centric mastery dashboard.
- *
- * Sections:
- *   1. Summary stats: overall mastery score, cards due today, mastered count, time invested
- *   2. Study activity chart: cards reviewed per day (last 30 days) + streak
- *   3. Notes over time chart: notes created per month
- *   4. Documents ingested count
- *   5. GoalsPanel (moved from Study tab in )
- *
- * Empty state: "Start studying to see your progress here" when no study history.
- */
-
 import { useEffect, useState } from "react"
-import { AlertCircle, ArrowLeft, BookOpen, CheckCircle2, Clock, StickyNote, Target, Sparkles, Loader2, Brain } from "lucide-react"
+import { ArrowLeft, BookOpen, CheckCircle2, Clock, StickyNote, Target, Sparkles, Loader2 } from "lucide-react"
 import { useBackNavigation } from "@/hooks/useBackNavigation"
+import { Badge, type BadgeVariant } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { EmptyState } from "@/components/ui/empty-state"
+import { SectionHeading } from "@/components/ui/heading"
+import { Select } from "@/components/ui/input"
+import { Notice } from "@/components/ui/notice"
+import { cn } from "@/lib/utils"
 import {
   Bar,
   BarChart,
@@ -32,7 +26,7 @@ import { apiGet, apiPost } from "@/lib/apiClient"
 import { GoalsList } from "@/components/goals/GoalsList"
 import type { DocListItem } from "./Study"
 import type { components } from "@/types/api"
-import { ChartTooltip } from "@/components/ui/chart-tooltip"
+import { CHART_GRID, CHART_TICK, ChartTooltip, chartColor } from "@/components/ui/chart-tooltip"
 
 type DailyHistoryItem = components["schemas"]["DailyHistoryItem"]
 type ProgressSummary = components["schemas"]["ProgressSummaryResponse"]
@@ -86,15 +80,17 @@ function SectionSkeleton({ rows = 3 }: { rows?: number }) {
 }
 
 function SectionError({ name }: { name: string }) {
-  return (
-    <div className="flex h-16 items-center justify-center gap-2 rounded-lg border border-red-200 bg-red-50 text-sm text-red-600 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
-      <AlertCircle size={14} />
-      Could not load {name}
-    </div>
-  )
+  return <Notice tone="negative">Could not load {name}.</Notice>
 }
 
-// KnowledgeGapScanner
+/** A dashed placeholder where a chart or list has nothing to show yet. */
+function SectionEmpty({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="flex min-h-16 items-center justify-center rounded-lg border border-dashed border-hairline px-4 py-3 text-center text-ui text-ink-2">
+      {children}
+    </p>
+  )
+}
 
 function KnowledgeGapScanner({ docs }: { docs: DocListItem[] }) {
   const [selectedDoc, setSelectedDoc] = useState<string>("")
@@ -138,81 +134,55 @@ function KnowledgeGapScanner({ docs }: { docs: DocListItem[] }) {
   }
 
   return (
-    <section className="flex flex-col gap-4">
-      <div className="flex items-center gap-2">
-        <h2 className="text-lg font-semibold text-foreground">Knowledge gap scanner</h2>
-        <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary border border-primary/20 shadow-sm">AI</span>
-      </div>
-      <div className="flex flex-col gap-5 rounded-2xl border border-border/50 bg-card/60 backdrop-blur-xl p-6 shadow-xl relative overflow-hidden group">
-        <div className="absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-transparent opacity-50" />
-        <div className="relative z-10 flex flex-col gap-4">
-          <p className="text-sm text-muted-foreground">Select a document section you've taken notes on. The AI will compare your notes against the original text to identify missing concepts.</p>
-          
-          <div className="flex flex-col sm:flex-row gap-3 items-end">
-            <div className="flex flex-col gap-1.5 flex-1">
-              <label className="text-xs font-medium text-muted-foreground">Document</label>
-              <select
-                value={selectedDoc}
-                onChange={(e) => setSelectedDoc(e.target.value)}
-                className="rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 transition-shadow"
-              >
-                <option value="">Select a document</option>
-                {docs.map(d => <option key={d.id} value={d.id}>{d.title}</option>)}
-              </select>
-            </div>
-            
-            {selectedDoc && sections.length > 0 && (
-              <div className="flex flex-col gap-1.5 flex-1">
-                <label className="text-xs font-medium text-muted-foreground">Section</label>
-                <select
-                  value={selectedSec}
-                  onChange={(e) => setSelectedSec(e.target.value)}
-                  className="rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 transition-shadow"
-                >
-                  <option value="">Select section</option>
-                  {sections.map(s => <option key={s.id} value={s.id}>{s.heading || `Section ${s.id}`}</option>)}
-                </select>
-              </div>
-            )}
+    <section className="flex flex-col gap-3">
+      <SectionHeading title="Knowledge gap scanner" />
+      <div className="flex flex-col gap-4 rounded-lg border border-hairline bg-raised p-4">
+        <p className="text-ui text-ink-2">Compares your notes on a section with its text and lists what they miss.</p>
 
-            <button
-              onClick={handleScan}
-              disabled={!selectedDoc || !selectedSec || analyzing}
-              className="flex h-[38px] items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50 transition-all shadow-md hover:shadow-lg hover:-translate-y-0.5 mt-2 sm:mt-0"
-            >
-              {analyzing ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
-              Analyze Notes
-            </button>
-          </div>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+          <label className="flex flex-1 flex-col gap-1.5">
+            <span className="lum-eyebrow">Document</span>
+            <Select value={selectedDoc} onChange={(e) => setSelectedDoc(e.target.value)}>
+              <option value="">Select a document</option>
+              {docs.map(d => <option key={d.id} value={d.id}>{d.title}</option>)}
+            </Select>
+          </label>
 
-          {/* Results */}
-          {gaps && (
-            <div className="mt-2 flex flex-col gap-3 rounded-xl bg-background/80 p-5 border border-border/80 shadow-inner animate-in slide-in-from-top-2 duration-300">
-              <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
-                <Brain size={16} className="text-primary"/> 
-                Identified Learning Gaps
-              </h3>
-              {gaps.length === 0 ? (
-                <p className="text-sm text-emerald-600 dark:text-emerald-400 font-medium">Excellent! Your notes cover all key concepts from this section perfectly.</p>
-              ) : (
-                <ul className="flex flex-col gap-2.5">
-                  {gaps.map((gap, i) => (
-                    <li key={i} className="flex gap-2.5 text-sm text-foreground items-start bg-muted/30 p-3 rounded-lg border border-border/40">
-                      <span className="text-primary font-bold mt-0.5">•</span>
-                      <span className="leading-relaxed">{gap}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {gaps.length > 0 && (
-                <p className="text-xs text-muted-foreground mt-2 italic flex gap-1 items-center">
-                  <span className="inline-block w-1.5 h-1.5 rounded-full bg-primary/60" />
-                  Tip: Use the context menus in the reading view to generate flashcards based on these gaps.
-                </p>
-              )}
-            </div>
+          {selectedDoc && sections.length > 0 && (
+            <label className="flex flex-1 flex-col gap-1.5">
+              <span className="lum-eyebrow">Section</span>
+              <Select value={selectedSec} onChange={(e) => setSelectedSec(e.target.value)}>
+                <option value="">Select a section</option>
+                {sections.map(s => <option key={s.id} value={s.id}>{s.heading || `Section ${s.id}`}</option>)}
+              </Select>
+            </label>
           )}
+
+          <Button
+            variant="primary"
+            size="md"
+            onClick={handleScan}
+            disabled={!selectedDoc || !selectedSec || analyzing}
+          >
+            {analyzing ? <Loader2 aria-hidden className="animate-spin" /> : <Sparkles aria-hidden />}
+            Find gaps
+          </Button>
         </div>
+
+        {gaps && (
+          <div className="flex flex-col gap-2 border-t border-hairline pt-3">
+            {gaps.length === 0 ? (
+              <p className="text-ui text-positive-fg">Your notes cover the key concepts in this section.</p>
+            ) : (
+              <>
+                <h3 className="text-ui font-semibold text-ink-1">Missing from your notes</h3>
+                <ul className="flex list-disc flex-col gap-1.5 pl-5 text-body text-ink-1 marker:text-ink-3">
+                  {gaps.map((gap, i) => <li key={i}>{gap}</li>)}
+                </ul>
+              </>
+            )}
+          </div>
+        )}
       </div>
     </section>
   )
@@ -238,11 +208,7 @@ function CalibrationWidget() {
 
   if (loading) return <SectionSkeleton rows={2} />
   if (!stats || stats.total_predictions === 0) {
-    return (
-      <div className="flex h-16 items-center justify-center rounded-lg border border-dashed border-border text-sm text-muted-foreground">
-        Make a few predictions to see your calibration here.
-      </div>
-    )
+    return <SectionEmpty>Make a few predictions to see your calibration here.</SectionEmpty>
   }
 
   const overallPct = stats.overall_match_rate !== null
@@ -254,47 +220,34 @@ function CalibrationWidget() {
     match_rate: Math.round(w.match_rate * 100),
   }))
 
+  const verdict: [string, BadgeVariant] =
+    overallPct !== null && overallPct >= 70
+      ? ["Well calibrated", "positive"]
+      : overallPct !== null && overallPct >= 50
+        ? ["Getting there", "caution"]
+        : ["Needs attention", "negative"]
+
   return (
-    <div className="flex flex-col gap-4 rounded-2xl border border-border/50 bg-card/60 p-5">
-      <div className="flex items-center justify-between">
+    <div className="flex flex-col gap-3 rounded-lg border border-hairline bg-raised p-4">
+      <div className="flex items-center justify-between gap-3">
         <div className="flex flex-col gap-0.5">
-          <span className="text-sm font-medium text-foreground">
+          <span className="text-body font-medium text-ink-1">
             {overallPct !== null ? `${overallPct}% prediction accuracy` : "—"}
           </span>
-          <span className="text-xs text-muted-foreground">
+          <span className="text-caption text-ink-2">
             {stats.total_predictions} graded prediction{stats.total_predictions !== 1 ? "s" : ""}
           </span>
         </div>
-        <span
-          className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${
-            overallPct !== null && overallPct >= 70
-              ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400"
-              : overallPct !== null && overallPct >= 50
-              ? "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400"
-              : "bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400"
-          }`}
-        >
-          {overallPct !== null && overallPct >= 70
-            ? "Well calibrated"
-            : overallPct !== null && overallPct >= 50
-            ? "Getting there"
-            : "Needs attention"}
-        </span>
+        <Badge variant={verdict[1]}>{verdict[0]}</Badge>
       </div>
       {chartData.length > 1 && (
         <ResponsiveContainer width="100%" height={100}>
           <LineChart data={chartData} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-            <XAxis dataKey="week" tick={{ fontSize: 10 }} />
-            <YAxis domain={[0, 100]} unit="%" tick={{ fontSize: 10 }} />
+            <CartesianGrid {...CHART_GRID} />
+            <XAxis dataKey="week" tick={CHART_TICK} />
+            <YAxis domain={[0, 100]} unit="%" width={40} tick={CHART_TICK} />
             <ChartTooltip formatter={(v) => [`${String(v)}%`, "Match rate"]} />
-            <Line
-              type="monotone"
-              dataKey="match_rate"
-              stroke="#6366f1"
-              strokeWidth={2}
-              dot={false}
-            />
+            <Line type="monotone" dataKey="match_rate" stroke={chartColor(1)} strokeWidth={2} dot={false} />
           </LineChart>
         </ResponsiveContainer>
       )}
@@ -380,192 +333,107 @@ export default function Progress() {
     }
   }, [])
 
-  // Derived stats from history
-  const totalReviewed = history.reduce((s, d) => s + d.cards_reviewed, 0)
-  // The stored streak, not one recomputed here. Recomputing from the 30-day
-  // history window reads 0 for anyone who has not studied *yet today* and
-  // truncates any run longer than the window -- and StudyHabitsSection lower
-  // down this same page has always shown the stored value, so the page
-  // displayed two different streaks at once.
-  const hasAnyStudy = totalReviewed > 0
+  // No streak is derived here: this 30-day window reads 0 before today's first review and
+  // truncates longer runs. StudyHabitsSection shows the stored one.
+  const hasAnyStudy = history.some((d) => d.cards_reviewed > 0)
 
   // Chart data: last 30 days, fill in missing dates with 0
   const activityData = buildActivityData(history, 30)
   const notesOverTimeData = notesTimeline?.points ?? []
 
-  // Suppress unused variable warning for error states shown inline
-  void notesError
-
   return (
-    <div className="flex flex-col gap-8 px-6 py-8">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          {canGoBack && (
-            <button
-              onClick={goBack}
-              className="flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            >
-              <ArrowLeft size={12} />
-              {backLabel}
-            </button>
-          )}
-          <h1 className="text-2xl font-semibold text-foreground">Progress</h1>
-        </div>
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-5 sm:px-6 sm:py-8">
+      {/* The phone nav already names the page; without a back button the row is dropped there. */}
+      <div className={cn("flex items-center gap-3", !canGoBack && "max-sm:sr-only")}>
+        {canGoBack && (
+          <Button variant="ghost" onClick={goBack} className="h-7 gap-1.5 px-2 text-caption [&_svg]:size-3">
+            <ArrowLeft aria-hidden />
+            {backLabel}
+          </Button>
+        )}
+        <h1 className="text-h2 font-semibold text-ink-1 max-sm:sr-only">Progress</h1>
       </div>
 
-      {/* Empty state -- no study history yet */}
       {!historyLoading && !hasAnyStudy && (
-        <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border py-16 text-center">
-          <Target size={32} className="text-muted-foreground" />
-          <p className="text-base font-medium text-muted-foreground">
-            Start studying to see your progress here
-          </p>
-          <p className="text-sm text-muted-foreground">
-            Head to the Study tab, pick a document, and start a session.
-          </p>
-        </div>
+        <EmptyState
+          icon={Target}
+          title="Start studying to see your progress"
+          hint="Open Study, pick a document and start a session."
+          className="rounded-lg border border-dashed border-hairline"
+        />
       )}
 
-      {/* Measured: every card here carries its own definition, basis and sample
-          size, straight from /progress/summary. "Mastery Score" is deliberately
-          absent -- it was a weighted composite no reader could check against
-          their own week, and it read 90% after a single session. */}
+      {/* Every card carries its definition, basis and sample size from /progress/summary. No
+          composite "mastery score": it read 90% after one session and no reader could check it. */}
       <section className="flex flex-col gap-3">
-        <div className="rounded-2xl border border-primary/10 bg-gradient-to-r from-primary/10 via-primary/5 to-transparent px-6 py-4">
-          <h2 className="text-lg font-bold text-foreground">Measured</h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Counted from what you did. Each one shows how it was computed — the
-            info icon gives the definition and the numbers behind it.
-          </p>
+        <div>
+          <SectionHeading title="Measured" />
+          <p className="text-caption text-ink-2">Counted from what you did. The info button shows how.</p>
         </div>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <MetricCard
-            label="Retention (30d)"
-            metric={summary?.retention_30d}
-            icon={Target}
-            loading={summaryLoading}
-            accent="primary"
-          />
-          <MetricCard
-            label="Cards Mastered"
-            metric={summary?.mature_cards}
-            icon={BookOpen}
-            loading={summaryLoading}
-            accent="emerald"
-          />
-          <MetricCard
-            label="Due Today"
-            metric={summary?.due_today}
-            icon={Target}
-            loading={summaryLoading}
-            accent="rose"
-          />
-          <MetricCard
-            label="Reviews (30d)"
-            metric={summary?.reviews_30d}
-            icon={BookOpen}
-            loading={summaryLoading}
-            accent="primary"
-          />
-        </div>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <MetricCard
-            label="Time in Luminary (7d)"
-            metric={summary?.time_on_luminary}
-            icon={Clock}
-            loading={summaryLoading}
-            accent="primary"
-          />
-          <MetricCard
-            label="Active Days (7d)"
-            metric={summary?.active_days}
-            icon={CheckCircle2}
-            loading={summaryLoading}
-            accent="amber"
-          />
-          <MetricCard
-            label="Gaps Closed"
-            metric={summary?.gaps_closed}
-            icon={CheckCircle2}
-            loading={summaryLoading}
-            accent="emerald"
-          />
-          <MetricCard
-            label="Documents"
-            metric={summary?.documents}
-            icon={BookOpen}
-            loading={summaryLoading}
-            accent="emerald"
-          />
-          <MetricCard
-            label="Notes"
-            metric={summary?.notes}
-            icon={StickyNote}
-            loading={summaryLoading}
-            accent="amber"
-          />
+        <div className="grid grid-cols-2 items-start gap-2 sm:grid-cols-3 sm:gap-3">
+          <MetricCard label="Retention (30d)" metric={summary?.retention_30d} icon={Target} loading={summaryLoading} />
+          <MetricCard label="Cards mastered" metric={summary?.mature_cards} icon={BookOpen} loading={summaryLoading} />
+          <MetricCard label="Due today" metric={summary?.due_today} icon={Target} loading={summaryLoading} />
+          <MetricCard label="Reviews (30d)" metric={summary?.reviews_30d} icon={BookOpen} loading={summaryLoading} />
+          <MetricCard label="Time in Luminary (7d)" metric={summary?.time_on_luminary} icon={Clock} loading={summaryLoading} />
+          <MetricCard label="Active days (7d)" metric={summary?.active_days} icon={CheckCircle2} loading={summaryLoading} />
+          <MetricCard label="Gaps closed" metric={summary?.gaps_closed} icon={CheckCircle2} loading={summaryLoading} />
+          <MetricCard label="Documents" metric={summary?.documents} icon={BookOpen} loading={summaryLoading} />
+          <MetricCard label="Notes" metric={summary?.notes} icon={StickyNote} loading={summaryLoading} />
         </div>
       </section>
 
-      {/* Study activity chart */}
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold text-foreground">Study activity (last 30 days)</h2>
+        <SectionHeading title="Study activity, last 30 days" />
         {historyError ? (
           <SectionError name="study activity" />
         ) : historyLoading ? (
           <SectionSkeleton rows={4} />
         ) : activityData.length === 0 || !hasAnyStudy ? (
-          <div className="flex h-24 items-center justify-center rounded-lg border border-dashed border-border text-sm text-muted-foreground">
-            No study sessions yet.
-          </div>
+          <SectionEmpty>No study sessions yet.</SectionEmpty>
         ) : (
           <ResponsiveContainer width="100%" height={200}>
-            <BarChart data={activityData} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-              <XAxis dataKey="date" tick={{ fontSize: 10 }} />
-              <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
+            <BarChart data={activityData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+              <CartesianGrid {...CHART_GRID} vertical={false} />
+              <XAxis dataKey="date" tick={CHART_TICK} minTickGap={16} />
+              <YAxis allowDecimals={false} width={32} tick={CHART_TICK} />
               <ChartTooltip />
-              <Bar dataKey="cards_reviewed" name="Cards reviewed" fill="#6366f1" radius={[2, 2, 0, 0]} />
+              <Bar dataKey="cards_reviewed" name="Cards reviewed" fill={chartColor(1)} radius={[2, 2, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         )}
       </section>
 
-      {/* Calibration delta */}
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold text-foreground">Prediction calibration</h2>
+        <SectionHeading title="Prediction calibration" />
         <CalibrationWidget />
       </section>
 
-      {/* Study Habits: streaks, XP, achievements */}
       <StudyHabitsSection />
 
-      {/* Notes over time chart */}
-      {notesOverTimeData.length > 0 && (
+      {(notesError || notesOverTimeData.length > 0) && (
         <section className="flex flex-col gap-3">
-          <h2 className="text-lg font-semibold text-foreground">Notes over time</h2>
-          {notesLoading ? (
+          <SectionHeading title="Notes over time" />
+          {notesError ? (
+            <SectionError name="notes over time" />
+          ) : notesLoading ? (
             <SectionSkeleton rows={3} />
           ) : (
             <ResponsiveContainer width="100%" height={160}>
-              <BarChart data={notesOverTimeData} margin={{ top: 4, right: 16, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                <XAxis dataKey="month" tick={{ fontSize: 10 }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
+              <BarChart data={notesOverTimeData} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
+                <CartesianGrid {...CHART_GRID} vertical={false} />
+                <XAxis dataKey="month" tick={CHART_TICK} minTickGap={16} />
+                <YAxis allowDecimals={false} width={32} tick={CHART_TICK} />
                 <ChartTooltip />
-                <Bar dataKey="count" name="Notes" fill="#22c55e" radius={[2, 2, 0, 0]} />
+                <Bar dataKey="count" name="Notes" fill={chartColor(3)} radius={[2, 2, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           )}
         </section>
       )}
 
-      {/* Knowledge Gap Scanner */}
-      {!docsLoading && docList.length > 0 && (
-         <KnowledgeGapScanner docs={docList} />
-      )}
+      {!docsLoading && docList.length > 0 && <KnowledgeGapScanner docs={docList} />}
 
-      {/* Learning Goals -- now shared with Study tab; replaced legacy GoalsPanel in  */}
       <GoalsList />
     </div>
   )
