@@ -14,6 +14,10 @@ import { Bookmark, ChevronLeft, ChevronRight, PanelLeftClose, PanelLeftOpen, Rot
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react"
 import { cn } from "@/lib/utils"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Button, IconButton } from "@/components/ui/button"
+
+const SMALL_ACTION = "h-6 gap-1 px-1.5 text-caption [&_svg]:size-2.5"
+const NAV_ACTION = "h-7 gap-1 px-2.5 text-caption [&_svg]:size-3.5"
 import { apiGet } from "@/lib/apiClient"
 import { settleIntoView } from "@/lib/citation/settleIntoView"
 
@@ -334,34 +338,25 @@ export const EPUBViewer = forwardRef<EPUBViewerHandle, EPUBViewerProps>(function
     <div data-zoom-panel="reader" className="flex h-full overflow-hidden">
       {/* Left: TOC panel */}
       {tocPanel.collapsed ? (
-        <button
-          type="button"
+        <IconButton
+          label="Show chapters"
           onClick={tocPanel.toggle}
-          aria-label="Show chapters"
-          title="Show chapters"
-          className="flex h-full w-8 shrink-0 items-start justify-center border-r border-border pt-3 text-muted-foreground hover:bg-accent hover:text-foreground"
+          className="h-full w-8 shrink-0 items-start rounded-none border-r border-hairline pt-3 max-sm:hidden"
         >
-          <PanelLeftOpen size={16} />
-        </button>
+          <PanelLeftOpen />
+        </IconButton>
       ) : (
       <div
-        className="shrink-0 border-r border-border flex flex-col overflow-hidden"
+        // Below sm the Sections tab lists the chapters; a sidebar would leave the text no room.
+        className="flex shrink-0 flex-col overflow-hidden border-r border-hairline max-sm:hidden"
         ref={attachTocPanel}
         style={{ width: tocPanel.width }}
       >
-        <div className="flex items-center justify-between px-3 py-2 border-b border-border">
-          <span className="lum-eyebrow">
-            Chapters
-          </span>
-          <button
-            type="button"
-            onClick={tocPanel.toggle}
-            aria-label="Hide chapters"
-            title="Hide chapters"
-            className="text-muted-foreground hover:text-foreground"
-          >
-            <PanelLeftClose size={14} />
-          </button>
+        <div className="flex items-center justify-between border-b border-hairline px-3 py-2">
+          <span className="lum-eyebrow">Chapters</span>
+          <IconButton label="Hide chapters" onClick={tocPanel.toggle} className="size-6 [&_svg]:size-3.5">
+            <PanelLeftClose />
+          </IconButton>
         </div>
 
         {tocLoading && (
@@ -374,20 +369,17 @@ export const EPUBViewer = forwardRef<EPUBViewerHandle, EPUBViewerProps>(function
 
         {tocError && (
           <div className="p-3">
-            <p className="text-xs text-destructive">Could not load chapters.</p>
-            <button
-              onClick={() => void refetchToc()}
-              className="mt-1 flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-            >
-              <RotateCcw size={10} />
+            <p role="alert" className="text-caption text-negative-fg">Could not load chapters.</p>
+            <Button variant="ghost" onClick={() => void refetchToc()} className={cn(SMALL_ACTION, "mt-1")}>
+              <RotateCcw aria-hidden />
               Retry
-            </button>
+            </Button>
           </div>
         )}
 
         {toc && toc.length === 0 && (
           <div className="p-3">
-            <p className="text-xs text-muted-foreground">No chapters found.</p>
+            <p className="text-caption text-ink-2">No chapters found.</p>
           </div>
         )}
 
@@ -396,17 +388,17 @@ export const EPUBViewer = forwardRef<EPUBViewerHandle, EPUBViewerProps>(function
             <ul className="py-1">
               {toc.map((item) => (
                 <li key={item.chapter_index}>
-                  <button
+                  <Button
+                    variant="ghost"
+                    aria-current={activeChapter === item.chapter_index ? "page" : undefined}
                     onClick={() => goTo({ chapter: item.chapter_index, block: 0 })}
                     className={cn(
-                      "w-full px-3 py-2 text-left text-xs leading-snug transition-colors",
-                      activeChapter === item.chapter_index
-                        ? "bg-primary/10 text-foreground font-medium"
-                        : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                      "h-auto w-full justify-start whitespace-normal rounded-none px-3 py-2 text-left text-caption font-normal leading-snug",
+                      activeChapter === item.chapter_index && "bg-hover font-medium text-ink-1",
                     )}
                   >
                     <span className="line-clamp-2">{item.title}</span>
-                  </button>
+                  </Button>
                 </li>
               ))}
             </ul>
@@ -415,11 +407,13 @@ export const EPUBViewer = forwardRef<EPUBViewerHandle, EPUBViewerProps>(function
       </div>
       )}
       {!tocPanel.collapsed && (
-        <PanelResizer
-          onPointerDown={tocPanel.onPointerDown}
-          dragging={tocPanel.dragging}
-          label="Resize chapters panel"
-        />
+        <div className="contents max-sm:hidden">
+          <PanelResizer
+            onPointerDown={tocPanel.onPointerDown}
+            dragging={tocPanel.dragging}
+            label="Resize chapters panel"
+          />
+        </div>
       )}
 
       {/* Right: Chapter content */}
@@ -438,16 +432,13 @@ export const EPUBViewer = forwardRef<EPUBViewerHandle, EPUBViewerProps>(function
         {/* Chapter error state */}
         {chapterError && !chapterLoading && (
           <div className="flex-1 overflow-auto px-6 py-4">
-            <p className="text-sm text-destructive">
+            <p role="alert" className="text-body text-negative-fg">
               Could not render chapter {activeChapter + 1}.
             </p>
-            <button
-              onClick={() => void refetchChapter()}
-              className="mt-2 flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground"
-            >
-              <RotateCcw size={12} />
+            <Button onClick={() => void refetchChapter()} className="mt-2 gap-1.5 [&_svg]:size-3">
+              <RotateCcw aria-hidden />
               Retry
-            </button>
+            </Button>
           </div>
         )}
 
@@ -473,55 +464,45 @@ export const EPUBViewer = forwardRef<EPUBViewerHandle, EPUBViewerProps>(function
 
         {/* Prev / Next navigation bar */}
         {toc && toc.length > 0 && (
-          <div className="flex items-center justify-between border-t border-border px-4 py-2 shrink-0">
-            <button
-              onClick={goToPrev}
-              disabled={activeChapter === 0}
-              className="flex items-center gap-1 rounded px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <ChevronLeft size={14} />
+          <div className="flex shrink-0 items-center justify-between border-t border-hairline px-4 py-1.5">
+            <Button variant="ghost" onClick={goToPrev} disabled={activeChapter === 0} className={NAV_ACTION}>
+              <ChevronLeft aria-hidden />
               Prev
-            </button>
+            </Button>
 
             <div className="flex items-center gap-2">
-              <span className="text-xs text-muted-foreground tabular-nums">
+              <span className="text-caption tabular-nums text-ink-2">
                 {activeChapter + 1} / {totalChapters}
               </span>
               {onBookmarkChange && (
-                <button
-                  type="button"
-                  className={cn("rounded p-1 hover:bg-accent", atBookmark ? "text-red-600" : "text-muted-foreground")}
-                  onClick={() => onBookmarkChange(atBookmark ? null : here)}
-                  title={atBookmark ? "Remove bookmark" : bookmark != null ? "Move bookmark here" : "Bookmark this place"}
-                  aria-label={atBookmark ? "Remove bookmark" : "Bookmark this place"}
+                <IconButton
+                  label={atBookmark ? "Remove bookmark" : bookmark != null ? "Move bookmark here" : "Bookmark this place"}
                   aria-pressed={atBookmark}
+                  onClick={() => onBookmarkChange(atBookmark ? null : here)}
+                  className={cn("size-7 [&_svg]:size-3.5", atBookmark && "text-brand")}
                 >
-                  <Bookmark className="h-3.5 w-3.5" fill={atBookmark ? "currentColor" : "none"} />
-                </button>
+                  <Bookmark fill={atBookmark ? "currentColor" : "none"} />
+                </IconButton>
               )}
               {bookmark != null && !atBookmark && (
-                <button
-                  type="button"
-                  className="flex items-center gap-0.5 rounded px-1 py-0.5 text-xs text-red-600 hover:bg-accent tabular-nums"
+                <Button
+                  variant="ghost"
                   onClick={() => goTo(bookmark)}
                   title={`Go to your bookmark (chapter ${bookmark.chapter + 1})`}
                   aria-label={`Go to your bookmark, chapter ${bookmark.chapter + 1}`}
+                  className="h-7 gap-0.5 px-1 text-caption tabular-nums text-brand [&_svg]:size-3"
                 >
-                  <Bookmark className="h-3 w-3" fill="currentColor" />
+                  <Bookmark aria-hidden fill="currentColor" />
                   {bookmark.chapter + 1}
-                </button>
+                </Button>
               )}
               <PanelZoomResetButton panelId="reader" />
             </div>
 
-            <button
-              onClick={goToNext}
-              disabled={activeChapter >= totalChapters - 1}
-              className="flex items-center gap-1 rounded px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
-            >
+            <Button variant="ghost" onClick={goToNext} disabled={activeChapter >= totalChapters - 1} className={NAV_ACTION}>
               Next
-              <ChevronRight size={14} />
-            </button>
+              <ChevronRight aria-hidden />
+            </Button>
           </div>
         )}
       </div>
@@ -532,15 +513,16 @@ export const EPUBViewer = forwardRef<EPUBViewerHandle, EPUBViewerProps>(function
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-150"
           onClick={() => setZoomedImgSrc(null)}
         >
-          <div className="relative max-h-[92vh] max-w-[92vw] overflow-hidden rounded-lg border border-border/80 bg-background/95 p-2 shadow-2xl">
-            <button
-              type="button"
+          <div className="relative max-h-[92vh] max-w-[92vw] overflow-hidden rounded-lg border border-hairline bg-raised/95 p-2 shadow-overlay">
+            <IconButton
+              label="Close"
+              tooltip={false}
+              variant="secondary"
               onClick={() => setZoomedImgSrc(null)}
-              className="absolute top-3 right-3 rounded-full bg-background/80 p-1.5 text-muted-foreground hover:text-foreground backdrop-blur-sm shadow z-10"
-              title="Close"
+              className="absolute right-3 top-3 z-10 rounded-full bg-raised/80 backdrop-blur-sm"
             >
-              <X size={18} />
-            </button>
+              <X />
+            </IconButton>
             <img
               src={zoomedImgSrc}
               alt="Expanded diagram"

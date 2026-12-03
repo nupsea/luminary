@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react"
 import { ChevronUp, ChevronDown, X, Search } from "lucide-react"
 
+import { IconButton } from "@/components/ui/button"
+
 interface PdfSearchBarProps {
   query: string
   onQueryChange: (q: string) => void
@@ -9,6 +11,8 @@ interface PdfSearchBarProps {
   onPrev: () => void
   onClose: () => void
 }
+
+const BAR_ICON = "size-6"
 
 export function PdfSearchBar({
   query,
@@ -25,12 +29,12 @@ export function PdfSearchBar({
   }, [])
 
   return (
-    <div className="absolute top-2 right-2 z-50 flex items-center gap-1 bg-background border rounded-lg shadow-lg px-2 py-1.5">
-      <Search className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
+    <div className="absolute right-2 top-2 z-50 flex items-center gap-1 rounded-lg border border-hairline bg-raised px-2 py-1 shadow-overlay">
+      <Search aria-hidden className="size-3.5 shrink-0 text-ink-3" />
       <input
         ref={inputRef}
         type="text"
-        className="w-44 text-sm border-none outline-none bg-transparent px-1"
+        className="w-44 bg-transparent px-1 text-ui text-ink-1 outline-none placeholder:text-ink-3"
         placeholder="Find in document..."
         value={query}
         onChange={(e) => onQueryChange(e.target.value)}
@@ -44,34 +48,17 @@ export function PdfSearchBar({
         aria-label="Search in PDF"
       />
       {query && (
-        <span className="text-xs text-muted-foreground whitespace-nowrap">{matchLabel}</span>
+        <span role="status" className="whitespace-nowrap text-caption text-ink-2">{matchLabel}</span>
       )}
-      <button
-        className="p-0.5 rounded hover:bg-accent disabled:opacity-40"
-        onClick={onPrev}
-        disabled={!query}
-        title="Previous match (Shift+Enter)"
-        aria-label="Previous match"
-      >
-        <ChevronUp className="h-4 w-4" />
-      </button>
-      <button
-        className="p-0.5 rounded hover:bg-accent disabled:opacity-40"
-        onClick={onNext}
-        disabled={!query}
-        title="Next match (Enter)"
-        aria-label="Next match"
-      >
-        <ChevronDown className="h-4 w-4" />
-      </button>
-      <button
-        className="p-0.5 rounded hover:bg-accent"
-        onClick={onClose}
-        title="Close (Escape)"
-        aria-label="Close search"
-      >
-        <X className="h-4 w-4" />
-      </button>
+      <IconButton label="Previous match (Shift+Enter)" onClick={onPrev} disabled={!query} className={BAR_ICON}>
+        <ChevronUp />
+      </IconButton>
+      <IconButton label="Next match (Enter)" onClick={onNext} disabled={!query} className={BAR_ICON}>
+        <ChevronDown />
+      </IconButton>
+      <IconButton label="Close search (Escape)" onClick={onClose} className={BAR_ICON}>
+        <X />
+      </IconButton>
     </div>
   )
 }

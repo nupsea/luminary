@@ -8,8 +8,10 @@
 // Distinct from the annotation palette: a search mark is transient UI, not
 // something the reader saved, and the two appear together.
 export const SEARCH_MARK_TOKEN = "luminary-search-mark"
-export const SEARCH_MARK_CLASS =
-  `bg-sky-200 text-sky-950 dark:bg-sky-700 dark:text-sky-50 rounded-sm px-0.5 ${SEARCH_MARK_TOKEN}`
+// Literal class lists, so Tailwind sees every class the DOM code toggles.
+const MATCH_CLASSES = ["bg-info-soft", "text-info-fg"]
+const ACTIVE_CLASSES = ["ring-2", "ring-caution", "bg-caution-soft", "text-caution-fg"]
+export const SEARCH_MARK_CLASS = `${MATCH_CLASSES.join(" ")} rounded-sm px-0.5 ${SEARCH_MARK_TOKEN}`
 
 const SEARCH_ACTIVE_MARK_TOKEN = "luminary-search-active-mark"
 
@@ -29,28 +31,15 @@ export function setActiveSearchMark(
 
   marks.forEach((el, idx) => {
     if (idx === clampedIndex) {
-      el.classList.add(
-        SEARCH_ACTIVE_MARK_TOKEN,
-        "ring-2",
-        "ring-amber-500",
-        "bg-amber-300",
-        "dark:bg-amber-400",
-        "text-amber-950",
-      )
-      el.classList.remove("bg-sky-200", "dark:bg-sky-700", "text-sky-950", "dark:text-sky-50")
+      el.classList.add(SEARCH_ACTIVE_MARK_TOKEN, ...ACTIVE_CLASSES)
+      el.classList.remove(...MATCH_CLASSES)
       const sec = el.closest<HTMLElement>("[id^='read-sec-']")
       if (sec) {
         targetSectionId = sec.id.replace("read-sec-", "")
       }
     } else {
-      el.classList.remove(
-        SEARCH_ACTIVE_MARK_TOKEN,
-        "ring-2",
-        "ring-amber-500",
-        "bg-amber-300",
-        "dark:bg-amber-400",
-      )
-      el.classList.add("bg-sky-200", "dark:bg-sky-700", "text-sky-950", "dark:text-sky-50")
+      el.classList.remove(SEARCH_ACTIVE_MARK_TOKEN, ...ACTIVE_CLASSES)
+      el.classList.add(...MATCH_CLASSES)
     }
   })
 

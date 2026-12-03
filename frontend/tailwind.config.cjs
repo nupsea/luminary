@@ -95,6 +95,8 @@ module.exports = {
           "partial-fg": lum("answer-partial-fg"),
         },
         chart: Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((n) => [n, lum(`chart-${n}`)])),
+        mark: Object.fromEntries(["yellow", "green", "blue", "pink"].map((c) => [c, lum(`mark-${c}`)])),
+        paper: lum("paper"),
       },
       // Nothing below 10px: the eyebrow is the floor.
       fontSize: {

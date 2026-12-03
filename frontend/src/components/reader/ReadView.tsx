@@ -65,10 +65,10 @@ const READER_NOTICE = "mb-8 rounded-md border border-caution/40 bg-caution-soft 
 const TEXT_ACTION = "h-auto px-0 py-0 text-caption text-ink-1 underline-offset-2 hover:bg-transparent hover:underline"
 
 const HIGHLIGHT_COLORS: Record<string, string> = {
-  yellow: "bg-yellow-200/60 dark:bg-yellow-500/30",
-  green: "bg-green-200/60 dark:bg-green-500/30",
-  blue: "bg-blue-200/60 dark:bg-blue-500/30",
-  pink: "bg-pink-200/60 dark:bg-pink-500/30",
+  yellow: "bg-mark-yellow/60",
+  green: "bg-mark-green/60",
+  blue: "bg-mark-blue/60",
+  pink: "bg-mark-pink/60",
 }
 
 /** What the contents panel needs of a section: enough to label and place it. */
@@ -955,7 +955,7 @@ export function ReadView({
         ref={contentRef}
         className={cn(
           "relative flex-1 overflow-auto px-4 py-6 sm:px-8",
-          spec.tinted && "bg-[#faf6ec] dark:bg-[#1b1917]",
+          spec.tinted && "bg-paper",
         )}
       >
         <div className="sticky top-0 z-40 flex items-center justify-end gap-1.5">

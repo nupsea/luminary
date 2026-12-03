@@ -237,7 +237,7 @@ export const PdfPage = memo(function PdfPage({
   return (
     <div
       data-pdf-page={pageNum}
-      className="absolute inset-x-0 mx-auto bg-muted/40 shadow-md"
+      className="absolute inset-x-0 mx-auto bg-sunken ring-1 ring-hairline"
       style={{ top, width, height }}
     >
       {/* pointer-events:none so the text layer receives all mouse events. The filter
@@ -250,7 +250,7 @@ export const PdfPage = memo(function PdfPage({
       {bookmarked && (
         <div
           aria-hidden
-          className="pointer-events-none absolute right-6 top-0 z-30 h-9 w-5 bg-red-600 shadow-md [clip-path:polygon(0_0,100%_0,100%_100%,50%_78%,0_100%)]"
+          className="pointer-events-none absolute right-6 top-0 z-30 h-9 w-5 bg-brand [clip-path:polygon(0_0,100%_0,100%_100%,50%_78%,0_100%)]"
         />
       )}
     </div>
