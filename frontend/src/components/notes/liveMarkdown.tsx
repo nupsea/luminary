@@ -30,6 +30,9 @@ import { mathRanges } from "./mathSource"
 import { moveBlockOrLineSpec, setImageSizeInMarkdown } from "./markdownEditorCommands"
 import { apiBaseUrl } from "@/lib/apiClient"
 import { cn } from "@/lib/utils"
+import { IconButton } from "@/components/ui/button"
+
+const BLOCK_TOOL = "size-6 [&_svg]:size-3"
 
 import {
   caretInTableRow,
@@ -328,67 +331,38 @@ function RenderedBlockContent({
     <div
       className={cn(
         "relative rounded-lg transition-all duration-150",
-        isSelected && "ring-2 ring-primary ring-offset-2 ring-offset-background",
+        isSelected && "ring-2 ring-focus ring-offset-2 ring-offset-canvas",
       )}
     >
       <div
         className={cn(
-          "absolute -top-3 right-2 z-20 flex items-center gap-0.5 rounded-md border border-border/80 bg-background/95 px-1 py-0.5 shadow-sm backdrop-blur-sm transition-opacity duration-150 not-prose",
-          isSelected ? "opacity-100" : "opacity-0 group-hover/md-block:opacity-100",
+          "not-prose absolute -top-3 right-2 z-20 flex items-center gap-0.5 rounded-md border border-hairline bg-raised/95 px-1 py-0.5 shadow-sm backdrop-blur-sm transition-opacity duration-150",
+          isSelected ? "opacity-100" : "opacity-0 focus-within:opacity-100 group-hover/md-block:opacity-100",
         )}
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <button
-          type="button"
-          onClick={() => handleMove(-1)}
-          className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-          title="Move block up (Alt+Up)"
-        >
-          <ChevronUp size={13} />
-        </button>
-        <button
-          type="button"
-          onClick={() => handleMove(1)}
-          className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-          title="Move block down (Alt+Down)"
-        >
-          <ChevronDown size={13} />
-        </button>
-        <div className="mx-0.5 h-3 w-px bg-border" />
-        <button
-          type="button"
-          onClick={handleEdit}
-          className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-          title="Edit markdown source"
-        >
-          <Pencil size={12} />
-        </button>
+        {/* Native titles: Radix tooltips would portal out of the editor's widget. */}
+        <IconButton label="Move block up (Alt+Up)" tooltip={false} title="Move block up (Alt+Up)" onClick={() => handleMove(-1)} className={BLOCK_TOOL}>
+          <ChevronUp />
+        </IconButton>
+        <IconButton label="Move block down (Alt+Down)" tooltip={false} title="Move block down (Alt+Down)" onClick={() => handleMove(1)} className={BLOCK_TOOL}>
+          <ChevronDown />
+        </IconButton>
+        <div aria-hidden className="mx-0.5 h-3 w-px bg-hairline" />
+        <IconButton label="Edit markdown source" tooltip={false} title="Edit markdown source" onClick={handleEdit} className={BLOCK_TOOL}>
+          <Pencil />
+        </IconButton>
         {blockSrc && blockAction && (
-          <button
-            type="button"
-            onClick={() => annotateImage(blockSrc)}
-            className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-            title={blockAction.title}
-          >
-            <blockAction.Icon size={12} />
-          </button>
+          <IconButton label={blockAction.title} tooltip={false} title={blockAction.title} onClick={() => annotateImage(blockSrc)} className={BLOCK_TOOL}>
+            <blockAction.Icon />
+          </IconButton>
         )}
-        <button
-          type="button"
-          onClick={handleCopy}
-          className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-          title="Copy markdown"
-        >
-          {copied ? <Check size={12} className="text-green-500" /> : <Copy size={12} />}
-        </button>
-        <button
-          type="button"
-          onClick={handleDelete}
-          className="rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
-          title="Delete block"
-        >
-          <Trash2 size={12} />
-        </button>
+        <IconButton label="Copy markdown" tooltip={false} title="Copy markdown" onClick={handleCopy} className={BLOCK_TOOL}>
+          {copied ? <Check className="text-positive" /> : <Copy />}
+        </IconButton>
+        <IconButton label="Delete block" tooltip={false} title="Delete block" onClick={handleDelete} className={cn(BLOCK_TOOL, "hover:text-danger")}>
+          <Trash2 />
+        </IconButton>
       </div>
 
       <MarkdownRenderer
