@@ -11,6 +11,8 @@ import { useQuery } from "@tanstack/react-query"
 import { Check, Copy, ExternalLink } from "lucide-react"
 import { toast } from "sonner"
 
+import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
 import { apiGet } from "@/lib/apiClient"
 
 const REPO = "nupsea/luminary"
@@ -45,10 +47,10 @@ export function ReportIssue() {
     }
   }
 
-  if (isLoading) return <div className="h-28 animate-pulse rounded-md bg-muted" />
+  if (isLoading) return <Skeleton className="h-28 w-full" />
   if (isError || !data) {
     return (
-      <p className="text-xs text-muted-foreground">
+      <p className="text-caption text-ink-2">
         Couldn't read the environment details. You can still open an issue at{" "}
         <a
           href={`https://github.com/${REPO}/issues/new/choose`}
@@ -64,8 +66,8 @@ export function ReportIssue() {
   }
 
   return (
-    <div className="space-y-2">
-      <pre className="max-h-40 overflow-auto rounded-md border border-border bg-muted/40 p-2 font-mono text-[11px] leading-relaxed text-muted-foreground">
+    <div className="flex flex-col gap-2">
+      <pre className="max-h-40 overflow-auto rounded-md border border-hairline bg-sunken p-2 font-mono text-caption text-ink-2">
         {data.environment}
       </pre>
       <div className="flex flex-wrap items-center gap-2">
@@ -73,19 +75,16 @@ export function ReportIssue() {
           href={issueUrl(data.environment)}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+          className="inline-flex h-8 items-center gap-2 rounded-md bg-action px-3 text-ui font-semibold text-action-fg hover:bg-action/90"
         >
-          <ExternalLink size={14} /> Report an issue
+          <ExternalLink aria-hidden className="size-4" /> Report an issue
         </a>
-        <button
-          onClick={() => void copy()}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm text-foreground hover:bg-accent"
-        >
-          {copied ? <Check size={14} /> : <Copy size={14} />}
+        <Button onClick={() => void copy()}>
+          {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
           {copied ? "Copied" : "Copy details"}
-        </button>
+        </Button>
       </div>
-      <p className="text-xs text-muted-foreground">
+      <p className="text-caption text-ink-2">
         Opens a prefilled form on GitHub — nothing is sent until you press Submit there. Your
         home folder and account name are replaced before this is shown.
       </p>
