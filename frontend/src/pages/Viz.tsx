@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query"
 import { ArrowLeft, GitBranch, Network, SlidersHorizontal, Tag } from "lucide-react"
-import { Component, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { Component, useCallback, useEffect, useMemo, useState } from "react"
 import type { ErrorInfo, ReactNode } from "react"
 import { useNavigate } from "react-router-dom"
 import { useBackNavigation } from "@/hooks/useBackNavigation"
@@ -109,8 +109,6 @@ export default function Viz() {
   const setScope = setScopeOverride
   // Document picker search filter state
   const [docPickerSearch, setDocPickerSearch] = useState("")
-  const [docPickerOpen, setDocPickerOpen] = useState(false)
-  const docPickerRef = useRef<HTMLDivElement>(null)
   const [viewMode, setViewMode] = useState<"knowledge_graph" | "call_graph" | "tags">("knowledge_graph")
   const [selectedNode, setSelectedNode] = useState<SelectedNodeInfo | null>(null)
   const [edgeTooltip, setEdgeTooltip] = useState<string | null>(null)
@@ -126,8 +124,6 @@ export default function Viz() {
   const [showRetention, setShowRetention] = useState(false)
   // Selected note node ID for NotePreviewPanel
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null)
-  // Learning path state
-  // (View options are always visible in the sidebar; no collapse state needed)
   // Cluster view toggle: when enabled and entity count > 200, collapse into type clusters
   const [clusterViewEnabled, setClusterViewEnabled] = useState(false)
   // Set of entity types that have been expanded out of cluster view by clicking a cluster node
@@ -154,23 +150,10 @@ export default function Viz() {
     return ready.filter((d) => d.title.toLowerCase().includes(q))
   }, [docList, docPickerSearch])
 
-  // Close doc picker on outside click
-  useEffect(() => {
-    if (!docPickerOpen) return
-    function handleClick(e: MouseEvent) {
-      if (docPickerRef.current && !docPickerRef.current.contains(e.target as Node)) {
-        setDocPickerOpen(false)
-      }
-    }
-    document.addEventListener("mousedown", handleClick)
-    return () => document.removeEventListener("mousedown", handleClick)
-  }, [docPickerOpen])
-
   // Handle document selection from the searchable picker
   const handleDocSelect = useCallback((docId: string | null) => {
     setActiveDocument(docId)
     setFiltersOpen(false)
-    setDocPickerOpen(false)
     setDocPickerSearch("")
     setSearch("") // Clear the graph visual filter as well so the new doc is fully visible
     setSelectedNode(null)
