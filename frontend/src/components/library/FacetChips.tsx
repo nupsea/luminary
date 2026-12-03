@@ -51,7 +51,7 @@ export function FacetChips({
   return (
     <div
       className={cn(
-        "flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[10px] leading-relaxed",
+        "flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-eyebrow leading-relaxed tracking-normal",
         className,
       )}
     >

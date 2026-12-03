@@ -11,6 +11,7 @@ import {
   Video,
   type LucideIcon,
 } from "lucide-react"
+import { Chip } from "@/components/ui/chip"
 import { cn } from "@/lib/utils"
 import {
   toggleChip as toggleChipTypes,
@@ -76,36 +77,12 @@ interface FilterBarProps {
   facets?: LibraryFacets
 }
 
-function Chip({
-  label,
-  icon: Icon,
-  count,
-  active,
-  onClick,
-}: {
-  label: string
-  icon: LucideIcon
-  count: number
-  active: boolean
-  onClick: () => void
-}) {
+function FilterGroup({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <button
-      onClick={onClick}
-      aria-pressed={active}
-      className={cn(
-        "flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium whitespace-nowrap transition-all duration-200",
-        active
-          ? "border-primary/30 bg-primary/10 text-primary shadow-sm"
-          : "border-transparent bg-muted/30 text-muted-foreground hover:bg-muted hover:text-foreground",
-      )}
-    >
-      <Icon size={14} className={cn(active ? "text-primary" : "text-muted-foreground")} />
-      {label}
-      <span className={cn("tabular-nums", active ? "text-primary/70" : "text-muted-foreground/60")}>
-        {count}
-      </span>
-    </button>
+    <div className="flex shrink-0 flex-col gap-2">
+      <span className="lum-eyebrow">{label}</span>
+      <div className="flex items-center gap-1.5">{children}</div>
+    </div>
   )
 }
 
@@ -141,90 +118,38 @@ export function FilterBar({
   if (groups.length === 0 && formats.length === 0 && !onFavoriteToggle) return null
 
   return (
-    <div className="flex w-full flex-col gap-6 py-2">
-      <div className="no-scrollbar flex items-start gap-12 overflow-x-auto pb-2">
-        {onFavoriteToggle && (
-          <div className="group/nav flex flex-col gap-3">
-            <span className="lum-eyebrow transition-colors group-hover/nav:text-primary/70">
-              Quick Filter
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={onFavoriteToggle}
-                aria-pressed={favoriteOnly}
-                className={cn(
-                  "flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium whitespace-nowrap transition-all duration-200",
-                  favoriteOnly
-                    ? "border-amber-400/40 bg-amber-400/10 text-amber-500 dark:text-amber-400 shadow-sm font-semibold"
-                    : "border-transparent bg-muted/30 text-muted-foreground hover:bg-muted hover:text-foreground",
-                )}
-              >
-                <Star
-                  size={14}
-                  className={cn(
-                    favoriteOnly
-                      ? "fill-amber-400 text-amber-400"
-                      : "text-muted-foreground",
-                  )}
-                />
-                Favorites
-                {facets?.favorite_count !== undefined && (
-                  <span
-                    className={cn(
-                      "tabular-nums",
-                      favoriteOnly
-                        ? "text-amber-600 dark:text-amber-400"
-                        : "text-muted-foreground/60",
-                    )}
-                  >
-                    {facets.favorite_count}
-                  </span>
-                )}
-              </button>
-            </div>
-          </div>
-        )}
-        {groups.map((group) => (
-          <div key={group.label} className="group/nav flex flex-col gap-3">
-            <span className="lum-eyebrow transition-colors group-hover/nav:text-primary/70">
-              {group.label}
-            </span>
-            <div className="flex items-center gap-2">
-              {group.items.map(({ chip, count }) => (
-                <Chip
-                  key={chip.id}
-                  label={chip.label}
-                  icon={chip.icon}
-                  count={count}
-                  active={selected.has(chip.id)}
-                  onClick={() => toggleChip(chip)}
-                />
-              ))}
-            </div>
-          </div>
-        ))}
-
-        {formats.length > 0 && (
-          <div className="group/nav flex flex-col gap-3">
-            <span className="lum-eyebrow transition-colors group-hover/nav:text-primary/70">
-              Format
-            </span>
-            <div className="flex items-center gap-2">
-              {formats.map(([id, count]) => (
-                <Chip
-                  key={id}
-                  label={FORMAT_LABELS[id].label}
-                  icon={FORMAT_LABELS[id].icon}
-                  count={count}
-                  active={selectedFormats.has(id)}
-                  onClick={() => toggleFormat(id)}
-                />
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
+    <div className="no-scrollbar flex w-full items-start gap-8 overflow-x-auto pb-1">
+      {onFavoriteToggle && (
+        <FilterGroup label="Quick filter">
+          <Chip selected={!!favoriteOnly} count={facets?.favorite_count} onClick={onFavoriteToggle}>
+            <Star aria-hidden className={cn(favoriteOnly && "fill-current")} />
+            Favorites
+          </Chip>
+        </FilterGroup>
+      )}
+      {groups.map((group) => (
+        <FilterGroup key={group.label} label={group.label}>
+          {group.items.map(({ chip, count }) => (
+            <Chip key={chip.id} selected={selected.has(chip.id)} count={count} onClick={() => toggleChip(chip)}>
+              <chip.icon aria-hidden />
+              {chip.label}
+            </Chip>
+          ))}
+        </FilterGroup>
+      ))}
+      {formats.length > 0 && (
+        <FilterGroup label="Format">
+          {formats.map(([id, count]) => {
+            const { label, icon: Icon } = FORMAT_LABELS[id]
+            return (
+              <Chip key={id} selected={selectedFormats.has(id)} count={count} onClick={() => toggleFormat(id)}>
+                <Icon aria-hidden />
+                {label}
+              </Chip>
+            )
+          })}
+        </FilterGroup>
+      )}
     </div>
   )
 }

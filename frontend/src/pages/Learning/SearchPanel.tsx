@@ -7,8 +7,10 @@ import { useEffect, useState } from "react"
 
 import { KIND_ICONS, KIND_LABELS } from "@/components/library/utils"
 import type { DocumentKind } from "@/components/library/types"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Chip } from "@/components/ui/chip"
 import { useDebounce } from "@/hooks/useDebounce"
-import { cn } from "@/lib/utils"
 
 import { fetchSearch } from "./api"
 import type { DocumentGroup } from "./types"
@@ -70,75 +72,59 @@ export function SearchPanel({ query, onDocumentClick }: SearchPanelProps) {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-1.5">
         {ALL_KINDS.map((ct) => {
           const Icon = KIND_ICONS[ct] || FileText
-          const isActive = filterTypes.has(ct)
           return (
-            <button
-              key={ct}
-              onClick={() => toggleType(ct)}
-              className={cn(
-                "flex items-center gap-1.5 rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-wider transition-colors",
-                isActive
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-muted text-muted-foreground hover:bg-accent"
-              )}
-            >
-              <Icon size={12} />
+            <Chip key={ct} selected={filterTypes.has(ct)} onClick={() => toggleType(ct)}>
+              <Icon aria-hidden />
               {KIND_LABELS[ct]}
-            </button>
+            </Chip>
           )
         })}
       </div>
 
-      {loading && (
-        <p className="py-6 text-center text-sm text-muted-foreground">Searching...</p>
-      )}
+      {loading && <p className="py-6 text-center text-body text-ink-2">Searching...</p>}
 
       {!loading && debouncedQuery && groups.length === 0 && (
-        <div className="flex flex-col items-center py-16 text-center">
-          <p className="text-sm text-muted-foreground">
-            No results for &quot;{debouncedQuery}&quot;
-          </p>
-        </div>
+        <p className="py-16 text-center text-body text-ink-2">No results for &quot;{debouncedQuery}&quot;</p>
       )}
 
       {!loading && groups.length > 0 && (
         <>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-caption text-ink-2">
             {totalMatches} match{totalMatches !== 1 ? "es" : ""} across {groups.length}{" "}
             document{groups.length !== 1 ? "s" : ""}
           </p>
           <div className="flex flex-col gap-4">
             {groups.map((group) => (
-              <div key={group.document_id} className="rounded-lg border border-border bg-card">
-                <button
-                  className="flex w-full items-center gap-2 rounded-t-lg p-3 text-left hover:bg-accent/50"
+              <div key={group.document_id} className="overflow-hidden rounded-xl border border-hairline bg-raised">
+                <Button
+                  variant="ghost"
                   onClick={() => onDocumentClick(group.document_id)}
+                  className="h-auto w-full justify-start gap-2 whitespace-normal rounded-none p-3 text-left text-body text-ink-1"
                 >
-                  <FileText size={15} className="shrink-0 text-primary" />
-                  <span className="font-medium text-sm">{group.document_title}</span>
-                  <span className="ml-auto rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                  <FileText aria-hidden className="text-ink-3" />
+                  <span className="font-medium">{group.document_title}</span>
+                  <Badge variant="neutral" className="ml-auto">
                     {KIND_LABELS[group.kind as DocumentKind] ?? group.kind}
-                  </span>
-                </button>
-                <div className="divide-y divide-border border-t border-border">
+                  </Badge>
+                </Button>
+                <div className="divide-y divide-hairline border-t border-hairline">
                   {group.matches.map((match) => (
-                    <button
+                    <Button
                       key={match.chunk_id}
-                      className="flex w-full flex-col gap-1 px-4 py-2 text-left hover:bg-accent/30"
+                      variant="ghost"
                       onClick={() => onDocumentClick(match.document_id)}
+                      className="h-auto w-full flex-col items-stretch gap-1 whitespace-normal rounded-none px-4 py-2 text-left font-normal"
                     >
-                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <span className="flex items-center gap-2 text-caption text-ink-2">
                         <span>{match.section_heading || "Untitled section"}</span>
                         {match.page > 0 && <span>· p.{match.page}</span>}
-                        <span className="ml-auto">
-                          {(match.relevance_score * 100).toFixed(0)}%
-                        </span>
-                      </div>
-                      <p className="line-clamp-2 text-xs text-foreground/80">{match.text_excerpt}</p>
-                    </button>
+                        <span className="ml-auto tabular-nums">{(match.relevance_score * 100).toFixed(0)}%</span>
+                      </span>
+                      <span className="line-clamp-2 text-caption text-ink-1">{match.text_excerpt}</span>
+                    </Button>
                   ))}
                 </div>
               </div>

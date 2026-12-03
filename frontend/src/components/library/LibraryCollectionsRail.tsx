@@ -5,45 +5,42 @@ import { useNavigate } from "react-router-dom"
 import { CollectionTree } from "@/components/CollectionTree"
 import { DOC_DRAG_MIME } from "@/lib/collectionUtils"
 import { CreateCollectionDialog } from "@/components/CreateCollectionDialog"
+import { Button, IconButton } from "@/components/ui/button"
 
 interface LibraryCollectionsRailProps {
   selectedId: string | null
   onSelect: (id: string | null) => void
 }
 
+const RAIL_LINK = "h-6 gap-1 px-1.5 text-caption [&_svg]:size-3"
+
 export function LibraryCollectionsRail({ selectedId, onSelect }: LibraryCollectionsRailProps) {
   const [formOpen, setFormOpen] = useState(false)
   const navigate = useNavigate()
 
   return (
-    <aside className="flex flex-col gap-3 rounded-lg border border-border bg-card p-3">
+    <aside className="flex flex-col gap-3 rounded-xl border border-hairline bg-raised p-3">
       <div className="flex items-center justify-between">
         <h3 className="lum-eyebrow">Collections</h3>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1">
           {selectedId && (
-            <button
+            <Button
+              variant="ghost"
               onClick={() => navigate(`/collections/${selectedId}`)}
-              className="flex items-center gap-1 text-[11px] text-primary hover:underline"
               title="Open collection workspace"
+              className={RAIL_LINK}
             >
-              Open <ExternalLink size={10} />
-            </button>
+              Open <ExternalLink aria-hidden />
+            </Button>
           )}
           {selectedId && (
-            <button
-              onClick={() => onSelect(null)}
-              className="text-[11px] text-muted-foreground hover:text-foreground underline-offset-2 hover:underline"
-            >
+            <Button variant="ghost" onClick={() => onSelect(null)} className={RAIL_LINK}>
               Clear
-            </button>
+            </Button>
           )}
-          <button
-            onClick={() => setFormOpen(true)}
-            className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-            title="New collection"
-          >
-            <Plus size={12} />
-          </button>
+          <IconButton label="New collection" onClick={() => setFormOpen(true)} className="size-6 [&_svg]:size-3.5">
+            <Plus />
+          </IconButton>
         </div>
       </div>
 
