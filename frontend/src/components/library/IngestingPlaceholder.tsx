@@ -6,6 +6,8 @@ import { toast } from "sonner"
 import { apiDelete } from "@/lib/apiClient"
 import { fetchIngestionStatus, type IngestionStatus } from "@/lib/ingestionApi"
 import { pauseNote, stageLabel } from "@/lib/ingestionStatus"
+import { Button } from "@/components/ui/button"
+import { Notice } from "@/components/ui/notice"
 import { Progress } from "@/components/ui/progress"
 
 interface IngestingPlaceholderProps {
@@ -90,38 +92,32 @@ export function IngestingPlaceholder({
 
   return (
     <div className="flex h-full flex-col items-center justify-center gap-6 p-6">
-      <div className="flex w-full max-w-lg flex-col gap-5 rounded-lg border border-border bg-background p-6 shadow-sm">
+      <div className="flex w-full max-w-lg flex-col gap-5 rounded-xl border border-hairline bg-raised p-6">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">
-              {isErrored ? "Ingestion failed" : "Preparing document"}
-            </p>
-            <h2 className="mt-1 truncate text-base font-semibold text-foreground">{title}</h2>
+            <p className="lum-eyebrow">{isErrored ? "Ingestion failed" : "Preparing document"}</p>
+            <h2 className="mt-1 truncate text-title font-semibold text-ink-1">{title}</h2>
           </div>
           {isErrored ? (
-            <AlertTriangle className="shrink-0 text-red-500" size={22} />
+            <AlertTriangle aria-hidden className="size-5 shrink-0 text-negative" />
           ) : (
-            <Loader2 className="shrink-0 animate-spin text-primary" size={22} />
+            <Loader2 aria-hidden className="size-5 shrink-0 animate-spin text-ink-2" />
           )}
         </div>
 
         {isErrored ? (
-          <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+          <Notice tone="negative">
             {status?.error_message ?? "The ingestion pipeline did not finish. You can delete and retry."}
-          </div>
+          </Notice>
         ) : (
           <>
             <Progress value={progress} />
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-foreground">{label}</span>
-              <span className="text-xs text-muted-foreground">{progress}%</span>
+            <div className="flex items-center justify-between text-body">
+              <span className="text-ink-1">{label}</span>
+              <span className="text-caption tabular-nums text-ink-2">{progress}%</span>
             </div>
-            {paused ? (
-              <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
-                {paused}
-              </p>
-            ) : null}
-            <p className="text-xs text-muted-foreground">
+            {paused ? <Notice className="text-caption">{paused}</Notice> : null}
+            <p className="text-caption text-ink-2">
               Learning features (Study, Visualize, Chat, flashcards, search) become available once
               ingestion completes. You can keep using the rest of Luminary while this runs.
             </p>
@@ -129,40 +125,25 @@ export function IngestingPlaceholder({
         )}
 
         <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-          <button
-            onClick={onBack}
-            className="flex items-center gap-1 rounded-md border border-border px-3 py-1.5 text-sm text-foreground transition-colors hover:bg-accent"
-          >
-            <ArrowLeft size={14} />
+          <Button onClick={onBack} className="gap-1.5">
+            <ArrowLeft aria-hidden />
             Back to library
-          </button>
+          </Button>
           {confirmingDelete ? (
             <>
-              <span className="text-xs text-muted-foreground">
+              <span className="text-caption text-ink-2">
                 {isErrored ? "Delete?" : "Cancel ingestion and delete?"}
               </span>
-              <button
-                onClick={() => deleteMutation.mutate()}
-                disabled={deleteMutation.isPending}
-                className="rounded-md bg-red-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-red-700 disabled:opacity-50"
-              >
+              <Button variant="danger" onClick={() => deleteMutation.mutate()} disabled={deleteMutation.isPending}>
                 {deleteMutation.isPending ? "Deleting…" : "Confirm delete"}
-              </button>
-              <button
-                onClick={() => setConfirmingDelete(false)}
-                className="rounded-md border border-border px-3 py-1.5 text-sm text-foreground transition-colors hover:bg-accent"
-              >
-                Keep
-              </button>
+              </Button>
+              <Button onClick={() => setConfirmingDelete(false)}>Keep</Button>
             </>
           ) : (
-            <button
-              onClick={() => setConfirmingDelete(true)}
-              className="flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-3 py-1.5 text-sm font-medium text-red-700 transition-colors hover:bg-red-100 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300 dark:hover:bg-red-900/50"
-            >
-              <Trash2 size={14} />
+            <Button onClick={() => setConfirmingDelete(true)} className="gap-1.5 text-negative-fg hover:border-negative/40">
+              <Trash2 aria-hidden />
               {isErrored ? "Delete" : "Cancel & delete"}
-            </button>
+            </Button>
           )}
         </div>
       </div>
