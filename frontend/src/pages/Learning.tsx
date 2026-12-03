@@ -1,10 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { BookPlus, Plus, SlidersHorizontal, Trash2 } from "lucide-react"
+import { BookPlus, Plus, SlidersHorizontal, Trash2, X } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 import { useSearchParams, useLocation } from "react-router-dom"
 import { toast } from "sonner"
 
+import { Button } from "@/components/ui/button"
+import { Chip } from "@/components/ui/chip"
+import { EmptyState } from "@/components/ui/empty-state"
+import { Notice } from "@/components/ui/notice"
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
 import { Skeleton } from "@/components/ui/skeleton"
+import { cn } from "@/lib/utils"
 import {
   Dialog,
   DialogContent,
@@ -64,23 +70,7 @@ function LoadingSkeleton() {
   )
 }
 
-function EmptyState({ onAdd }: { onAdd: () => void }) {
-  return (
-    <div className="flex flex-col items-center justify-center py-24 text-center">
-      <BookPlus size={48} className="mb-4 text-muted-foreground/50" />
-      <h2 className="mb-1 text-lg font-semibold text-foreground">No books yet</h2>
-      <p className="mb-6 text-sm text-muted-foreground">
-        Add a PDF or YouTube video to get started.
-      </p>
-      <button
-        onClick={onAdd}
-        className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-      >
-        Add your first document
-      </button>
-    </div>
-  )
-}
+const ACTIVE_TOGGLE = "border-action bg-action/10 text-ink-1"
 
 export default function Learning() {
   const activeDocumentId = useAppStore((s) => s.activeDocumentId)
@@ -161,6 +151,7 @@ export default function Learning() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [selectMode, setSelectMode] = useState(false)
   const [bulkConfirm, setBulkConfirm] = useState(false)
+  const [railSheetOpen, setRailSheetOpen] = useState(false)
 
   const kind = selectedTypes.size > 0 ? [...selectedTypes].join(",") : undefined
   const format = selectedFormats.size > 0 ? [...selectedFormats].join(",") : undefined
@@ -455,117 +446,130 @@ export default function Learning() {
   const total = pageData?.total ?? 0
   const totalPages = Math.ceil(total / PAGE_SIZE)
   const searchActive = search.trim().length > 0
+  const activeFilterCount = (selectedCollectionId ? 1 : 0) + (tagFilter ? 1 : 0)
+
+  function clearTag() {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      next.delete("tag")
+      return next
+    })
+    setPage(1)
+  }
+
+  // The rails: beside the grid on a wide window, in a sheet on a narrow one.
+  const rails = (
+    <>
+      <LibraryCollectionsRail
+        selectedId={selectedCollectionId}
+        onSelect={(id) => {
+          handleCollectionSelect(id)
+          setRailSheetOpen(false)
+        }}
+      />
+      <LibraryTagRail
+        activeTag={tagFilter}
+        onSelect={(tag) => {
+          setSearchParams((prev) => {
+            const next = new URLSearchParams(prev)
+            if (tag) next.set("tag", tag)
+            else next.delete("tag")
+            return next
+          })
+          setPage(1)
+          setRailSheetOpen(false)
+        }}
+      />
+    </>
+  )
+
+  const filtersLabel = (
+    <>
+      <SlidersHorizontal aria-hidden />
+      Filters
+      {activeFilterCount > 0 && <span className="tabular-nums text-ink-2">{activeFilterCount}</span>}
+    </>
+  )
 
   return (
-    <div className="flex h-full flex-col gap-4 p-6">
-      <div className="flex flex-wrap items-center gap-3">
+    <div className="flex h-full flex-col gap-4 p-4 sm:p-6">
+      <div className="flex flex-wrap items-center gap-2 sm:gap-3">
         <SearchBar value={search} onChange={setSearch} />
         {!searchActive && (
           <>
             <SortSelect value={sort} onChange={handleSortChange} />
             <ViewToggle value={libraryView} onChange={setLibraryView} />
-            <button
+            <Button
+              size="md"
+              aria-pressed={libraryFiltersOpen}
               onClick={() => setLibraryFiltersOpen(!libraryFiltersOpen)}
-              className={`flex items-center gap-1.5 rounded-md border px-3 py-2 text-sm font-medium transition-colors ${
-                libraryFiltersOpen
-                  ? "border-primary bg-primary/10 text-primary"
-                  : "border-border bg-background text-foreground hover:bg-accent"
-              }`}
               title={libraryFiltersOpen ? "Hide filters" : "Show filters"}
+              className={cn("hidden gap-1.5 px-3 sm:inline-flex", libraryFiltersOpen && ACTIVE_TOGGLE)}
             >
-              <SlidersHorizontal size={14} />
-              Filters
-              {(() => {
-                const active = (selectedCollectionId ? 1 : 0) + (tagFilter ? 1 : 0)
-                return active > 0 ? (
-                  <span className="ml-0.5 rounded-full bg-primary/20 px-1.5 text-[10px] font-semibold text-primary">
-                    {active}
-                  </span>
-                ) : null
-              })()}
-            </button>
+              {filtersLabel}
+            </Button>
+            <Button size="md" onClick={() => setRailSheetOpen(true)} className="gap-1.5 px-3 sm:hidden">
+              {filtersLabel}
+            </Button>
           </>
         )}
-        <button
+        <Button
+          size="md"
+          aria-pressed={selectMode}
           onClick={() => {
             setSelectMode((v) => !v)
             setSelectedIds(new Set())
           }}
-          className={`rounded-md border px-3 py-2 text-sm font-medium transition-colors ${
-            selectMode
-              ? "border-primary bg-primary/10 text-primary"
-              : "border-border bg-background text-foreground hover:bg-accent"
-          }`}
+          className={cn("px-3", selectMode && ACTIVE_TOGGLE)}
         >
           Select
-        </button>
-        <button
-          onClick={() => setUploadOpen()}
-          className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-        >
-          <Plus size={14} />
+        </Button>
+        <Button variant="primary" size="md" onClick={() => setUploadOpen()} className="gap-1.5 px-3">
+          <Plus aria-hidden />
           Add Content
-        </button>
+        </Button>
       </div>
+
+      <Sheet open={railSheetOpen} onOpenChange={setRailSheetOpen}>
+        <SheetContent side="left" className="flex w-80 max-w-[85vw] flex-col gap-3 overflow-y-auto bg-rail p-4 pt-12">
+          <SheetTitle className="sr-only">Filters</SheetTitle>
+          {rails}
+        </SheetContent>
+      </Sheet>
 
       {/* Active filters -- always rendered when anything is active so the
           collection/tag selection is obvious without opening the filter rail.
           Each chip is clickable to clear; "Clear all" appears once both
           dimensions are filled. */}
       {(tagFilter || selectedCollectionId) && (
-        <div className="flex flex-wrap items-center gap-2 rounded-md border border-primary/30 bg-primary/5 px-3 py-2">
-          <span className="text-xs font-medium uppercase tracking-wide text-primary/80">
-            Filtered:
-          </span>
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-hairline bg-sunken px-3 py-2">
+          <span className="lum-eyebrow">Filtered</span>
           {selectedCollectionId && (
-            <button
-              onClick={() => handleCollectionSelect(null)}
-              className="flex items-center gap-1.5 rounded-full bg-background px-2.5 py-0.5 text-xs font-medium text-foreground hover:bg-accent ring-1 ring-border"
-              title="Clear collection filter"
-            >
-              <span
-                className="h-2 w-2 shrink-0 rounded-full"
-                style={{ backgroundColor: activeCollectionMeta?.color ?? "#888" }}
-              />
-              <span className="truncate max-w-[14rem]">
-                {activeCollectionMeta?.name ?? "Collection"}
-              </span>
-              <span className="text-muted-foreground">×</span>
-            </button>
+            <Chip selected onClick={() => handleCollectionSelect(null)} tip="Clear collection filter" className="h-6 px-2.5 text-caption">
+              {activeCollectionMeta?.color && (
+                <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: activeCollectionMeta.color }} />
+              )}
+              <span className="max-w-56 truncate">{activeCollectionMeta?.name ?? "Collection"}</span>
+              <X aria-hidden />
+            </Chip>
           )}
           {tagFilter && (
-            <button
-              onClick={() => {
-                setSearchParams((prev) => {
-                  const next = new URLSearchParams(prev)
-                  next.delete("tag")
-                  return next
-                })
-                setPage(1)
-              }}
-              className="flex items-center gap-1.5 rounded-full bg-background px-2.5 py-0.5 text-xs font-medium text-foreground hover:bg-accent ring-1 ring-border"
-              title="Clear tag filter"
-            >
-              <span className="text-muted-foreground">#</span>
-              <span className="truncate max-w-[14rem]">{tagFilter}</span>
-              <span className="text-muted-foreground">×</span>
-            </button>
+            <Chip selected onClick={clearTag} tip="Clear tag filter" className="h-6 px-2.5 text-caption">
+              <span className="max-w-56 truncate">#{tagFilter}</span>
+              <X aria-hidden />
+            </Chip>
           )}
           {tagFilter && selectedCollectionId && (
-            <button
+            <Button
+              variant="ghost"
               onClick={() => {
                 handleCollectionSelect(null)
-                setSearchParams((prev) => {
-                  const next = new URLSearchParams(prev)
-                  next.delete("tag")
-                  return next
-                })
-                setPage(1)
+                clearTag()
               }}
-              className="ml-auto text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+              className="ml-auto h-6 px-2 text-caption"
             >
               Clear all
-            </button>
+            </Button>
           )}
         </div>
       )}
@@ -574,26 +578,7 @@ export default function Learning() {
         <SearchPanel query={search} onDocumentClick={handleDocumentClick} />
       ) : (
         <div className={libraryFiltersOpen ? "flex gap-4 items-start" : "contents"}>
-          {libraryFiltersOpen && (
-            <div className="flex w-56 shrink-0 flex-col gap-3">
-              <LibraryCollectionsRail
-                selectedId={selectedCollectionId}
-                onSelect={handleCollectionSelect}
-              />
-              <LibraryTagRail
-                activeTag={tagFilter}
-                onSelect={(tag) => {
-                  setSearchParams((prev) => {
-                    const next = new URLSearchParams(prev)
-                    if (tag) next.set("tag", tag)
-                    else next.delete("tag")
-                    return next
-                  })
-                  setPage(1)
-                }}
-              />
-            </div>
-          )}
+          {libraryFiltersOpen && <div className="hidden w-56 shrink-0 flex-col gap-3 sm:flex">{rails}</div>}
           <div className={libraryFiltersOpen ? "flex-1 min-w-0 flex flex-col gap-4" : "contents"}>
           <FilterBar
             selected={selectedTypes}
@@ -608,27 +593,29 @@ export default function Learning() {
           {isLoading && libraryView === "grid" ? (
             <LoadingSkeleton />
           ) : isSuccess && total === 0 && !tagFilter && !filtered && !selectedCollectionId ? (
-            <EmptyState onAdd={() => setUploadOpen()} />
+            <EmptyState
+              icon={BookPlus}
+              title="No books yet"
+              hint="Add a PDF or YouTube video to get started."
+              className="py-24"
+              action={
+                <Button variant="primary" size="md" onClick={() => setUploadOpen()}>
+                  Add your first document
+                </Button>
+              }
+            />
           ) : (
             <>
               {/* Bulk select header */}
               {selectMode && (
-                <div className="flex items-center gap-3 rounded-lg border border-border bg-muted/50 px-3 py-2 text-sm">
-                  <span className="text-muted-foreground">
-                    {selectedIds.size} selected
-                  </span>
-                  <button
-                    onClick={handleSelectAll}
-                    className="text-primary hover:text-primary/80 text-xs"
-                  >
+                <div className="flex items-center gap-2 rounded-lg border border-hairline bg-sunken px-3 py-1.5 text-ui">
+                  <span className="mr-1 tabular-nums text-ink-2">{selectedIds.size} selected</span>
+                  <Button variant="ghost" onClick={handleSelectAll} className="h-7 px-2 text-caption">
                     Select all
-                  </button>
-                  <button
-                    onClick={handleDeselectAll}
-                    className="text-muted-foreground hover:text-foreground text-xs"
-                  >
+                  </Button>
+                  <Button variant="ghost" onClick={handleDeselectAll} className="h-7 px-2 text-caption">
                     Deselect all
-                  </button>
+                  </Button>
                 </div>
               )}
 
@@ -661,7 +648,7 @@ export default function Learning() {
                     ? "Results"
                     : "All documents"}
                   {total > 0 && (
-                    <span className="ml-2 font-normal normal-case text-muted-foreground/60">
+                    <span className="ml-2 font-normal normal-case text-ink-3">
                       ({total})
                     </span>
                   )}
@@ -675,17 +662,11 @@ export default function Learning() {
                     onRetry={() => void refetch()}
                   />
                 ) : isError ? (
-                  <div className="flex items-center gap-3 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
-                    <span className="flex-1">Could not load library. Check that the backend is running.</span>
-                    <button
-                      onClick={() => void refetch()}
-                      className="rounded border border-amber-300 bg-white px-3 py-1 text-xs text-amber-700 hover:bg-amber-50 dark:border-amber-800 dark:bg-transparent dark:text-amber-300 dark:hover:bg-amber-900/40"
-                    >
-                      Retry
-                    </button>
-                  </div>
+                  <Notice action={<Button onClick={() => void refetch()}>Retry</Button>}>
+                    Could not load library. Check that the backend is running.
+                  </Notice>
                 ) : items.length === 0 ? (
-                  <div className="py-8 text-center text-sm text-muted-foreground">
+                  <div className="py-8 text-center text-body text-ink-2">
                     {favoriteOnly ? (
                       <p>No favorite documents yet. Star any document in your library to access it quickly here.</p>
                     ) : tagFilter ? (
@@ -693,7 +674,7 @@ export default function Learning() {
                     ) : selectedCollectionId ? (
                       <>
                         <p>No documents in this collection yet.</p>
-                        <p className="mt-1 text-xs text-muted-foreground/80">
+                        <p className="mt-1 text-caption text-ink-3">
                           Add one from any DocumentCard&apos;s <span className="font-semibold">⋯</span> menu, or drag a card onto the collection in the rail.
                         </p>
                       </>
@@ -721,23 +702,15 @@ export default function Learning() {
               {/* Pagination */}
               {totalPages > 1 && (
                 <div className="flex items-center justify-center gap-2 pt-2">
-                  <button
-                    disabled={page === 1}
-                    onClick={() => setPage((p) => p - 1)}
-                    className="rounded-md border border-border px-3 py-1.5 text-sm disabled:opacity-40 hover:bg-accent"
-                  >
+                  <Button disabled={page === 1} onClick={() => setPage((p) => p - 1)}>
                     Prev
-                  </button>
-                  <span className="text-sm text-muted-foreground">
+                  </Button>
+                  <span className="text-ui tabular-nums text-ink-2">
                     {page} / {totalPages}
                   </span>
-                  <button
-                    disabled={page >= totalPages}
-                    onClick={() => setPage((p) => p + 1)}
-                    className="rounded-md border border-border px-3 py-1.5 text-sm disabled:opacity-40 hover:bg-accent"
-                  >
+                  <Button disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>
                     Next
-                  </button>
+                  </Button>
                 </div>
               )}
             </>
@@ -748,15 +721,12 @@ export default function Learning() {
 
       {/* Bulk action bar */}
       {selectMode && selectedIds.size > 0 && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 rounded-xl border border-border bg-card px-5 py-3 shadow-lg">
-          <span className="text-sm font-medium">{selectedIds.size} selected</span>
-          <button
-            onClick={handleBulkDelete}
-            className="flex items-center gap-1.5 rounded-md bg-destructive px-3 py-1.5 text-sm font-medium text-destructive-foreground hover:bg-destructive/90"
-          >
-            <Trash2 size={13} />
+        <div className="fixed bottom-16 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-xl border border-hairline bg-raised px-4 py-2.5 shadow-overlay sm:bottom-4">
+          <span className="text-body font-medium tabular-nums text-ink-1">{selectedIds.size} selected</span>
+          <Button variant="danger" onClick={handleBulkDelete} className="gap-1.5">
+            <Trash2 aria-hidden />
             Delete ({selectedIds.size})
-          </button>
+          </Button>
         </div>
       )}
 
@@ -773,19 +743,10 @@ export default function Learning() {
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <button
-              onClick={() => setBulkConfirm(false)}
-              className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-accent"
-            >
-              Cancel
-            </button>
-            <button
-              onClick={handleConfirmBulkDelete}
-              disabled={bulkDeleteMutation.isPending}
-              className="rounded-md bg-destructive px-3 py-1.5 text-sm font-medium text-destructive-foreground hover:bg-destructive/90 disabled:opacity-60"
-            >
+            <Button onClick={() => setBulkConfirm(false)}>Cancel</Button>
+            <Button variant="danger" onClick={handleConfirmBulkDelete} disabled={bulkDeleteMutation.isPending}>
               {bulkDeleteMutation.isPending ? "Deleting..." : "Delete"}
-            </button>
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
