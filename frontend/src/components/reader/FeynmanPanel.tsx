@@ -13,6 +13,10 @@
 import { useEffect, useRef, useState } from "react"
 import { Brain, ChevronDown, Loader2, Send, X } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { Badge } from "@/components/ui/badge"
+import { Button, IconButton } from "@/components/ui/button"
+import { Notice } from "@/components/ui/notice"
+import { SegmentedControl } from "@/components/ui/segmented-control"
 import { Skeleton } from "@/components/ui/skeleton"
 import { VoiceRecordButton } from "@/components/VoiceRecordButton"
 import { MarkdownRenderer } from "@/components/MarkdownRenderer"
@@ -422,37 +426,27 @@ export function FeynmanPanel({
 
   return (
     <div data-testid="docked-feynman" className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
+      <div className="flex items-center justify-between gap-2 border-b border-hairline px-3 py-2">
         <div className="flex min-w-0 items-center gap-1.5">
-          <Brain size={14} className="text-primary" />
-          <p className="truncate text-sm font-semibold text-foreground">
+          <Brain aria-hidden size={14} className="text-mode-explain" />
+          <p className="truncate text-body font-semibold text-ink-1">
             Feynman: {concept}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
-          <div className="flex gap-0.5 rounded-md bg-muted p-0.5 text-[11px]">
-            {(["chat", "history"] as const).map((tab) => (
-              <button
-                key={tab}
-                onClick={() => setActiveTab(tab)}
-                className={cn(
-                  "rounded px-2 py-0.5 font-medium capitalize transition-colors",
-                  activeTab === tab
-                    ? "bg-background text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {tab}
-              </button>
-            ))}
-          </div>
-          <button
-            onClick={onClose}
-            aria-label="Close the Feynman session"
-            className="text-muted-foreground hover:text-foreground"
-          >
-            <X size={15} />
-          </button>
+          <SegmentedControl
+            label="Feynman view"
+            value={activeTab}
+            onChange={setActiveTab}
+            options={[
+              { value: "chat", label: "Chat" },
+              { value: "history", label: "History" },
+            ]}
+            className="[&_[role=radio]]:h-6 [&_[role=radio]]:px-2 [&_[role=radio]]:text-caption"
+          />
+          <IconButton label="Close the Feynman session" tooltip={false} onClick={onClose} className="size-7">
+            <X />
+          </IconButton>
         </div>
       </div>
 
@@ -460,15 +454,16 @@ export function FeynmanPanel({
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             {/* The reference the learner explains from. One column, so it
                 collapses instead of sitting beside the chat. */}
-            <div className="shrink-0 border-b border-border">
-              <button
+            <div className="shrink-0 border-b border-hairline">
+              <Button
+                variant="ghost"
                 onClick={() => setReferenceOpen((v) => !v)}
                 aria-expanded={referenceOpen}
-                className="flex w-full items-center justify-between px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground hover:text-foreground"
+                className="lum-eyebrow h-8 w-full justify-between rounded-none px-3 [&_svg]:size-3.5"
               >
                 Section reference
-                <ChevronDown size={13} className={referenceOpen ? "" : "-rotate-90"} />
-              </button>
+                <ChevronDown aria-hidden className={referenceOpen ? "" : "-rotate-90"} />
+              </Button>
               {referenceOpen && (
                 <div className="max-h-40 overflow-auto px-3 pb-3">
                   {summaryLoading ? (
@@ -497,9 +492,7 @@ export function FeynmanPanel({
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               {/* Error banner */}
               {sessionError && (
-                <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800">
-                  {sessionError}
-                </div>
+                <Notice className="rounded-none border-x-0 border-t-0 px-4 text-caption">{sessionError}</Notice>
               )}
 
               {/* Messages area */}
@@ -554,12 +547,9 @@ export function FeynmanPanel({
 
                   {/* See model explanation button (only when concept + sectionId present) */}
                   {concept && sectionId && !showModelExplanation && (
-                    <button
-                      onClick={() => void handleFetchModelExplanation()}
-                      className="mt-3 mr-2 rounded-md border border-primary px-4 py-1.5 text-xs font-medium text-primary hover:bg-primary/10"
-                    >
+                    <Button onClick={() => void handleFetchModelExplanation()} className="mr-2 mt-3">
                       See model explanation
-                    </button>
+                    </Button>
                   )}
 
                   {/* Model explanation panel */}
@@ -576,20 +566,20 @@ export function FeynmanPanel({
                         </div>
                       ) : diffSegments.length > 0 ? (
                         <>
-                          <div className="mb-2 flex gap-3 text-xs text-muted-foreground">
-                            <span><span className="inline-block h-2 w-2 rounded-full bg-green-500 mr-1" />shared</span>
-                            <span><span className="inline-block h-2 w-2 rounded-full bg-red-400 mr-1" />model only</span>
-                            <span><span className="inline-block h-2 w-2 rounded-full bg-blue-400 mr-1" />you only</span>
+                          <div className="mb-2 flex gap-3 text-caption text-ink-2">
+                            <span><span aria-hidden className="mr-1 inline-block size-2 rounded-full bg-positive" />shared</span>
+                            <span><span aria-hidden className="mr-1 inline-block size-2 rounded-full bg-negative" />model only</span>
+                            <span><span aria-hidden className="mr-1 inline-block size-2 rounded-full bg-info" />you only</span>
                           </div>
-                          <p className="text-xs leading-relaxed">
+                          <p className="text-caption leading-relaxed">
                             {diffSegments.map((seg, idx) => (
                               <span
                                 key={idx}
                                 className={cn(
-                                  "rounded px-0.5",
-                                  seg.kind === "shared" && "bg-green-100 text-green-900",
-                                  seg.kind === "model_only" && "bg-red-100 text-red-900",
-                                  seg.kind === "user_only" && "bg-blue-100 text-blue-900",
+                                  "rounded-sm px-0.5",
+                                  seg.kind === "shared" && "bg-positive-soft text-positive-fg",
+                                  seg.kind === "model_only" && "bg-negative-soft text-negative-fg",
+                                  seg.kind === "user_only" && "bg-info-soft text-info-fg",
                                 )}
                               >
                                 {seg.text}.{" "}
@@ -606,15 +596,11 @@ export function FeynmanPanel({
                           )}
                           <div className="mt-3 flex gap-2">
                             {!noteSaved ? (
-                              <button
-                                onClick={() => void handleSaveNote()}
-                                disabled={savingNote}
-                                className="rounded-md border border-border px-3 py-1 text-xs font-medium text-foreground hover:bg-muted disabled:opacity-50"
-                              >
+                              <Button onClick={() => void handleSaveNote()} disabled={savingNote} className="h-7 px-3 text-caption">
                                 {savingNote ? "Saving..." : "Save as note"}
-                              </button>
+                              </Button>
                             ) : (
-                              <span className="text-xs text-green-700">Note saved</span>
+                              <span role="status" className="text-caption text-positive-fg">Note saved</span>
                             )}
                           </div>
                         </>
@@ -624,37 +610,30 @@ export function FeynmanPanel({
                     </div>
                   )}
 
-                  <button
-                    onClick={onClose}
-                    className="mt-3 rounded-md bg-primary px-4 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
-                  >
+                  <Button variant="primary" onClick={onClose} className="mt-3">
                     Done
-                  </button>
+                  </Button>
                 </div>
               ) : (
                 <>
                   {/* Complete button (shown after >= 2 learner turns) */}
                   {learnerTurnCount >= 2 && !completeResult && (
-                    <div className="border-t border-border px-4 py-2">
-                      <button
-                        onClick={() => void handleComplete()}
-                        disabled={completing || sending}
-                        className="w-full rounded-md border border-primary px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/10 disabled:opacity-50"
-                      >
+                    <div className="border-t border-hairline px-4 py-2">
+                      <Button onClick={() => void handleComplete()} disabled={completing || sending} className="w-full gap-1">
                         {completing ? (
-                          <span className="flex items-center justify-center gap-1">
-                            <Loader2 size={11} className="animate-spin" />
+                          <>
+                            <Loader2 aria-hidden className="animate-spin" />
                             Generating flashcards...
-                          </span>
+                          </>
                         ) : (
                           "Complete session and generate flashcards"
                         )}
-                      </button>
+                      </Button>
                     </div>
                   )}
 
                   {/* Chat input */}
-                  <div className="border-t border-border p-3">
+                  <div className="border-t border-hairline p-3">
                     <div className="flex gap-2">
                       <textarea
                         value={inputText}
@@ -668,7 +647,8 @@ export function FeynmanPanel({
                         placeholder="Type your explanation... (Enter to send, Shift+Enter for newline)"
                         disabled={sending || sessionLoading || !!sessionError}
                         rows={3}
-                        className="flex-1 resize-none rounded-md border border-border bg-background px-2 py-1.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
+                        aria-label="Your explanation"
+                        className="flex-1 resize-none rounded-md border border-hairline bg-raised px-2 py-1.5 text-body text-ink-1 placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-focus disabled:opacity-50"
                       />
                       <div className="flex flex-col gap-1.5 self-end">
                         <VoiceRecordButton
@@ -680,14 +660,14 @@ export function FeynmanPanel({
                           }}
                           title="Speak your explanation (Whisper)"
                         />
-                        <button
+                        <IconButton
+                          label="Send message"
+                          variant="primary"
                           onClick={() => void handleSend()}
                           disabled={sending || !inputText.trim() || sessionLoading || !!sessionError}
-                          className="flex h-8 w-8 items-center justify-center rounded-md bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-                          aria-label="Send message"
                         >
-                          {sending ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
-                        </button>
+                          {sending ? <Loader2 className="animate-spin" /> : <Send />}
+                        </IconButton>
                       </div>
                     </div>
                   </div>
@@ -724,16 +704,7 @@ export function FeynmanPanel({
                         {new Date(item.created_at).toLocaleDateString()}
                       </p>
                     </div>
-                    <span
-                      className={cn(
-                        "rounded-full px-2 py-0.5 text-xs font-medium",
-                        item.status === "complete"
-                          ? "bg-green-100 text-green-700"
-                          : "bg-amber-100 text-amber-700",
-                      )}
-                    >
-                      {item.status}
-                    </span>
+                    <Badge variant={item.status === "complete" ? "positive" : "caution"}>{item.status}</Badge>
                   </div>
                 ))}
               </div>

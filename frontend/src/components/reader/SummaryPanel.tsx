@@ -4,7 +4,11 @@ import { useEffect, useState } from "react"
 import { MarkdownRenderer } from "@/components/MarkdownRenderer"
 import { apiFetch, apiGet } from "@/lib/apiClient"
 import { modelUnavailableMessage } from "@/lib/engineModes"
-import { cn } from "@/lib/utils"
+import { Button } from "@/components/ui/button"
+import { Notice } from "@/components/ui/notice"
+import { SegmentedControl } from "@/components/ui/segmented-control"
+
+const FOOT_ACTION = "h-7 gap-1.5 px-2 text-caption [&_svg]:size-3"
 
 import { ConversationNotes } from "./ConversationNotes"
 import { ReferencesPanel } from "./ReferencesPanel"
@@ -139,28 +143,17 @@ export function SummaryPanel({ documentId, form }: SummaryPanelProps) {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="mb-4 flex flex-wrap gap-1 rounded-md bg-muted p-1">
-        {allTabs.map((tab) => (
-          <button
-            key={tab.mode}
-            onClick={() => setActiveTab(tab.mode)}
-            className={cn(
-              "flex-1 rounded py-1.5 text-xs font-medium transition-colors",
-              activeTab === tab.mode
-                ? "bg-background text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      <SegmentedControl
+        label="Insight"
+        value={activeTab}
+        onChange={setActiveTab}
+        options={allTabs.map((tab) => ({ value: tab.mode, label: tab.label }))}
+        className="mb-4 flex w-full"
+      />
 
       <div className="flex-1 overflow-auto">
         {summaryError && activeTab !== "references" && (
-          <div className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
-            {summaryError}
-          </div>
+          <Notice className="mb-3 text-caption">{summaryError}</Notice>
         )}
         {activeTab === "references" ? (
           <ReferencesPanel documentId={documentId} />
@@ -188,8 +181,8 @@ export function SummaryPanel({ documentId, form }: SummaryPanelProps) {
             </div>
             {!isStreaming && (
               <div className="flex items-center gap-3 pt-2">
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
                   title="Copy summary to clipboard"
                   onClick={() => {
                     if (!currentSummary) return
@@ -197,36 +190,29 @@ export function SummaryPanel({ documentId, form }: SummaryPanelProps) {
                     setCopied(true)
                     setTimeout(() => setCopied(false), 2000)
                   }}
-                  className="flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
+                  className={FOOT_ACTION}
                 >
-                  {copied ? (
-                    <Check size={12} className="text-green-500" />
-                  ) : (
-                    <Copy size={12} />
-                  )}
+                  {copied ? <Check aria-hidden className="text-positive" /> : <Copy aria-hidden />}
                   {copied ? "Copied" : "Copy"}
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  variant="ghost"
                   title="Regenerate summary (uses LLM -- may take a moment)"
                   onClick={() => void generateSummary(activeTab as SummaryMode, true)}
-                  className="flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
+                  className={FOOT_ACTION}
                 >
-                  <RefreshCw size={12} />
+                  <RefreshCw aria-hidden />
                   Regenerate
-                </button>
+                </Button>
               </div>
             )}
           </div>
         ) : (
           <div className="flex flex-col gap-3">
-            <p className="text-sm text-muted-foreground">No summary yet.</p>
-            <button
-              onClick={() => void generateSummary(activeTab as SummaryMode)}
-              className="self-start rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-            >
+            <p className="text-body text-ink-2">No summary yet.</p>
+            <Button variant="primary" size="md" onClick={() => void generateSummary(activeTab as SummaryMode)} className="self-start">
               Generate Summary
-            </button>
+            </Button>
           </div>
         )}
       </div>

@@ -2,6 +2,11 @@ import { Check, Loader2, Terminal, X } from "lucide-react"
 import { useRef, useState } from "react"
 
 import { ApiError, apiPost, request } from "@/lib/apiClient"
+import { Button, IconButton } from "@/components/ui/button"
+import { Notice } from "@/components/ui/notice"
+import { cn } from "@/lib/utils"
+
+const SMALL = "h-6 gap-1 px-2 text-caption [&_svg]:size-2.5"
 
 interface CodeExecuteResult {
   stdout: string
@@ -108,67 +113,56 @@ export function PredictPanel({ sectionId: _sectionId, documentId, preview }: Pre
 
   if (!predictOpen) {
     return (
-      <button
-        onClick={() => setPredictOpen(true)}
-        title="Predict the output before running"
-        className="mt-1.5 flex items-center gap-1 rounded border border-border px-2 py-0.5 text-xs text-muted-foreground hover:border-primary hover:text-primary"
-      >
-        <Terminal size={10} />
+      <Button onClick={() => setPredictOpen(true)} title="Predict the output before running" className={cn(SMALL, "mt-1.5")}>
+        <Terminal aria-hidden />
         Predict
-      </button>
+      </Button>
     )
   }
 
   return (
-    <div className="mt-2 flex flex-col gap-2 rounded-md border border-border bg-muted/30 p-2">
+    <div className="mt-2 flex flex-col gap-2 rounded-md border border-hairline bg-sunken p-2">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-medium text-foreground">What will this output?</span>
-        <button
+        <span className="text-caption font-medium text-ink-1">What will this output?</span>
+        <IconButton
+          label="Close predict panel"
+          tooltip={false}
           onClick={() => { setPredictOpen(false); setRunResult(null); setRunError(null); setCreateCardOpen(false); setCreateSuccess(false) }}
-          className="text-muted-foreground hover:text-foreground"
-          aria-label="Close predict panel"
+          className="size-6 [&_svg]:size-3"
         >
-          <X size={12} />
-        </button>
+          <X />
+        </IconButton>
       </div>
 
       <textarea
         value={expectedOutput}
         onChange={(e) => setExpectedOutput(e.target.value)}
         placeholder="Type your prediction..."
+        aria-label="Your prediction"
         rows={2}
-        className="w-full resize-none rounded border border-border bg-background px-2 py-1 font-mono text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+        className="w-full resize-none rounded-sm border border-hairline bg-raised px-2 py-1 font-mono text-caption text-ink-1 placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-focus"
       />
 
       <div className="flex gap-2">
-        <button
-          onClick={() => void handleRunAndCompare()}
-          disabled={isRunning}
-          className="flex items-center gap-1 rounded bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-        >
-          {isRunning && <Loader2 size={10} className="animate-spin" />}
+        <Button variant="primary" onClick={() => void handleRunAndCompare()} disabled={isRunning} className={SMALL}>
+          {isRunning && <Loader2 aria-hidden className="animate-spin" />}
           {isRunning ? "Running..." : "Run and Compare"}
-        </button>
+        </Button>
         {isRunning && (
-          <button
-            onClick={handleKill}
-            className="rounded border border-destructive px-2.5 py-1 text-xs text-destructive hover:bg-destructive/10"
-          >
+          <Button onClick={handleKill} className={cn(SMALL, "text-danger hover:border-danger/40")}>
             Kill
-          </button>
+          </Button>
         )}
       </div>
 
       {runError && (
-        <div className="rounded border border-destructive/40 bg-destructive/10 px-2 py-1 text-xs text-destructive">
+        <Notice
+          tone="negative"
+          className="px-2 py-1 text-caption"
+          action={<Button onClick={() => void handleRunAndCompare()} className={SMALL}>Retry</Button>}
+        >
           {runError}
-          <button
-            onClick={() => void handleRunAndCompare()}
-            className="ml-2 underline hover:no-underline"
-          >
-            Retry
-          </button>
-        </div>
+        </Notice>
       )}
 
       {runResult && (
@@ -192,16 +186,16 @@ export function PredictPanel({ sectionId: _sectionId, documentId, preview }: Pre
           {runResult.prediction_correct !== null && (
             <>
               {runResult.prediction_correct ? (
-                <div className="flex items-center gap-1.5 rounded border border-green-400/40 bg-green-50 px-2 py-1 text-xs text-green-700 dark:bg-green-950/40 dark:text-green-300">
-                  <Check size={12} />
+                <div role="status" className="flex items-center gap-1.5 rounded-sm border border-positive/40 bg-positive-soft px-2 py-1 text-caption text-positive-fg">
+                  <Check aria-hidden size={12} />
                   Your prediction was correct!
                 </div>
               ) : (
                 <div className="flex flex-col gap-1.5">
-                  <div className="rounded border border-amber-400/40 bg-amber-50 px-2 py-1 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+                  <div role="status" className="rounded-sm border border-caution/40 bg-caution-soft px-2 py-1 text-caption text-caution-fg">
                     Your prediction was wrong.
                     {runResult.prediction_diff && (
-                      <pre className="mt-1 overflow-auto font-mono text-xs text-amber-900 dark:text-amber-200">
+                      <pre className="mt-1 overflow-auto font-mono text-caption">
                         {runResult.prediction_diff}
                       </pre>
                     )}
@@ -210,38 +204,29 @@ export function PredictPanel({ sectionId: _sectionId, documentId, preview }: Pre
                   {!createSuccess && (
                     <div className="flex flex-col gap-1">
                       {!createCardOpen ? (
-                        <button
-                          onClick={() => setCreateCardOpen(true)}
-                          className="self-start rounded border border-border px-2.5 py-1 text-xs text-muted-foreground hover:border-primary hover:text-primary"
-                        >
+                        <Button onClick={() => setCreateCardOpen(true)} className={cn(SMALL, "self-start")}>
                           Create flashcard from this mistake?
-                        </button>
+                        </Button>
                       ) : (
                         <div className="flex flex-col gap-1">
                           {createError && (
-                            <p className="text-xs text-destructive">{createError}</p>
+                            <p role="alert" className="text-caption text-negative-fg">{createError}</p>
                           )}
                           <div className="flex gap-2">
-                            <button
-                              onClick={() => void handleCreateFlashcard()}
-                              className="flex items-center gap-1 rounded bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90"
-                            >
-                              <Check size={10} />
+                            <Button variant="primary" onClick={() => void handleCreateFlashcard()} className={SMALL}>
+                              <Check aria-hidden />
                               Create Flashcard
-                            </button>
-                            <button
-                              onClick={() => { setCreateCardOpen(false); setCreateError(null) }}
-                              className="rounded border border-border px-2.5 py-1 text-xs text-muted-foreground hover:text-foreground"
-                            >
+                            </Button>
+                            <Button onClick={() => { setCreateCardOpen(false); setCreateError(null) }} className={SMALL}>
                               Cancel
-                            </button>
+                            </Button>
                           </div>
                         </div>
                       )}
                     </div>
                   )}
                   {createSuccess && (
-                    <p className="text-xs text-green-700">Flashcard created!</p>
+                    <p role="status" className="text-caption text-positive-fg">Flashcard created!</p>
                   )}
                 </div>
               )}
