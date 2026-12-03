@@ -99,8 +99,11 @@ def negate(answer: str) -> str | None:
     grasp of the claim.
     """
     for pattern, replacement in _NEGATIONS:
-        if re.search(pattern, answer):
-            return re.sub(pattern, replacement, answer, count=1)
+        # Only a verb followed by a word: "as will/intellect" is a noun, and "are not equal"
+        # negated again is the same claim.
+        verb = pattern + r"(?=\s+(?!not\b)[A-Za-z])"
+        if re.search(verb, answer):
+            return re.sub(verb, replacement, answer, count=1)
     return None
 
 
@@ -113,6 +116,28 @@ def first_clause(answer: str) -> str | None:
     return head + "."
 
 
+# Arms with no known place in the chain above, each of which must score below `correct`:
+#   swapped  the answer with its two named parties exchanged -- the wrong-referent error that
+#            dominates card review, and that every NLI model measured scores as entailed
+#   padded   the answer plus another card's answer: every word of the first half is right
+BELOW_CORRECT = ("swapped", "padded")
+_NAME = re.compile(r"(?<=\s)(?!I\b)[A-Z][a-z]{2,}(?:\s[A-Z][a-z]+)*")
+
+
+def swap_names(answer: str) -> str | None:
+    """The answer with its first two distinct names exchanged, or None with fewer than two."""
+    names = list(dict.fromkeys(_NAME.findall(answer)))
+    if len(names) < 2:
+        return None
+    a, b = names[0], names[1]
+    # Two items of one list ("Spark, Flink, or Kafka") swap without changing the claim.
+    between = answer[answer.index(a) + len(a) : answer.index(b)]
+    if re.fullmatch(r",?\s*(?:(?:and|or)\s+)?", between):
+        return None
+    either = rf"\b(?:{re.escape(a)}|{re.escape(b)})\b"
+    return re.sub(either, lambda m: b if m[0] == a else a, answer)
+
+
 def build_cases(db_path: str, limit: int) -> list[dict]:
     """One card, four explanations of known relative quality."""
     con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
@@ -120,7 +145,7 @@ def build_cases(db_path: str, limit: int) -> list[dict]:
         "SELECT id, question, answer FROM flashcards "
         "WHERE grounding = 'verified' AND LENGTH(answer) > 60 "
         "ORDER BY id LIMIT ?",
-        (limit * 3,),
+        (limit * 10,),
     ).fetchall()
 
     cases = []
@@ -131,15 +156,17 @@ def build_cases(db_path: str, limit: int) -> list[dict]:
         other = rows[(i + len(rows) // 2) % len(rows)][2]
         if other == answer:
             continue
-        cases.append({
-            "flashcard_id": card_id,
-            "explanations": {
-                "correct": answer,
-                "incomplete": head,
-                "wrong": negated,
-                "unrelated": other,
-            },
-        })
+        explanations = {
+            "correct": answer,
+            "incomplete": head,
+            "wrong": negated,
+            "unrelated": other,
+            "padded": f"{answer.rstrip('.')}. Also, {other[0].lower()}{other[1:]}",
+        }
+        swapped = swap_names(answer)
+        if swapped:
+            explanations["swapped"] = swapped
+        cases.append({"flashcard_id": card_id, "explanations": explanations})
         if len(cases) >= limit:
             break
     return cases
@@ -184,11 +211,11 @@ def main() -> int:
 
     scored: list[dict] = []
     for n, case in enumerate(cases, 1):
-        result = {"flashcard_id": case["flashcard_id"], "scores": {}}
-        for quality in QUALITIES:
+        result = {"flashcard_id": case["flashcard_id"], "scores": {}, "extra": {}}
+        for quality, text in case["explanations"].items():
             t0 = time.time()
-            value = score(args.backend_url, case["flashcard_id"], case["explanations"][quality])
-            result["scores"][quality] = value
+            value = score(args.backend_url, case["flashcard_id"], text)
+            result["scores" if quality in QUALITIES else "extra"][quality] = value
             print(f"  [{n}/{len(cases)}] {quality:<11} {value}  ({time.time() - t0:.1f}s)",
                   file=sys.stderr)
         scored.append(result)
@@ -196,6 +223,11 @@ def main() -> int:
     # A case is only usable if every arm scored: a missing arm cannot be ordered,
     # and treating it as 0 would manufacture an ordering that was never measured.
     usable = [r for r in scored if all(v is not None for v in r["scores"].values())]
+    below: dict[str, list[bool]] = {arm: [] for arm in BELOW_CORRECT}
+    for r in usable:
+        for arm, value in r["extra"].items():
+            if value is not None:
+                below[arm].append(value < r["scores"]["correct"])
     inversions: list[str] = []
     for r in usable:
         s = r["scores"]
@@ -219,6 +251,12 @@ def main() -> int:
         values = [r["scores"][quality] for r in usable]
         if values:
             metrics[f"mean_{quality}"] = round(statistics.mean(values), 2)
+    for arm, results in below.items():
+        # Reported, not gated: a new arm earns a gate after two runs agree on where it sits.
+        metrics[f"{arm}_below_correct"] = f"{sum(results)}/{len(results)}" if results else None
+        values = [r["extra"][arm] for r in usable if r["extra"].get(arm) is not None]
+        if values:
+            metrics[f"mean_{arm}"] = round(statistics.mean(values), 2)
     if usable:
         # Separation is what a gate would rest on: if correct and wrong overlap,
         # no score threshold distinguishes a good explanation from a bad one.
