@@ -4,12 +4,16 @@
 
 import { Maximize2, Minus, Plus } from "lucide-react"
 
+import { IconButton } from "@/components/ui/button"
+
 interface CameraControlsProps {
   visible: boolean
   onZoomIn: () => void
   onZoomOut: () => void
   onReset: () => void
 }
+
+const CONTROL = "bg-raised/95 shadow-sm backdrop-blur-sm"
 
 export function CameraControls({
   visible,
@@ -19,29 +23,17 @@ export function CameraControls({
 }: CameraControlsProps) {
   if (!visible) return null
   return (
-    <div className="absolute bottom-4 right-4 flex flex-col gap-1 z-10">
-      <button
-        onClick={onZoomIn}
-        className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-background/90 text-foreground shadow-sm hover:bg-accent transition-all backdrop-blur-sm"
-        title="Zoom in"
-      >
-        <Plus size={14} />
-      </button>
-      <button
-        onClick={onZoomOut}
-        className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-background/90 text-foreground shadow-sm hover:bg-accent transition-all backdrop-blur-sm"
-        title="Zoom out"
-      >
-        <Minus size={14} />
-      </button>
-      <div className="h-px bg-border/50 mx-1" />
-      <button
-        onClick={onReset}
-        className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-background/90 text-foreground shadow-sm hover:bg-accent transition-all backdrop-blur-sm"
-        title="Fit to screen"
-      >
-        <Maximize2 size={14} />
-      </button>
+    <div className="absolute bottom-4 right-4 z-10 flex flex-col gap-1 max-sm:bottom-3 max-sm:right-3">
+      <IconButton label="Zoom in" variant="secondary" onClick={onZoomIn} className={CONTROL}>
+        <Plus />
+      </IconButton>
+      <IconButton label="Zoom out" variant="secondary" onClick={onZoomOut} className={CONTROL}>
+        <Minus />
+      </IconButton>
+      <div className="mx-1 h-px bg-hairline" />
+      <IconButton label="Fit to screen" variant="secondary" onClick={onReset} className={CONTROL}>
+        <Maximize2 />
+      </IconButton>
     </div>
   )
 }

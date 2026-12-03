@@ -1,9 +1,12 @@
-// Top header bar of the Viz page: title + view-mode pills + scope
-// toggle + node/edge count badge. Pure presentation -- the parent
+// Top header bar of the Viz page: title + view-mode switch + scope
+// switch + node/edge counts. Pure presentation -- the parent
 // owns the state and passes the values + callbacks in.
 
 import type { LucideIcon } from "lucide-react"
 import type { ReactNode } from "react"
+
+import { SegmentedControl } from "@/components/ui/segmented-control"
+import { StatPill } from "@/components/ui/stat-pill"
 
 interface ViewModeOption {
   key: string
@@ -19,6 +22,8 @@ interface HeaderBarProps {
   onSelectScope: (scope: "document" | "all") => void
   graphStats: { nodeCount: number; edgeCount: number } | null
   backButton?: ReactNode
+  /** Opens the sidebar's filters in a sheet below `sm`. */
+  filtersButton?: ReactNode
 }
 
 export function HeaderBar({
@@ -29,64 +34,49 @@ export function HeaderBar({
   onSelectScope,
   graphStats,
   backButton,
+  filtersButton,
 }: HeaderBarProps) {
   return (
-    <div className="flex items-center justify-between border-b border-border bg-card/30 px-6 py-2.5 backdrop-blur-md shrink-0">
-      <div className="flex items-center gap-6">
-        {backButton}
-        <h1 className="text-xl font-bold tracking-tight text-foreground">Map</h1>
+    <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-hairline bg-canvas px-3 py-2 sm:gap-4 sm:px-6">
+      {backButton}
+      <h1 className="text-h3 font-semibold text-ink-1 max-sm:sr-only">Map</h1>
 
-        {/* View mode pills */}
-        <div className="flex items-center gap-1 rounded-full border border-border bg-muted/30 p-0.5">
-          {viewModes.map(({ key, label, icon: Icon }) => (
-            <button
-              key={key}
-              onClick={() => onSelectViewMode(key)}
-              className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-all ${
-                viewMode === key
-                  ? "bg-primary text-primary-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground hover:bg-accent/50"
-              }`}
-            >
-              <Icon size={13} />
-              {label}
-            </button>
-          ))}
-        </div>
+      {/* Below `sm` the views keep their icons; the names are for screen readers. */}
+      <SegmentedControl
+        label="Map view"
+        value={viewMode}
+        onChange={onSelectViewMode}
+        options={viewModes.map(({ key, label, icon: Icon }) => ({
+          value: key,
+          label: (
+            <>
+              <Icon />
+              <span className="max-sm:sr-only">{label}</span>
+            </>
+          ),
+        }))}
+      />
 
-        {/* Scope toggle -- hidden for Tags mode */}
-        {viewMode !== "tags" && (
-          <div className="flex items-center gap-1 rounded-full border border-border bg-muted/30 p-0.5">
-            {(["document", "all"] as const).map((s) => (
-              <button
-                key={s}
-                onClick={() => onSelectScope(s)}
-                className={`rounded-full px-3 py-1.5 text-xs font-medium transition-all ${
-                  scope === s
-                    ? "bg-secondary text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {s === "document" ? "This doc" : "All docs"}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+      {viewMode !== "tags" && (
+        <SegmentedControl
+          label="Graph scope"
+          value={scope}
+          onChange={onSelectScope}
+          options={[
+            { value: "document", label: "This doc" },
+            { value: "all", label: "All docs" },
+          ]}
+        />
+      )}
 
-      {/* Node + edge count badge */}
-      <div className="flex items-center gap-3">
+      <div className="ml-auto flex items-center gap-2">
         {graphStats && (
-          <div className="flex items-center gap-2 rounded-full border border-border bg-card/50 px-3 py-1">
-            <span className="text-[10px] font-semibold text-muted-foreground uppercase">
-              {graphStats.nodeCount} nodes
-            </span>
-            <span className="text-border">|</span>
-            <span className="text-[10px] font-semibold text-muted-foreground uppercase">
-              {graphStats.edgeCount} edges
-            </span>
-          </div>
+          <span className="hidden items-center gap-1.5 md:flex">
+            <StatPill value={graphStats.nodeCount} label="nodes" />
+            <StatPill value={graphStats.edgeCount} label="edges" />
+          </span>
         )}
+        {filtersButton}
       </div>
     </div>
   )

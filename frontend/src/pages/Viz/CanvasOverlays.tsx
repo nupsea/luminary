@@ -7,6 +7,9 @@
 import { Filter, Network } from "lucide-react"
 
 import { InstallComponentButton } from "@/components/setup/InstallComponentButton"
+import { Button } from "@/components/ui/button"
+import { EmptyState } from "@/components/ui/empty-state"
+import { Notice } from "@/components/ui/notice"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { GraphEmptyReason } from "@/lib/vizUtils"
 
@@ -50,6 +53,8 @@ interface CanvasOverlaysProps {
   onKgRetry: () => void
 }
 
+const CENTER = "absolute inset-0 flex items-center justify-center p-6"
+
 export function CanvasOverlays(props: CanvasOverlaysProps) {
   const {
     kgShowLoading,
@@ -66,23 +71,17 @@ export function CanvasOverlays(props: CanvasOverlaysProps) {
     return (
       <div className="absolute inset-0 flex flex-col gap-4 p-6">
         <Skeleton className="h-8 w-48" />
-        <Skeleton className="flex-1 w-full rounded-lg" />
+        <Skeleton className="w-full flex-1 rounded-lg" />
       </div>
     )
   }
 
   if (kgShowError) {
     return (
-      <div className="absolute inset-0 flex items-center justify-center p-6">
-        <div className="flex flex-col items-center gap-3 rounded-2xl border border-red-200 bg-red-50 px-8 py-6 text-sm text-red-700">
-          <p className="font-semibold">Failed to load knowledge graph</p>
-          <button
-            onClick={onKgRetry}
-            className="rounded-lg border border-red-300 bg-white px-4 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 transition-colors"
-          >
-            Retry
-          </button>
-        </div>
+      <div className={CENTER}>
+        <Notice tone="negative" className="max-w-sm" action={<Button onClick={onKgRetry}>Retry</Button>}>
+          Failed to load knowledge graph
+        </Notice>
       </div>
     )
   }
@@ -90,30 +89,31 @@ export function CanvasOverlays(props: CanvasOverlaysProps) {
   if (showEmpty) {
     const { title, body } = emptyCopy(emptyReason, emptyScope)
     return (
-      <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 text-center p-6">
-        <div className="rounded-2xl bg-muted/30 p-6">
-          <Network size={48} className="text-muted-foreground/30" />
-        </div>
-        <p className="text-lg font-semibold text-foreground">{title}</p>
-        <p className="text-sm text-muted-foreground max-w-sm">{body}</p>
-        {emptyReason === "model_missing" && (
-          <InstallComponentButton componentId="ner" className="items-center" />
-        )}
+      <div className={CENTER}>
+        <EmptyState
+          icon={Network}
+          title={title}
+          hint={body}
+          className="max-w-md"
+          action={
+            emptyReason === "model_missing" ? (
+              <InstallComponentButton componentId="ner" className="items-center" />
+            ) : undefined
+          }
+        />
       </div>
     )
   }
 
   if (showAllHidden) {
     return (
-      <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 text-center p-6">
-        <div className="rounded-2xl bg-muted/30 p-6">
-          <Filter size={48} className="text-muted-foreground/30" />
-        </div>
-        <p className="text-lg font-semibold text-foreground">All entity types are hidden</p>
-        <p className="text-sm text-muted-foreground max-w-xs">
-          {entityNodeCount} {entityNodeCount === 1 ? "entity" : "entities"} found. Enable at
-          least one entity type in the sidebar.
-        </p>
+      <div className={CENTER}>
+        <EmptyState
+          icon={Filter}
+          title="All entity types are hidden"
+          hint={`${entityNodeCount} ${entityNodeCount === 1 ? "entity" : "entities"} found. Enable at least one entity type in the filters.`}
+          className="max-w-sm"
+        />
       </div>
     )
   }

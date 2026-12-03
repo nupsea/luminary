@@ -3,10 +3,10 @@
 // Contains five sections:
 //   1. Library context: doc filter + per-doc quick-select list
 //   2. Notes in Context (when the notes layer is on)
-//   4. Layers toggles (diagrams, prerequisites, cross-book, notes,
+//   3. Layers toggles (diagrams, prerequisites, cross-book, notes,
 //      retention)
-//   5. Needs Attention list (only when retention overlay is on)
-//   6. Entity type filter + cluster view toggle
+//   4. Needs Attention list (only when retention overlay is on)
+//   5. Entity type filter + cluster view toggle
 //
 // All state lives in the parent (Viz.tsx); this component is a pure
 // presentation surface that fires callbacks back. The props bag is
@@ -16,8 +16,11 @@
 import type Graph from "graphology"
 import { AlertTriangle, BookOpen, Eye, FileText, Filter, Library, Network, Search, StickyNote, X } from "lucide-react"
 
+import { Button, IconButton } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import type { ALL_ENTITY_TYPES } from "@/lib/vizUtils"
 import { NOTE_NODE_COLOR } from "@/lib/noteGraphUtils"
+import { cn } from "@/lib/utils"
 
 import {
   BLIND_SPOT_COLOR,
@@ -26,11 +29,12 @@ import {
   TYPE_COLORS,
 } from "./constants"
 import type { DocListItem, MasteryConceptsResponse } from "./types"
-import { masteryColor } from "./utils"
+import { MASTERY_BANDS, masteryColor } from "./utils"
 
 type EntityType = (typeof ALL_ENTITY_TYPES)[number]
 
 interface VizSidebarProps {
+  className?: string
   viewMode: string
   // Library
   docPickerSearch: string
@@ -70,8 +74,34 @@ interface VizSidebarProps {
   setClusterViewEnabled: (fn: (v: boolean) => boolean) => void
 }
 
+const SECTION = "border-b border-hairline px-4 py-3"
+const ROW = "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-caption transition-colors"
+const ROW_ON = "bg-hover font-semibold text-ink-1"
+const ROW_OFF = "text-ink-2 hover:bg-hover hover:text-ink-1"
+const EMPTY = "px-2 py-3 text-center text-caption text-ink-2"
+
+function SectionHeading({ icon: Icon, children }: { icon: typeof Eye; children: React.ReactNode }) {
+  return (
+    <div className="mb-2.5 flex items-center gap-2">
+      <Icon size={13} aria-hidden className="text-ink-2" />
+      <span className="lum-eyebrow">{children}</span>
+    </div>
+  )
+}
+
+function Dot({ color, on = true }: { color: string; on?: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={cn("inline-block h-2 w-2 shrink-0 rounded-full transition-opacity", on ? "opacity-100" : "opacity-30")}
+      style={{ backgroundColor: color }}
+    />
+  )
+}
+
 export function VizSidebar(props: VizSidebarProps) {
   const {
+    className,
     viewMode,
     docPickerSearch,
     onDocPickerSearchChange,
@@ -106,319 +136,210 @@ export function VizSidebar(props: VizSidebarProps) {
 
   if (viewMode === "tags") return null
 
-  return (
-    <div
-      className="flex flex-col border-r border-border bg-card/20 overflow-y-auto shrink-0 custom-scrollbar"
-      style={{ width: 260 }}
-    >
-      {/* Browsing / Context Selection */}
-      <div className="p-4 py-3 border-b border-border/50">
-        <div className="flex items-center gap-2 mb-2.5">
-          <Library size={13} className="text-primary/70" />
-          <span className="lum-eyebrow">
-            Library
-          </span>
-        </div>
+  const noteNodes = filteredGraph
+    ? filteredGraph.nodes().filter((n) => filteredGraph.getNodeAttribute(n, "type") === "note")
+    : []
+  const needsAttention = (masteryData?.concepts ?? []).filter((c) => c.no_flashcards || c.mastery < 0.3)
+  const layers = [
+    { label: "Diagrams", checked: showDiagramNodes, toggle: () => setShowDiagramNodes((v) => !v), color: TYPE_COLORS.COMPONENT },
+    { label: "Prerequisites", checked: showPrerequisites, toggle: () => setShowPrerequisites((v) => !v), color: PREREQ_EDGE_COLOR },
+    { label: "Cross-book", checked: showCrossBook, toggle: () => setShowCrossBook((v) => !v), color: SAME_CONCEPT_COLOR },
+    { label: "Notes", checked: showNotes, toggle: () => setShowNotes((v) => !v), color: NOTE_NODE_COLOR },
+    { label: "Retention", checked: showRetention, toggle: () => setShowRetention((v) => !v), color: MASTERY_BANDS[0].color },
+  ]
 
-        {/* Search within Library/Entities */}
+  return (
+    <div className={cn("custom-scrollbar flex flex-col overflow-y-auto bg-rail", className)}>
+      <div className={SECTION}>
+        <SectionHeading icon={Library}>Library</SectionHeading>
         <div className="relative mb-3">
-          <Search
-            size={13}
-            className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground/40"
-          />
-          <input
-            type="text"
+          <Search size={13} aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-2" />
+          <Input
+            type="search"
             value={docPickerSearch}
             onChange={(e) => {
               onDocPickerSearchChange(e.target.value)
               if (!e.target.value) onClearGlobalSearch()
             }}
             placeholder="Filter documents..."
-            className="w-full rounded-lg border border-border bg-background pl-8 pr-3 py-2 text-[11px] text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:ring-1 focus:ring-ring"
+            aria-label="Filter documents"
+            className="h-8 pl-8 pr-8 text-ui"
           />
           {docPickerSearch && (
-            <button
+            <IconButton
+              label="Clear filter"
+              tooltip={false}
               onClick={() => onDocPickerSearchChange("")}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              className="absolute right-0.5 top-1/2 h-7 w-7 -translate-y-1/2 [&_svg]:size-3.5"
             >
-              <X size={12} />
-            </button>
+              <X />
+            </IconButton>
           )}
         </div>
 
-        {/* Quick select list or "All" toggle */}
-        <div className="space-y-0.5 max-h-[220px] overflow-y-auto px-1 -mx-1 custom-scrollbar">
+        <div className="custom-scrollbar -mx-1 max-h-56 space-y-0.5 overflow-y-auto px-1">
           <button
+            type="button"
             onClick={() => onDocSelect(null)}
-            className={`flex items-center gap-2 w-full text-left px-2 py-1.5 rounded-md text-[11px] transition-colors ${
-              !selectedDocId
-                ? "bg-primary/10 text-primary font-semibold"
-                : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
-            }`}
+            aria-current={!selectedDocId ? "true" : undefined}
+            className={cn(ROW, !selectedDocId ? ROW_ON : ROW_OFF)}
           >
-            <BookOpen
-              size={12}
-              className={!selectedDocId ? "text-primary" : "text-muted-foreground/50"}
-            />
+            <BookOpen size={12} aria-hidden className="shrink-0" />
             <span className="truncate">All documents</span>
           </button>
 
           {filteredDocList.slice(0, 15).map((doc) => (
             <button
               key={doc.id}
+              type="button"
               onClick={() => onDocSelect(doc.id)}
-              className={`flex items-center gap-2 w-full text-left px-2 py-1.5 rounded-md text-[11px] transition-colors ${
-                selectedDocId === doc.id
-                  ? "bg-primary/10 text-primary font-semibold"
-                  : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
-              }`}
+              aria-current={selectedDocId === doc.id ? "true" : undefined}
+              className={cn(ROW, selectedDocId === doc.id ? ROW_ON : ROW_OFF)}
               title={doc.title}
             >
-              <FileText
-                size={12}
-                className={
-                  selectedDocId === doc.id ? "text-primary" : "text-muted-foreground/50"
-                }
-              />
+              <FileText size={12} aria-hidden className="shrink-0" />
               <span className="truncate">{doc.title}</span>
             </button>
           ))}
 
           {filteredDocList.length > 15 && (
-            <p className="px-2 py-1 text-[9px] text-muted-foreground/50 italic">
-              + {filteredDocList.length - 15} more... search to filter
+            <p className="px-2 py-1 text-caption text-ink-2">
+              + {filteredDocList.length - 15} more; type to filter
             </p>
           )}
-
-          {filteredDocList.length === 0 && docPickerSearch && (
-            <p className="px-2 py-3 text-[10px] text-muted-foreground/50 text-center italic">
-              No matching documents
-            </p>
-          )}
+          {filteredDocList.length === 0 && docPickerSearch && <p className={EMPTY}>No matching documents</p>}
         </div>
       </div>
 
-      {/* Notes Context section (if notes layer is on) */}
       {showNotes && (
-        <div className="p-4 py-3 border-b border-border/50 bg-yellow-50/10">
-          <div className="flex items-center gap-2 mb-2.5">
-            <StickyNote size={13} className="text-yellow-600/70" />
-            <span className="lum-eyebrow">
-              Notes in Context
-            </span>
-          </div>
-
-          <div className="space-y-0.5 max-h-[160px] overflow-y-auto px-1 -mx-1 custom-scrollbar">
-            {!filteredGraph ||
-            filteredGraph
-              .nodes()
-              .filter((n) => filteredGraph.getNodeAttribute(n, "type") === "note").length ===
-              0 ? (
-              <p className="px-2 py-3 text-[10px] text-muted-foreground/50 text-center italic">
-                No notes found in graph
-              </p>
+        <div className={SECTION}>
+          <SectionHeading icon={StickyNote}>Notes in context</SectionHeading>
+          <div className="custom-scrollbar -mx-1 max-h-40 space-y-0.5 overflow-y-auto px-1">
+            {noteNodes.length === 0 ? (
+              <p className={EMPTY}>No notes found in graph</p>
             ) : (
-              filteredGraph
-                .nodes()
-                .filter((n) => filteredGraph.getNodeAttribute(n, "type") === "note")
-                .slice(0, 10)
-                .map((n) => {
-                  const label = filteredGraph.getNodeAttribute(n, "label") as string
-                  const nodeNoteId = filteredGraph.getNodeAttribute(n, "note_id") as string
-                  return (
-                    <button
-                      key={n}
-                      onClick={() => {
-                        onSelectNoteId(nodeNoteId)
-                        onClearSelectedNode()
-                      }}
-                      className={`flex items-start gap-2 w-full text-left px-2 py-1.5 rounded-md text-[11px] transition-colors ${
-                        selectedNoteId === nodeNoteId
-                          ? "bg-yellow-500/10 text-yellow-700 font-semibold"
-                          : "text-muted-foreground hover:bg-yellow-500/5 hover:text-foreground"
-                      }`}
-                    >
-                      <StickyNote size={11} className="mt-0.5 shrink-0 opacity-50" />
-                      <span className="line-clamp-2">{label}</span>
-                    </button>
-                  )
-                })
+              noteNodes.slice(0, 10).map((n) => {
+                const label = filteredGraph!.getNodeAttribute(n, "label") as string
+                const nodeNoteId = filteredGraph!.getNodeAttribute(n, "note_id") as string
+                return (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => {
+                      onSelectNoteId(nodeNoteId)
+                      onClearSelectedNode()
+                    }}
+                    aria-current={selectedNoteId === nodeNoteId ? "true" : undefined}
+                    className={cn(ROW, "items-start", selectedNoteId === nodeNoteId ? ROW_ON : ROW_OFF)}
+                  >
+                    <StickyNote size={11} aria-hidden className="mt-0.5 shrink-0" />
+                    <span className="line-clamp-2">{label}</span>
+                  </button>
+                )
+              })
             )}
           </div>
         </div>
       )}
 
-
-      {/* Layers section */}
-      <div className="p-4 border-b border-border/50">
-        <div className="flex items-center gap-2 mb-3">
-          <Eye size={13} className="text-primary/70" />
-          <span className="lum-eyebrow">
-            Layers
-          </span>
-        </div>
+      <div className={SECTION}>
+        <SectionHeading icon={Eye}>Layers</SectionHeading>
         <div className="grid grid-cols-2 gap-1.5">
-          {[
-            {
-              label: "Diagrams",
-              checked: showDiagramNodes,
-              toggle: () => setShowDiagramNodes((v) => !v),
-              color: "#14b8a6",
-            },
-            {
-              label: "Prerequisites",
-              checked: showPrerequisites,
-              toggle: () => setShowPrerequisites((v) => !v),
-              color: PREREQ_EDGE_COLOR,
-            },
-            {
-              label: "Cross-book",
-              checked: showCrossBook,
-              toggle: () => setShowCrossBook((v) => !v),
-              color: SAME_CONCEPT_COLOR,
-            },
-            {
-              label: "Notes",
-              checked: showNotes,
-              toggle: () => setShowNotes((v) => !v),
-              color: NOTE_NODE_COLOR,
-            },
-            {
-              label: "Retention",
-              checked: showRetention,
-              toggle: () => setShowRetention((v) => !v),
-              color: "#22c55e",
-            },
-          ].map((layer) => (
+          {layers.map((layer) => (
             <button
               key={layer.label}
+              type="button"
               onClick={layer.toggle}
-              className={`flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs transition-all ${
+              aria-pressed={layer.checked}
+              className={cn(
+                "flex items-center gap-2 rounded-md border px-2.5 py-2 text-ui transition-colors",
                 layer.checked
-                  ? "bg-accent/60 text-foreground border border-border"
-                  : "text-muted-foreground/60 border border-transparent hover:bg-accent/30"
-              }`}
+                  ? "border-line-strong bg-raised text-ink-1"
+                  : "border-transparent text-ink-2 hover:bg-hover hover:text-ink-1",
+              )}
             >
-              <span
-                className={`inline-block h-2 w-2 rounded-full shrink-0 transition-opacity ${layer.checked ? "opacity-100" : "opacity-30"}`}
-                style={{ backgroundColor: layer.color }}
-              />
+              <Dot color={layer.color} on={layer.checked} />
               <span className="truncate font-medium">{layer.label}</span>
             </button>
           ))}
         </div>
       </div>
 
-      {/* Needs Attention panel -- visible when retention overlay is active */}
-      {showRetention &&
-        masteryData?.concepts &&
-        masteryData.concepts.filter((c) => c.no_flashcards || c.mastery < 0.3).length > 0 && (
-          <div className="p-4 py-3 border-b border-border/50">
-            <div className="flex items-center gap-2 mb-2.5">
-              <AlertTriangle size={13} className="text-amber-500/70" />
-              <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">
-                Needs Attention
-              </span>
-            </div>
-            <p className="text-[10px] text-muted-foreground/60 mb-2">
-              Concepts with weak retention or no flashcards
-            </p>
-            <div className="space-y-0.5 max-h-[200px] overflow-y-auto px-1 -mx-1 custom-scrollbar">
-              {masteryData.concepts
-                .filter((c) => c.no_flashcards || c.mastery < 0.3)
-                .slice(0, 15)
-                .map((c) => (
-                  <button
-                    key={c.concept}
-                    onClick={() => onSetSearch(c.concept)}
-                    className="flex items-center justify-between gap-2 w-full text-left px-2 py-1.5 rounded-md text-[11px] text-muted-foreground hover:bg-accent/50 hover:text-foreground transition-colors"
-                  >
-                    <span className="flex items-center gap-1.5 truncate min-w-0">
-                      <span
-                        className="inline-block h-2 w-2 rounded-full shrink-0"
-                        style={{
-                          backgroundColor: c.no_flashcards
-                            ? BLIND_SPOT_COLOR
-                            : masteryColor(c.mastery),
-                        }}
-                      />
-                      <span className="truncate">{c.concept}</span>
-                    </span>
-                    <span
-                      className={`text-[10px] font-mono shrink-0 ${
-                        c.no_flashcards
-                          ? "text-muted-foreground/40"
-                          : c.mastery < 0.15
-                            ? "text-red-500"
-                            : "text-amber-500"
-                      }`}
-                    >
-                      {c.no_flashcards ? "blind spot" : `${Math.round(c.mastery * 100)}%`}
-                    </span>
-                  </button>
-                ))}
-            </div>
+      {showRetention && needsAttention.length > 0 && (
+        <div className={SECTION}>
+          <SectionHeading icon={AlertTriangle}>Needs attention</SectionHeading>
+          <p className="mb-2 text-caption text-ink-2">Concepts with weak retention or no flashcards</p>
+          <div className="custom-scrollbar -mx-1 max-h-52 space-y-0.5 overflow-y-auto px-1">
+            {needsAttention.slice(0, 15).map((c) => (
+              <button
+                key={c.concept}
+                type="button"
+                onClick={() => onSetSearch(c.concept)}
+                className={cn(ROW, ROW_OFF, "justify-between")}
+              >
+                <span className="flex min-w-0 items-center gap-1.5 truncate">
+                  <Dot color={c.no_flashcards ? BLIND_SPOT_COLOR : masteryColor(c.mastery)} />
+                  <span className="truncate">{c.concept}</span>
+                </span>
+                <span
+                  className={cn(
+                    "shrink-0 font-mono text-caption",
+                    c.no_flashcards ? "text-ink-2" : c.mastery < 0.15 ? "text-negative-fg" : "text-caution-fg",
+                  )}
+                >
+                  {c.no_flashcards ? "blind spot" : `${Math.round(c.mastery * 100)}%`}
+                </span>
+              </button>
+            ))}
           </div>
-        )}
+        </div>
+      )}
 
-      {/* Entity type filter */}
-      <div className="p-4 flex-1">
-        <div className="flex items-center justify-between mb-3">
+      <div className="flex-1 px-4 py-3">
+        <div className="mb-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Filter size={13} className="text-primary/70" />
-            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">
-              Entity Types
-            </span>
+            <Filter size={13} aria-hidden className="text-ink-2" />
+            <span className="lum-eyebrow">Entity types</span>
           </div>
-          <div className="flex gap-1">
-            <button
-              onClick={onSelectAllEntityTypes}
-              className="rounded px-1.5 py-0.5 text-[10px] font-semibold text-primary hover:bg-primary/10 transition-colors"
-            >
-              All
-            </button>
-            <span className="text-border">|</span>
-            <button
-              onClick={onDeselectAllEntityTypes}
-              className="rounded px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground hover:bg-accent transition-colors"
-            >
-              None
-            </button>
+          <div className="flex gap-0.5">
+            <Button variant="ghost" onClick={onSelectAllEntityTypes} className="h-6 px-2 text-caption">All</Button>
+            <Button variant="ghost" onClick={onDeselectAllEntityTypes} className="h-6 px-2 text-caption">None</Button>
           </div>
         </div>
         <div className="flex flex-wrap gap-1.5">
-          {allEntityTypes.map((type) => (
-            <button
-              key={type}
-              onClick={() => onToggleEntityType(type)}
-              className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium transition-all ${
-                activeTypes.has(type)
-                  ? "bg-foreground/10 text-foreground border border-border shadow-sm"
-                  : "text-muted-foreground/40 border border-transparent hover:text-muted-foreground hover:bg-accent/30"
-              }`}
-            >
-              <span
-                className={`inline-block h-2 w-2 rounded-full shrink-0 transition-opacity ${activeTypes.has(type) ? "opacity-100" : "opacity-25"}`}
-                style={{ backgroundColor: TYPE_COLORS[type] }}
-              />
-              {type.toLowerCase().replace(/_/g, " ")}
-            </button>
-          ))}
+          {allEntityTypes.map((type) => {
+            const on = activeTypes.has(type)
+            return (
+              <button
+                key={type}
+                type="button"
+                onClick={() => onToggleEntityType(type)}
+                aria-pressed={on}
+                className={cn(
+                  "flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-caption font-medium transition-colors",
+                  on ? "border-hairline bg-raised text-ink-1" : "border-transparent text-ink-2 opacity-60 hover:opacity-100",
+                )}
+              >
+                <Dot color={TYPE_COLORS[type]} on={on} />
+                {type.toLowerCase().replace(/_/g, " ")}
+              </button>
+            )
+          })}
         </div>
 
-        {/* Cluster view toggle */}
-        <div className="mt-4 pt-3 border-t border-border/50">
+        <div className="mt-4 border-t border-hairline pt-3">
           <button
+            type="button"
             onClick={() => setClusterViewEnabled((v) => !v)}
-            className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs w-full transition-all ${
-              clusterViewEnabled
-                ? "bg-primary/10 text-primary border border-primary/30"
-                : "text-muted-foreground border border-transparent hover:bg-accent/30"
-            }`}
+            aria-pressed={clusterViewEnabled}
+            className={cn(
+              "flex w-full items-center gap-2 rounded-md border px-3 py-2 text-ui transition-colors",
+              clusterViewEnabled ? "border-line-strong bg-raised text-ink-1" : "border-transparent text-ink-2 hover:bg-hover",
+            )}
           >
-            <Network size={13} />
+            <Network size={13} aria-hidden />
             <span className="font-medium">Cluster view</span>
-            <span className="ml-auto text-[10px] text-muted-foreground">&gt;200 nodes</span>
+            <span className="ml-auto text-caption text-ink-2">&gt;200 nodes</span>
           </button>
         </div>
       </div>

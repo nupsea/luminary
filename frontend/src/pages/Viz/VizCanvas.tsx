@@ -15,6 +15,8 @@ import type { Ref } from "react"
 
 import NotePreviewPanel from "@/components/NotePreviewPanel"
 import TagGraph from "@/components/TagGraph"
+import { Button } from "@/components/ui/button"
+import { EmptyState } from "@/components/ui/empty-state"
 import type { GraphEmptyReason } from "@/lib/vizUtils"
 
 import { CameraControls } from "./CameraControls"
@@ -100,21 +102,13 @@ export function VizCanvas(props: VizCanvasProps) {
     <div className="flex-1 relative" style={{ minWidth: 0 }}>
       {/* No-document-selected state */}
       {noDocSelected && viewMode !== "tags" && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 text-center p-6">
-          <div className="rounded-2xl bg-muted/30 p-6">
-            <Network size={48} className="text-muted-foreground/30" />
-          </div>
-          <p className="text-lg font-semibold text-foreground">No document selected</p>
-          <p className="text-sm text-muted-foreground max-w-xs">
-            Switch to &ldquo;All docs&rdquo; to explore the full knowledge graph, or pick a
-            document from the header.
-          </p>
-          <button
-            onClick={onShowAll}
-            className="rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors shadow-sm"
-          >
-            Show all documents
-          </button>
+        <div className="absolute inset-0 flex items-center justify-center p-6">
+          <EmptyState
+            icon={Network}
+            title="No document selected"
+            hint="Pick a document from the library list, or explore the whole library."
+            action={<Button variant="primary" onClick={onShowAll}>Show all documents</Button>}
+          />
         </div>
       )}
 
@@ -153,14 +147,14 @@ export function VizCanvas(props: VizCanvasProps) {
         }}
       />
 
-      {/* Interaction hint overlay */}
+      {/* Mouse and wheel instructions; a phone has neither. */}
       {hasGraph && (
         <div
-          className="absolute top-3 left-1/2 -translate-x-1/2 z-10 pointer-events-none animate-pulse"
+          className="pointer-events-none absolute left-1/2 top-3 z-10 hidden -translate-x-1/2 animate-pulse sm:block"
           style={{ animationIterationCount: 3, animationDuration: "1.5s" }}
         >
-          <div className="rounded-full bg-foreground/80 px-4 py-1.5 text-[11px] font-medium text-background backdrop-blur-sm shadow-lg">
-            Scroll to zoom -- Click node to explore -- Drag to pan
+          <div className="rounded-full border border-hairline bg-raised/95 px-3 py-1 text-caption text-ink-2 shadow-sm backdrop-blur-sm">
+            Scroll to zoom · Click a node to explore · Drag to pan
           </div>
         </div>
       )}
@@ -195,7 +189,7 @@ export function VizCanvas(props: VizCanvasProps) {
 
       {/* Edge hover tooltip */}
       {edgeTooltip && (
-        <div className="absolute bottom-14 right-4 rounded-lg bg-foreground/90 px-3 py-1.5 text-[11px] font-medium text-background z-10 backdrop-blur-sm shadow-sm">
+        <div className="absolute bottom-4 right-16 z-10 rounded-md border border-hairline bg-raised px-2.5 py-1 text-caption text-ink-1 shadow-sm">
           {edgeTooltip.replace(/_/g, " ")}
         </div>
       )}

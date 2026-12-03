@@ -5,6 +5,7 @@
 
 import { X } from "lucide-react"
 
+import { Button, IconButton } from "@/components/ui/button"
 import { apiUrl } from "@/lib/apiClient"
 import type { EntityType } from "@/lib/vizUtils"
 
@@ -26,54 +27,50 @@ export function NodePopover({
   onNavigate,
 }: NodePopoverProps) {
   return (
+    // Below `sm` a popover beside the node would run off the screen, so it docks above the controls.
     <div
-      className="fixed z-50 rounded-2xl border border-border bg-background/95 backdrop-blur-sm shadow-xl p-4 min-w-[200px] max-w-[280px]"
+      role="dialog"
+      aria-label={node.label}
+      className="fixed z-50 min-w-52 max-w-72 rounded-lg border border-hairline bg-raised p-4 shadow-overlay max-sm:!left-3 max-sm:!right-3 max-sm:!top-auto max-sm:bottom-24 max-sm:max-w-none"
       style={{ left: node.screenX + 12, top: node.screenY - 70 }}
     >
-      <button
-        onClick={onClose}
-        className="absolute top-2 right-2 rounded p-0.5 text-muted-foreground/40 hover:text-foreground transition-colors"
-      >
-        <X size={12} />
-      </button>
-      <div className="flex items-center gap-2 mb-2">
+      <IconButton label="Close" tooltip={false} onClick={onClose} className="absolute right-1.5 top-1.5 h-7 w-7 [&_svg]:size-3.5">
+        <X />
+      </IconButton>
+      <div className="mb-2 flex items-center gap-2 pr-6">
         <span
-          className="inline-block h-2.5 w-2.5 rounded-full shrink-0"
-          style={{
-            backgroundColor: TYPE_COLORS[node.type as EntityType] ?? DEFAULT_COLOR,
-          }}
+          aria-hidden
+          className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+          style={{ backgroundColor: TYPE_COLORS[node.type as EntityType] ?? DEFAULT_COLOR }}
         />
-        <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">
-          {node.type.replace(/_/g, " ")}
-        </span>
+        <span className="lum-eyebrow">{node.type.replace(/_/g, " ")}</span>
       </div>
-      <p className="text-sm font-bold text-foreground mb-1">{node.label}</p>
-      <p className="text-xs text-muted-foreground mb-3">
+      <p className="mb-1 text-title font-semibold text-ink-1">{node.label}</p>
+      <p className="mb-3 text-caption text-ink-2">
         {node.frequency} {node.frequency === 1 ? "mention" : "mentions"}
       </p>
-      {/* Image thumbnail for diagram-derived nodes */}
       {node.source_image_id && (
         <div className="mb-3">
           <img
             src={apiUrl(`/images/${node.source_image_id}/raw`)}
             alt="Source diagram"
-            className="w-full rounded-lg border border-border object-contain max-h-40"
+            className="max-h-40 w-full rounded-md border border-hairline object-contain"
             onError={(e) => {
               ;(e.target as HTMLImageElement).style.display = "none"
             }}
           />
         </div>
       )}
-      <button
+      <Button
+        className="w-full"
         onClick={() => {
           const url = getNodeFindInDocUrl(node, activeDocumentId)
           onClose()
           onNavigate(url)
         }}
-        className="w-full rounded-lg bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/20 transition-colors text-center"
       >
         Find in document
-      </button>
+      </Button>
     </div>
   )
 }

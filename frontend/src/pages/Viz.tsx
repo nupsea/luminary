@@ -1,10 +1,13 @@
 import { useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query"
-import { ArrowLeft, GitBranch, Network, Tag } from "lucide-react"
-import { Component, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { ArrowLeft, GitBranch, Network, SlidersHorizontal, Tag } from "lucide-react"
+import { Component, useCallback, useEffect, useMemo, useState } from "react"
 import type { ErrorInfo, ReactNode } from "react"
 import { useNavigate } from "react-router-dom"
 import { useBackNavigation } from "@/hooks/useBackNavigation"
 import { useComponents } from "@/hooks/useSetup"
+import { Button, IconButton } from "@/components/ui/button"
+import { Notice } from "@/components/ui/notice"
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
 import { logger } from "@/lib/logger"
 import { useAppStore } from "../store"
 import { useEffectiveActiveDocument } from "@/hooks/useEffectiveActiveDocument"
@@ -42,16 +45,14 @@ class VizErrorBoundary extends Component<{ children: ReactNode }, { error: strin
     if (this.state.error) {
       return (
         <div className="flex h-full items-center justify-center p-6">
-          <div className="flex flex-col gap-2 rounded-md border border-red-200 bg-red-50 px-6 py-4 text-sm text-red-700 max-w-sm">
+          <Notice
+            tone="negative"
+            className="max-w-sm"
+            action={<Button onClick={() => this.setState({ error: null })}>Retry</Button>}
+          >
             <p className="font-medium">Graph rendering error</p>
-            <p className="text-xs font-mono break-all">{this.state.error}</p>
-            <button
-              onClick={() => this.setState({ error: null })}
-              className="self-start rounded border border-red-300 bg-white px-3 py-1 text-xs hover:bg-red-50"
-            >
-              Retry
-            </button>
-          </div>
+            <p className="break-all font-mono text-caption">{this.state.error}</p>
+          </Notice>
         </div>
       )
     }
@@ -108,8 +109,6 @@ export default function Viz() {
   const setScope = setScopeOverride
   // Document picker search filter state
   const [docPickerSearch, setDocPickerSearch] = useState("")
-  const [docPickerOpen, setDocPickerOpen] = useState(false)
-  const docPickerRef = useRef<HTMLDivElement>(null)
   const [viewMode, setViewMode] = useState<"knowledge_graph" | "call_graph" | "tags">("knowledge_graph")
   const [selectedNode, setSelectedNode] = useState<SelectedNodeInfo | null>(null)
   const [edgeTooltip, setEdgeTooltip] = useState<string | null>(null)
@@ -125,12 +124,12 @@ export default function Viz() {
   const [showRetention, setShowRetention] = useState(false)
   // Selected note node ID for NotePreviewPanel
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null)
-  // Learning path state
-  // (View options are always visible in the sidebar; no collapse state needed)
   // Cluster view toggle: when enabled and entity count > 200, collapse into type clusters
   const [clusterViewEnabled, setClusterViewEnabled] = useState(false)
   // Set of entity types that have been expanded out of cluster view by clicking a cluster node
   const [expandedClusters, setExpandedClusters] = useState<Set<string>>(new Set())
+  // Below `sm` the sidebar is a sheet over the graph, not a column beside it.
+  const [filtersOpen, setFiltersOpen] = useState(false)
 
   // Document list for the picker
   const { data: docList } = useQuery({
@@ -151,22 +150,10 @@ export default function Viz() {
     return ready.filter((d) => d.title.toLowerCase().includes(q))
   }, [docList, docPickerSearch])
 
-  // Close doc picker on outside click
-  useEffect(() => {
-    if (!docPickerOpen) return
-    function handleClick(e: MouseEvent) {
-      if (docPickerRef.current && !docPickerRef.current.contains(e.target as Node)) {
-        setDocPickerOpen(false)
-      }
-    }
-    document.addEventListener("mousedown", handleClick)
-    return () => document.removeEventListener("mousedown", handleClick)
-  }, [docPickerOpen])
-
   // Handle document selection from the searchable picker
   const handleDocSelect = useCallback((docId: string | null) => {
     setActiveDocument(docId)
-    setDocPickerOpen(false)
+    setFiltersOpen(false)
     setDocPickerSearch("")
     setSearch("") // Clear the graph visual filter as well so the new doc is fully visible
     setSelectedNode(null)
@@ -349,9 +336,52 @@ export default function Viz() {
     return modes
   }, [isCodeDoc])
 
+  const sidebar = (
+    <VizSidebar
+      className="min-h-0 flex-1"
+      viewMode={viewMode}
+      docPickerSearch={docPickerSearch}
+      onDocPickerSearchChange={setDocPickerSearch}
+      onClearGlobalSearch={() => setSearch("")}
+      selectedDocId={scope === "document" ? activeDocumentId : null}
+      onDocSelect={handleDocSelect}
+      filteredDocList={filteredDocList}
+      showNotes={showNotes}
+      filteredGraph={filteredGraph}
+      selectedNoteId={selectedNoteId}
+      onSelectNoteId={(id) => {
+        setFiltersOpen(false)
+        setSelectedNoteId(id)
+      }}
+      onClearSelectedNode={() => setSelectedNode(null)}
+      showDiagramNodes={showDiagramNodes}
+      setShowDiagramNodes={setShowDiagramNodes}
+      showPrerequisites={showPrerequisites}
+      setShowPrerequisites={setShowPrerequisites}
+      showCrossBook={showCrossBook}
+      setShowCrossBook={setShowCrossBook}
+      setShowNotes={setShowNotes}
+      showRetention={showRetention}
+      setShowRetention={setShowRetention}
+      masteryData={masteryData}
+      onSetSearch={(v) => {
+        setFiltersOpen(false)
+        setSearch(v)
+      }}
+      allEntityTypes={ALL_ENTITY_TYPES}
+      activeTypes={activeTypes}
+      onToggleEntityType={toggleEntityType}
+      onSelectAllEntityTypes={selectAllEntityTypes}
+      onDeselectAllEntityTypes={deselectAllEntityTypes}
+      clusterViewEnabled={clusterViewEnabled}
+      setClusterViewEnabled={setClusterViewEnabled}
+    />
+  )
+
   return (
     <VizErrorBoundary>
-      <div className="flex h-full flex-col bg-background" style={{ height: "100vh", overflow: "hidden" }}>
+      {/* Fills the shell's main, never the viewport: 100vh ran the canvas under the phone nav. */}
+      <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-canvas">
 
         <HeaderBar
           viewModes={viewModes}
@@ -367,50 +397,34 @@ export default function Viz() {
           }}
           graphStats={graphStats}
           backButton={canGoBack ? (
-            <button
-              onClick={goBack}
-              className="flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            >
-              <ArrowLeft size={12} />
-              {backLabel}
-            </button>
+            <>
+              <IconButton label={backLabel} onClick={goBack} className="sm:hidden">
+                <ArrowLeft />
+              </IconButton>
+              <Button variant="ghost" onClick={goBack} className="hidden sm:inline-flex">
+                <ArrowLeft />
+                {backLabel}
+              </Button>
+            </>
+          ) : undefined}
+          filtersButton={viewMode !== "tags" ? (
+            <IconButton label="Filters" onClick={() => setFiltersOpen(true)} className="sm:hidden">
+              <SlidersHorizontal />
+            </IconButton>
           ) : undefined}
         />
 
-        {/* ---- Main content: sidebar + graph canvas ---- */}
+        <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
+          <SheetContent side="left" className="flex w-80 max-w-[85vw] flex-col p-0 pt-10">
+            <SheetTitle className="sr-only">Map filters</SheetTitle>
+            {sidebar}
+          </SheetContent>
+        </Sheet>
+
         <div className="flex flex-1 overflow-hidden" style={{ minHeight: 0 }}>
-          <VizSidebar
-            viewMode={viewMode}
-            docPickerSearch={docPickerSearch}
-            onDocPickerSearchChange={setDocPickerSearch}
-            onClearGlobalSearch={() => setSearch("")}
-            selectedDocId={scope === "document" ? activeDocumentId : null}
-            onDocSelect={handleDocSelect}
-            filteredDocList={filteredDocList}
-            showNotes={showNotes}
-            filteredGraph={filteredGraph}
-            selectedNoteId={selectedNoteId}
-            onSelectNoteId={setSelectedNoteId}
-            onClearSelectedNode={() => setSelectedNode(null)}
-            showDiagramNodes={showDiagramNodes}
-            setShowDiagramNodes={setShowDiagramNodes}
-            showPrerequisites={showPrerequisites}
-            setShowPrerequisites={setShowPrerequisites}
-            showCrossBook={showCrossBook}
-            setShowCrossBook={setShowCrossBook}
-            setShowNotes={setShowNotes}
-            showRetention={showRetention}
-            setShowRetention={setShowRetention}
-            masteryData={masteryData}
-            onSetSearch={setSearch}
-            allEntityTypes={ALL_ENTITY_TYPES}
-            activeTypes={activeTypes}
-            onToggleEntityType={toggleEntityType}
-            onSelectAllEntityTypes={selectAllEntityTypes}
-            onDeselectAllEntityTypes={deselectAllEntityTypes}
-            clusterViewEnabled={clusterViewEnabled}
-            setClusterViewEnabled={setClusterViewEnabled}
-          />
+          {viewMode !== "tags" && (
+            <aside className="hidden w-72 shrink-0 border-r border-hairline sm:flex sm:flex-col">{sidebar}</aside>
+          )}
 
           <VizCanvas
             canvasRef={canvasRef}

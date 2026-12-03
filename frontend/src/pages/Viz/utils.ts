@@ -1,12 +1,17 @@
 // Pure presentation helpers for the Viz page.
 
+/** Retention bands, strongest first: the overlay colours nodes by the first band they reach. */
+export const MASTERY_BANDS = [
+  { min: 0.7, color: "#22c55e", label: "Strong (>70%)" },
+  { min: 0.4, color: "#84cc16", label: "Good (40-70%)" },
+  { min: 0.15, color: "#f97316", label: "Weak (15-40%)" },
+  { min: 0, color: "#ef4444", label: "Critical (<15%)" },
+] as const
+
 /** Map a 0..1 mastery score to a sigma node colour for the
  *  retention overlay. */
 export function masteryColor(mastery: number): string {
-  if (mastery >= 0.7) return "#22c55e" // green-500: strong
-  if (mastery >= 0.4) return "#84cc16" // lime-500: good
-  if (mastery >= 0.15) return "#f97316" // orange-500: weak
-  return "#ef4444" // red-500: critical
+  return (MASTERY_BANDS.find((b) => mastery >= b.min) ?? MASTERY_BANDS[MASTERY_BANDS.length - 1]).color
 }
 
 /**
