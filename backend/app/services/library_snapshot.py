@@ -163,8 +163,40 @@ async def restore_snapshot(archive: Path, library: str) -> Manifest:
     # The copy carries the epoch it was taken with, so a cursor from that library resyncs.
     await open_library(library)
     with use_library(library):
+        await rebase_file_paths()
         await renew_epoch()
     return manifest
+
+
+async def rebase_file_paths() -> int:
+    """Point each document's `file_path` at its file under the current library's root.
+
+    A path is stored absolute, under the root it was ingested into, so a restored copy
+    still names the other machine's (or the source library's) file. Returns rows changed.
+    """
+    root = library_root()
+    async with get_session_factory()() as session:
+        repo = DocumentRepo(session)
+        stored = await repo.ids_and_file_paths()
+        moved = {}
+        for doc_id, path in stored:
+            here = await asyncio.to_thread(_under_root, path, root)
+            if here is not None and here != path:
+                moved[doc_id] = here
+        await repo.set_file_paths(moved)
+    return len(moved)
+
+
+def _under_root(path: str, root: Path) -> str | None:
+    # The first library folder from the left whose remainder exists here, so an old root
+    # that itself contains a folder named `raw` or `notes` is skipped past.
+    parts = Path(path).parts
+    for i, part in enumerate(parts):
+        if part in LIBRARY_FILE_DIRS:
+            candidate = root.joinpath(*parts[i:])
+            if candidate.exists():
+                return str(candidate)
+    return None
 
 
 def _extract(archive: Path, root: Path) -> Manifest:

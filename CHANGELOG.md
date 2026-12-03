@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **A card nobody has reviewed is no longer "due".** Generated cards were written due at once, so the dev library showed 1,258 due where 91 reviews were; a session now takes due reviews and up to a daily number of new cards (10 by default, set in Settings), while a chosen book, chapter or collection takes its own (I-83). Archived and held cards are neither.
+- **An imported space opens its books.** A restore kept each document's absolute path from the machine it was exported on, so EPUBs and PDFs in an imported space failed to load ("Could not load chapters"); a restore now points each path at the file in the new space's own folder. `app.scripts.library_snapshot rebase` repairs a space imported before.
 
 ## [0.19.0] - 2026-11-24
 
