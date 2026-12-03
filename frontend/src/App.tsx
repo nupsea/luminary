@@ -30,6 +30,7 @@ import { LLMModeBadge, SettingsDrawer } from "./components/SettingsDrawer"
 import { StreakXPWidget } from "./components/StreakXPWidget"
 import { SearchDialog } from "./components/SearchDialog"
 import { StudyLauncher } from "./components/StudyLauncher"
+import { IconButton } from "./components/ui/button"
 import { Skeleton } from "./components/ui/skeleton"
 import { Toaster } from "./components/ui/toaster"
 import { useReviewNotification } from "./hooks/useReviewNotification"
@@ -221,7 +222,7 @@ function Sidebar({ mainTabs, devTabs }: { mainTabs: Surface[]; devTabs: Surface[
                     <span className="absolute left-0 top-1/2 -translate-y-1/2 h-7 w-1 rounded-r-full bg-primary transition-all" />
                   )}
                   <Icon size={18} className={cn("transition-colors", isActive && "text-primary")} />
-                  <span className={cn("text-[9px] font-medium leading-none", isActive ? "text-foreground" : "text-sidebar-foreground/50 group-hover:text-sidebar-foreground/80")}>
+                  <span className={cn("text-eyebrow font-medium tracking-normal", isActive ? "text-foreground" : "text-sidebar-foreground/50 group-hover:text-sidebar-foreground/80")}>
                     {label}
                   </span>
                 </>
@@ -258,14 +259,10 @@ function Sidebar({ mainTabs, devTabs }: { mainTabs: Surface[]; devTabs: Surface[
           })}
           <LLMModeBadge onClick={() => setSettingsOpen(true)} />
           {/* Dark mode toggle — persists via lib/theme so it survives reloads. */}
-          <button
-            onClick={() => toggleTheme()}
-            className="flex h-8 w-8 items-center justify-center rounded-md text-sidebar-foreground/40 transition-colors hover:bg-accent hover:text-sidebar-foreground"
-            title="Toggle dark mode"
-          >
-            <Sun size={14} className="dark:hidden" />
-            <Moon size={14} className="hidden dark:block" />
-          </button>
+          <IconButton label="Toggle dark mode" onClick={() => toggleTheme()} className="[&_svg]:size-3.5">
+            <Sun className="dark:hidden" />
+            <Moon className="hidden dark:block" />
+          </IconButton>
           <AboutButton />
         </div>
       </nav>
@@ -279,12 +276,12 @@ function Sidebar({ mainTabs, devTabs }: { mainTabs: Surface[]; devTabs: Surface[
 const MODE_META: Record<string, { label: string; color: string; description: string }> = {
   full: {
     label: "full",
-    color: "bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-400",
+    color: "bg-info-soft text-info-fg",
     description: "Every feature enabled, including the Map, quality tools, and admin panels.",
   },
   public: {
     label: "public",
-    color: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400",
+    color: "bg-positive-soft text-positive-fg",
     description: "Stable, minimal install — only learner-facing surfaces.",
   },
 }
@@ -293,13 +290,9 @@ function AboutButton() {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <button
-        onClick={() => setOpen(true)}
-        className="flex h-8 w-8 items-center justify-center rounded-md text-sidebar-foreground/40 transition-colors hover:bg-accent hover:text-sidebar-foreground"
-        title="About Luminary"
-      >
-        <Info size={14} />
-      </button>
+      <IconButton label="About Luminary" onClick={() => setOpen(true)} className="[&_svg]:size-3.5">
+        <Info />
+      </IconButton>
       <AboutDialog open={open} onClose={() => setOpen(false)} />
     </>
   )
@@ -567,7 +560,7 @@ function AppShell() {
             all, "Ollama is unavailable" is a symptom and this is the cause. */}
         <HostSupportBanner />
         {ollamaUnavailable && !ollamaWarningDismissed && (
-          <div className="mx-4 mt-2 flex shrink-0 items-center gap-2 rounded-md border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-700 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+          <div className="mx-4 mt-2 flex shrink-0 items-center gap-2 rounded-md border border-caution/40 bg-caution-soft px-3 py-2 text-caption text-caution-fg">
             <AlertTriangle size={14} className="shrink-0" />
             <span className="flex flex-1 flex-wrap items-center gap-x-2 gap-y-1">
               {ollamaModelMissing ? (
@@ -582,9 +575,14 @@ function AppShell() {
                 </span>
               )}
             </span>
-            <button onClick={() => setOllamaWarningDismissed(true)} className="shrink-0 hover:text-amber-900 dark:hover:text-amber-100" aria-label="Dismiss">
-              <X size={14} />
-            </button>
+            <IconButton
+              label="Dismiss"
+              tooltip={false}
+              onClick={() => setOllamaWarningDismissed(true)}
+              className="size-6 text-caution-fg hover:bg-transparent hover:text-ink-1 [&_svg]:size-3.5"
+            >
+              <X />
+            </IconButton>
           </div>
         )}
         {/* Focus timer pill (app-wide), only when pomodoro is visible */}
@@ -652,7 +650,7 @@ function App() {
           {/* Clear of the nav rail: it is w-[4.5rem] and unconditional, so a
               bottom-left overlay at left-5 sits on top of the streak widget,
               the dev icons and the settings controls at the foot of it. */}
-          <div className="pointer-events-none fixed bottom-5 left-[5.75rem] z-40 flex flex-col gap-3">
+          <div className="pointer-events-none fixed bottom-5 left-24 z-40 flex flex-col gap-3">
             <IngestionProgressPills />
           </div>
           <Toaster />

@@ -9,10 +9,14 @@ import { useQueryClient } from "@tanstack/react-query"
 import { Download, Loader2, RotateCw } from "lucide-react"
 
 import { ChatModelChoice } from "@/components/setup/ChatModelChoice"
+import { Button } from "@/components/ui/button"
 import { ReportProblem } from "@/components/setup/ReportProblem"
 import { useComponents } from "@/hooks/useSetup"
 import { formatBytes, installComponent, refreshModelState } from "@/lib/setupApi"
 import { cn } from "@/lib/utils"
+
+// Sits inline in banners and setup rows, so smaller than a standard button.
+const COMPACT = "h-7 gap-1.5 self-start px-2.5 text-caption [&_svg]:size-3.5"
 
 interface Props {
   componentId: string
@@ -42,13 +46,12 @@ export function InstallComponentButton({
   if (component.installable === false) {
     return (
       <span className={cn("inline-flex flex-col gap-1", className)}>
-        <button
-          type="button"
+        <Button
           onClick={() => void queryClient.invalidateQueries({ queryKey: ["setup"] })}
-          className="inline-flex items-center gap-1.5 self-start rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-accent"
+          className={COMPACT}
         >
-          <RotateCw size={13} /> Check again
-        </button>
+          <RotateCw aria-hidden /> Check again
+        </Button>
       </span>
     )
   }
@@ -57,13 +60,9 @@ export function InstallComponentButton({
   if (component.choices && component.choices.length > 1) {
     return (
       <span className={cn("inline-flex flex-col gap-1.5", className)}>
-        <button
-          type="button"
-          onClick={() => setChoosing((open) => !open)}
-          className="inline-flex items-center gap-1.5 self-start rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-accent"
-        >
-          <Download size={13} /> Choose a {component.label.toLowerCase()}
-        </button>
+        <Button onClick={() => setChoosing((open) => !open)} aria-expanded={choosing} className={COMPACT}>
+          <Download aria-hidden /> Choose a {component.label.toLowerCase()}
+        </Button>
         {choosing && <ChatModelChoice choices={component.choices} />}
       </span>
     )
@@ -101,18 +100,11 @@ export function InstallComponentButton({
 
   return (
     <span className={cn("inline-flex flex-col gap-1", className)}>
-      <button
-        type="button"
-        onClick={() => void run()}
-        disabled={busy}
-        className="inline-flex items-center gap-1.5 self-start rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-accent disabled:opacity-60"
-      >
-        {busy ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
+      <Button onClick={() => void run()} disabled={busy} className={COMPACT}>
+        {busy ? <Loader2 aria-hidden className="animate-spin" /> : <Download aria-hidden />}
         {busy ? "Installing" : error ? "Try again" : `Install ${component.label.toLowerCase()}`}
-        {!busy && (
-          <span className="text-muted-foreground">({formatBytes(component.size_bytes)})</span>
-        )}
-      </button>
+        {!busy && <span className="text-ink-2">({formatBytes(component.size_bytes)})</span>}
+      </Button>
       {progress && <span className="text-xs tabular-nums text-muted-foreground">{progress}</span>}
       {error && (
         <>
