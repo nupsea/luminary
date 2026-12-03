@@ -99,8 +99,11 @@ def negate(answer: str) -> str | None:
     grasp of the claim.
     """
     for pattern, replacement in _NEGATIONS:
-        if re.search(pattern, answer):
-            return re.sub(pattern, replacement, answer, count=1)
+        # Only a verb followed by a word: "as will/intellect" is a noun, and "are not equal"
+        # negated again is the same claim.
+        verb = pattern + r"(?=\s+(?!not\b)[A-Za-z])"
+        if re.search(verb, answer):
+            return re.sub(verb, replacement, answer, count=1)
     return None
 
 
@@ -127,6 +130,10 @@ def swap_names(answer: str) -> str | None:
     if len(names) < 2:
         return None
     a, b = names[0], names[1]
+    # Two items of one list ("Spark, Flink, or Kafka") swap without changing the claim.
+    between = answer[answer.index(a) + len(a) : answer.index(b)]
+    if re.fullmatch(r",?\s*(?:(?:and|or)\s+)?", between):
+        return None
     either = rf"\b(?:{re.escape(a)}|{re.escape(b)})\b"
     return re.sub(either, lambda m: b if m[0] == a else a, answer)
 
@@ -138,7 +145,7 @@ def build_cases(db_path: str, limit: int) -> list[dict]:
         "SELECT id, question, answer FROM flashcards "
         "WHERE grounding = 'verified' AND LENGTH(answer) > 60 "
         "ORDER BY id LIMIT ?",
-        (limit * 3,),
+        (limit * 10,),
     ).fetchall()
 
     cases = []
