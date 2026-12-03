@@ -1,5 +1,7 @@
 import { Badge } from "@/components/ui/badge"
+import { Button, IconButton } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
+import { Chip } from "@/components/ui/chip"
 import { Progress } from "@/components/ui/progress"
 import { cn } from "@/lib/utils"
 import { humanizeTitle } from "@/lib/humanizeTitle"
@@ -52,6 +54,7 @@ import {
   relativeDate,
 } from "./utils"
 import { FacetChips } from "./FacetChips"
+import { KIND_TONE } from "./kindTone"
 import { DocumentCoverTile } from "./DocumentCoverTile"
 
 import { apiPatch } from "@/lib/apiClient"
@@ -81,35 +84,29 @@ function ProgressRing({ pct, size = 24 }: { pct: number; size?: number }) {
   )
 }
 
-const KIND_BADGE: Record<DocumentKind, { label: string; className: string; icon: typeof Book }> = {
-  book: { label: "Book", className: "bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-900 dark:hover:bg-blue-900/50", icon: Book },
-  technical: { label: "Technical", className: "bg-cyan-50 text-cyan-700 border-cyan-200 hover:bg-cyan-100 dark:bg-cyan-950/40 dark:text-cyan-300 dark:border-cyan-900 dark:hover:bg-cyan-900/50", icon: Cpu },
-  paper: { label: "Paper", className: "bg-purple-50 text-purple-700 border-purple-200 hover:bg-purple-100 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-900 dark:hover:bg-purple-900/50", icon: FileText },
-  conversation: { label: "Conversation", className: "bg-green-50 text-green-700 border-green-200 hover:bg-green-100 dark:bg-green-950/40 dark:text-green-300 dark:border-green-900 dark:hover:bg-green-900/50", icon: MessageSquare },
-  notes: { label: "Notes", className: "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100 dark:bg-slate-800/60 dark:text-slate-300 dark:border-slate-700 dark:hover:bg-slate-800", icon: StickyNote },
-  code: { label: "Code", className: "bg-orange-50 text-orange-700 border-orange-200 hover:bg-orange-100 dark:bg-orange-950/40 dark:text-orange-300 dark:border-orange-900 dark:hover:bg-orange-900/50", icon: Code },
-  audio: { label: "Audio", className: "bg-yellow-50 text-yellow-700 border-yellow-200 hover:bg-yellow-100 dark:bg-yellow-950/40 dark:text-yellow-300 dark:border-yellow-900 dark:hover:bg-yellow-900/50", icon: Mic },
-  video: { label: "Video", className: "bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-900 dark:hover:bg-rose-900/50", icon: Film },
+// The kind's colour is the dot and the card's stripe (KIND_TONE); the label stays in ink.
+const KIND_BADGE: Record<DocumentKind, { label: string; icon: typeof Book }> = {
+  book: { label: "Book", icon: Book },
+  technical: { label: "Technical", icon: Cpu },
+  paper: { label: "Paper", icon: FileText },
+  conversation: { label: "Conversation", icon: MessageSquare },
+  notes: { label: "Notes", icon: StickyNote },
+  code: { label: "Code", icon: Code },
+  audio: { label: "Audio", icon: Mic },
+  video: { label: "Video", icon: Film },
 }
 
-const YOUTUBE_BADGE = { label: "YouTube", className: "bg-red-100 text-red-700 hover:bg-red-200 dark:bg-red-950/40 dark:text-red-300 dark:hover:bg-red-900/50" }
-const KINDLE_SOURCE_BADGE = { label: "Kindle", className: "bg-amber-100 text-amber-700 hover:bg-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:hover:bg-amber-900/50" }
+const YOUTUBE_BADGE = { label: "YouTube" }
+const KINDLE_SOURCE_BADGE = { label: "Kindle" }
 
 // What a reader can choose from the badge. A recording's kind follows its file format.
 const EDITABLE_KINDS: DocumentKind[] = ["book", "technical", "paper", "conversation", "notes"]
 
-// Accent band colors per kind (top-border gradient effect)
-const ACCENT_COLORS: Record<DocumentKind | "youtube", string> = {
-  book: "from-indigo-500 to-blue-500",
-  technical: "from-blue-500 to-cyan-500",
-  paper: "from-purple-500 to-violet-500",
-  code: "from-orange-500 to-amber-500",
-  conversation: "from-emerald-500 to-green-500",
-  notes: "from-slate-400 to-gray-500",
-  audio: "from-yellow-500 to-orange-400",
-  video: "from-rose-500 to-pink-500",
-  youtube: "from-red-500 to-rose-500",
-}
+// The card's small icon controls (favourite, actions, delete, back): 24px, 14px glyph.
+const CARD_ICON = "size-6 [&_svg]:size-3.5"
+
+// Row actions inside the card's portal menus: full-width, left-aligned, compact.
+const MENU_ITEM = "h-auto w-full justify-start gap-2 rounded-sm px-2 py-1.5 text-left text-body font-normal text-ink-1 [&_svg]:size-3.5"
 
 const ACTION_ICONS: Record<DocAction, typeof BookOpen> = {
   read: BookOpen,
@@ -336,17 +333,15 @@ export function DocumentCard({
     }
   }
 
-  const accentKey = isYouTube ? "youtube" : doc.kind
-  const accentGradient = ACCENT_COLORS[accentKey] ?? "from-slate-400 to-gray-500"
+  const tone = KIND_TONE[doc.kind] ?? KIND_TONE.notes
 
   return (
     <Card
       className={cn(
-        "group cursor-pointer select-none transition-all duration-200 overflow-hidden",
-        "hover:shadow-lg hover:-translate-y-0.5",
-        selected ? "border-primary bg-primary/5 ring-1 ring-primary/30" : "hover:border-border/80",
+        "group cursor-pointer select-none overflow-hidden shadow-none transition-colors duration-200 hover:shadow-none",
+        selected ? "border-primary bg-primary/5 ring-1 ring-primary/30" : "hover:border-line-strong",
         isProcessing && "opacity-70",
-        isErrored && "border-red-200",
+        isErrored && "border-negative/40",
       )}
       draggable={!selectMode}
       onDragStart={(e) => {
@@ -363,7 +358,7 @@ export function DocumentCard({
       }
     >
       {/* Accent band */}
-      <div className={cn("h-1 w-full bg-gradient-to-r", accentGradient)} />
+      <div className={cn("h-1 w-full", tone.fill)} />
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           {onSelect && (
@@ -382,13 +377,9 @@ export function DocumentCard({
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           {isProcessing ? (
-            <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
-              Processing…
-            </span>
+            <Badge variant="caution">Processing…</Badge>
           ) : isErrored ? (
-            <span className="rounded-full border border-red-300 bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300">
-              Failed
-            </span>
+            <Badge variant="negative">Failed</Badge>
           ) : (
             <Badge variant={STATUS_VARIANTS[doc.learning_status]}>
               {STATUS_LABELS[doc.learning_status]}
@@ -396,45 +387,37 @@ export function DocumentCard({
           )}
           {/* Favorite Star Button */}
           {!selectMode && (
-            <button
-              type="button"
+            <IconButton
+              label={isFav ? "Remove from favorites" : "Add to favorites"}
               onClick={handleToggleFavorite}
-              aria-label={isFav ? "Remove from favorites" : "Add to favorites"}
               aria-pressed={isFav}
               className={cn(
-                "rounded p-0.5 transition-all duration-150 hover:bg-accent focus:outline-none",
-                isFav
-                  ? "text-amber-500 fill-amber-400 opacity-100 hover:text-amber-600"
-                  : "text-muted-foreground/40 hover:text-amber-500 hover:fill-amber-400/20 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100",
+                CARD_ICON,
+                isFav ? "text-caution" : "text-ink-3 hover:text-caution sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100",
               )}
-              title={isFav ? "Remove from favorites" : "Add to favorites"}
             >
-              <Star
-                size={14}
-                className={cn(
-                  isFav ? "fill-amber-400 text-amber-500" : "text-muted-foreground hover:text-amber-500",
-                )}
-              />
-            </button>
+              <Star className={cn(isFav && "fill-current")} />
+            </IconButton>
           )}
           {/* Document action menu */}
           {onAction && !selectMode && (
             <div className="relative" ref={actionMenuRef}>
-              <button
+              <IconButton
                 ref={triggerRef}
+                label="Actions"
+                aria-expanded={actionMenuOpen}
                 onClick={(e) => {
                   e.stopPropagation()
                   setActionMenuOpen((v) => !v)
                 }}
-                className="sm:opacity-0 sm:group-hover:opacity-100 transition-opacity rounded p-0.5 text-muted-foreground hover:text-foreground hover:bg-accent"
-                title="Actions"
+                className={cn(CARD_ICON, "sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100")}
               >
-                <MoreVertical size={14} />
-              </button>
+                <MoreVertical />
+              </IconButton>
               {actionMenuOpen && createPortal(
                 <div
                   ref={menuRef}
-                  className="fixed z-50 flex w-56 flex-col overflow-hidden rounded-lg border border-border bg-background p-1 shadow-lg"
+                  className="fixed z-50 flex w-56 flex-col overflow-hidden rounded-lg border border-hairline bg-raised p-1 shadow-overlay"
                   onClick={(e) => e.stopPropagation()}
                 >
                   {!collectionPickerOpen && (
@@ -442,33 +425,32 @@ export function DocumentCard({
                       {visibleActions.map(({ action, label }) => {
                         const ActionIcon = ACTION_ICONS[action]
                         return (
-                          <button
+                          <Button
                             key={action}
+                            variant="ghost"
                             onClick={() => {
                               setActionMenuOpen(false)
                               onAction(doc.id, action)
                             }}
-                            className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm transition-colors hover:bg-accent"
+                            className={MENU_ITEM}
                           >
-                            <ActionIcon size={14} className="shrink-0 text-muted-foreground" />
+                            <ActionIcon aria-hidden className="text-ink-2" />
                             {label}
-                          </button>
+                          </Button>
                         )
                       })}
-                      <div className="my-1 h-px bg-border" />
-                      <button
-                        onClick={() => void handleOpenCollectionPicker()}
-                        className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm transition-colors hover:bg-accent"
-                      >
-                        <FolderPlus size={14} className="shrink-0 text-muted-foreground" />
+                      <div className="my-1 h-px bg-hairline" />
+                      <Button variant="ghost" onClick={() => void handleOpenCollectionPicker()} className={MENU_ITEM}>
+                        <FolderPlus aria-hidden className="text-ink-2" />
                         Add to collection…
-                      </button>
-                      <button
+                      </Button>
+                      <Button
+                        variant="ghost"
                         onClick={() => void handleRetag()}
                         disabled={retagState === "running"}
-                        className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm transition-colors hover:bg-accent disabled:opacity-60"
+                        className={MENU_ITEM}
                       >
-                        <Sparkles size={14} className="shrink-0 text-muted-foreground" />
+                        <Sparkles aria-hidden className="text-ink-2" />
                         {retagState === "running"
                           ? "Re-tagging…"
                           : retagState === "done"
@@ -476,20 +458,16 @@ export function DocumentCard({
                               ? `Re-tag (added ${retagAdded})`
                               : "Re-tag (no new tags)"
                             : "Re-tag"}
-                      </button>
+                      </Button>
                     </>
                   )}
                   {collectionPickerOpen && (
                     <div className="flex min-h-0 flex-1 flex-col">
                       <div className="flex shrink-0 items-center justify-between px-2 py-1 text-xs text-muted-foreground">
                         <span>Add to collection</span>
-                        <button
-                          onClick={() => setCollectionPickerOpen(false)}
-                          className="rounded p-0.5 hover:bg-accent hover:text-foreground"
-                          title="Back"
-                        >
-                          <X size={12} />
-                        </button>
+                        <IconButton label="Back" onClick={() => setCollectionPickerOpen(false)} className={CARD_ICON}>
+                          <X />
+                        </IconButton>
                       </div>
                       {/* Sub-collections sit under their parents, so the list is
                           not alphabetical and a name can fall well below the
@@ -524,14 +502,12 @@ export function DocumentCard({
                             const member = isMember(col.id)
                             const isChild = !collections.some((root) => root.id === col.id)
                             return (
-                              <button
+                              <Button
                                 key={col.id}
+                                variant="ghost"
                                 onClick={() => void handleToggleCollection(col.id, col.name)}
                                 title={member ? `Remove from ${col.name}` : `Add to ${col.name}`}
-                                className={cn(
-                                  "group/row flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm transition-colors hover:bg-accent",
-                                  isChild && "pl-5",
-                                )}
+                                className={cn("group/row [&_svg]:size-3", MENU_ITEM, isChild && "pl-5")}
                               >
                                 <span
                                   className="h-2 w-2 shrink-0 rounded-sm"
@@ -540,17 +516,11 @@ export function DocumentCard({
                                 <span className="flex-1 truncate">{col.name}</span>
                                 {member && (
                                   <>
-                                    <Check
-                                      size={12}
-                                      className="shrink-0 text-primary group-hover/row:hidden"
-                                    />
-                                    <X
-                                      size={12}
-                                      className="hidden shrink-0 text-destructive group-hover/row:block"
-                                    />
+                                    <Check aria-hidden className="text-primary group-hover/row:hidden" />
+                                    <X aria-hidden className="hidden text-destructive group-hover/row:block" />
                                   </>
                                 )}
-                              </button>
+                              </Button>
                             )
                           })
                         )}
@@ -558,13 +528,14 @@ export function DocumentCard({
                       {/* Outside the scroll area so it stays reachable however
                           many collections exist. */}
                       {!collectionsLoading && collections && (
-                        <button
+                        <Button
+                          variant="ghost"
                           onClick={() => setNewCollectionOpen(true)}
-                          className="mt-1 flex w-full shrink-0 items-center gap-2 border-t border-border px-2 py-1.5 text-left text-sm text-primary hover:bg-accent"
+                          className={cn(MENU_ITEM, "mt-1 shrink-0 rounded-none border-t border-hairline text-primary [&_svg]:size-3")}
                         >
-                          <Plus size={12} className="shrink-0" />
+                          <Plus aria-hidden />
                           <span className="flex-1 truncate">New collection…</span>
-                        </button>
+                        </Button>
                       )}
                     </div>
                   )}
@@ -574,59 +545,55 @@ export function DocumentCard({
             </div>
           )}
           {onDelete && !selectMode && (
-            <button
+            <IconButton
+              label={`Delete ${doc.title}`}
               onClick={(e) => {
                 e.stopPropagation()
                 setConfirmDelete(true)
               }}
-              className="opacity-0 group-hover:opacity-100 transition-opacity rounded p-0.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-              title={`Delete ${doc.title}`}
+              className={cn(CARD_ICON, "opacity-0 hover:bg-danger/10 hover:text-danger group-hover:opacity-100 focus-visible:opacity-100")}
             >
-              <Trash2 size={13} />
-            </button>
+              <Trash2 />
+            </IconButton>
           )}
         </div>
       </div>
 
       <div className="mt-1.5 relative inline-block" ref={kindMenuRef}>
-        <button
-          type="button"
+        <Button
           disabled={!canChangeKind}
+          aria-expanded={canChangeKind ? kindMenuOpen : undefined}
           onClick={(e) => {
             e.stopPropagation()
             setKindMenuOpen((v) => !v)
           }}
           title={canChangeKind ? "Change document type" : undefined}
-          className={cn(
-            "flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider transition-colors border shadow-sm disabled:cursor-default",
-            badge.className,
-          )}
+          className="h-6 gap-1.5 rounded-full px-2 text-eyebrow font-bold uppercase text-ink-2 disabled:opacity-100 [&_svg]:size-2.5"
         >
-          {badge.icon && <badge.icon size={10} />}
+          <span aria-hidden className={cn("size-1.5 rounded-full", tone.fill)} />
+          {badge.icon && <badge.icon aria-hidden />}
           {badge.label}
-        </button>
+        </Button>
 
         {kindMenuOpen && (
           <div
-            className="absolute left-0 top-full z-20 mt-1 w-52 rounded-lg border border-border bg-background p-2 shadow-lg"
+            className="absolute left-0 top-full z-20 mt-1 w-52 rounded-lg border border-hairline bg-raised p-2 shadow-overlay"
             onClick={(e) => e.stopPropagation()}
           >
-            <p className="mb-1.5 px-1 text-xs text-muted-foreground">
+            <p className="mb-1.5 px-1 text-caption text-ink-2">
               Reprocess the document to re-chunk it as this type.
             </p>
             {EDITABLE_KINDS.map((k) => (
-              <button
+              <Button
                 key={k}
-                type="button"
+                variant="ghost"
                 onClick={() => void handleKindChange(k)}
-                className={cn(
-                  "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm transition-colors hover:bg-accent",
-                  doc.kind === k && "font-medium",
-                )}
+                className={cn(MENU_ITEM, "[&_svg]:size-3", doc.kind === k && "font-medium")}
               >
-                {doc.kind === k ? <Check size={12} className="shrink-0 text-primary" /> : <span className="w-3" />}
+                {doc.kind === k ? <Check aria-hidden className="text-primary" /> : <span className="w-3" />}
+                <span aria-hidden className={cn("size-1.5 rounded-full", KIND_TONE[k].fill)} />
                 {KIND_BADGE[k].label}
-              </button>
+              </Button>
             ))}
           </div>
         )}
@@ -649,9 +616,9 @@ export function DocumentCard({
       {doc.enrichment_status && (
         <span className={cn(
           "mt-1.5 inline-block rounded-full px-2 py-0.5 text-xs",
-          (doc.enrichment_status === "pending" || doc.enrichment_status === "running") && "animate-pulse bg-blue-100 text-blue-600 dark:bg-blue-950/40 dark:text-blue-300",
-          doc.enrichment_status === "done" && "bg-green-100 text-green-700 dark:bg-green-950/40 dark:text-green-300",
-          doc.enrichment_status === "failed" && "bg-orange-100 text-orange-700 dark:bg-orange-950/40 dark:text-orange-300",
+          (doc.enrichment_status === "pending" || doc.enrichment_status === "running") && "animate-pulse bg-info-soft text-info-fg",
+          doc.enrichment_status === "done" && "bg-positive-soft text-positive-fg",
+          doc.enrichment_status === "failed" && "bg-caution-soft text-caution-fg",
           doc.enrichment_status === "skipped" && "bg-muted text-muted-foreground",
         )}>
           {/* "Enriching" names the work, "Ready" names the state the reader cares
@@ -705,13 +672,13 @@ export function DocumentCard({
           which left users thinking older docs couldn't be added. */}
       <div className="mt-2 flex flex-wrap items-center gap-1">
         {doc.collections?.slice(0, 2).map((c) => (
-          <button
+          <Chip
             key={c.id}
             onClick={(e) => {
               e.stopPropagation()
               navigate(`/collections/${c.id}`)
             }}
-            className="flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+            className="h-6 gap-1 px-2 text-caption"
             title={`Open collection: ${c.name}`}
           >
             <span
@@ -719,11 +686,11 @@ export function DocumentCard({
               style={{ backgroundColor: c.color }}
             />
             <span className="truncate max-w-[8rem]">{c.name}</span>
-          </button>
+          </Chip>
         ))}
         {doc.collections && doc.collections.length > 2 && (
           <span
-            className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground"
+            className="rounded-full bg-muted px-2 py-0.5 text-caption text-muted-foreground"
             title={doc.collections
               .slice(2)
               .map((c) => c.name)
@@ -732,7 +699,7 @@ export function DocumentCard({
             +{doc.collections.length - 2}
           </span>
         )}
-        <button
+        <Chip
           onClick={(e) => {
             e.stopPropagation()
             // Open the action menu and route straight to the collection
@@ -741,14 +708,14 @@ export function DocumentCard({
             setActionMenuOpen(true)
             void handleOpenCollectionPicker()
           }}
-          className="flex items-center gap-1 rounded-full border border-dashed border-border bg-background px-2 py-0.5 text-[11px] text-muted-foreground hover:border-primary/40 hover:text-foreground"
+          className="h-6 gap-1 border-dashed px-2 text-caption [&_svg]:size-2.5"
           title="Add this document to a collection"
         >
-          <FolderPlus size={10} />
+          <FolderPlus aria-hidden />
           <span>
             {doc.collections && doc.collections.length > 0 ? "Add" : "Add to collection"}
           </span>
-        </button>
+        </Chip>
       </div>
 
       {/* Reading progress bar — shown when at least one section has been read */}
@@ -788,25 +755,26 @@ export function DocumentCard({
               : " This cannot be undone. Your notes on it are kept in Notes."}
           </p>
           <div className="flex justify-end gap-2">
-            <button
+            <Button
               onClick={(e) => {
                 e.stopPropagation()
                 setConfirmDelete(false)
               }}
-              className="rounded border border-border px-2.5 py-1 text-xs hover:bg-accent"
+              className="h-7 px-2.5 text-caption"
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="danger"
               onClick={(e) => {
                 e.stopPropagation()
                 setConfirmDelete(false)
                 onDelete?.(doc.id)
               }}
-              className="rounded bg-destructive px-2.5 py-1 text-xs font-medium text-destructive-foreground hover:bg-destructive/90"
+              className="h-7 px-2.5 text-caption"
             >
               Delete
-            </button>
+            </Button>
           </div>
         </div>
       )}
