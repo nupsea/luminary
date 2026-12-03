@@ -420,8 +420,65 @@ async def test_the_evaluation_is_greedy_and_its_retry_samples():
     llm = AsyncMock()
     llm.generate = AsyncMock(side_effect=["not json", "{" + _DIMS + "}"])
     with patch("app.services.teachback_service.get_llm_service", return_value=llm):
-        parsed = await _evaluate_teachback_llm("prompt")
+        parsed = await _evaluate_teachback_llm("prompt", "")
 
     assert parsed is not None
     temps = [call.kwargs["temperature"] for call in llm.generate.call_args_list]
     assert temps == [0.0, None]
+
+
+_ANSWER = "He asserts he is seed and sower, sun's heat, rain, death, and immortal life."
+
+
+def _passing(points: list[str]) -> str:
+    return json.dumps({"correct_points": points, "accuracy": 100, "completeness": 100})
+
+
+@pytest.mark.asyncio
+async def test_a_pass_that_names_only_the_cards_answer_is_not_a_verdict():
+    """A real reply: an unrelated explanation scored 100, its correct point the card's answer."""
+    from unittest.mock import AsyncMock
+
+    from app.services.teachback_service import _evaluate_teachback_llm
+
+    unrelated = "ShieldGemma evaluates input content against a single policy."
+    llm = AsyncMock()
+    llm.generate = AsyncMock(side_effect=[_passing([_ANSWER]), _passing([_ANSWER])])
+    with patch("app.services.teachback_service.get_llm_service", return_value=llm):
+        assert await _evaluate_teachback_llm("prompt", unrelated) is None
+    assert llm.generate.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_a_pass_keeps_the_points_the_student_said_in_their_own_words():
+    from unittest.mock import AsyncMock
+
+    from app.services.teachback_service import _evaluate_teachback_llm
+
+    said = "Krishna says he is the seed and the sower, and death and immortal life too."
+    llm = AsyncMock()
+    llm.generate = AsyncMock(
+        return_value=_passing(["seed and sower", "death and immortal life", "the sun's heat"])
+    )
+    with patch("app.services.teachback_service.get_llm_service", return_value=llm):
+        parsed = await _evaluate_teachback_llm("prompt", said)
+
+    assert parsed is not None
+    assert parsed["correct_points"] == ["seed and sower", "death and immortal life"]
+    assert parsed["score"] == 100
+
+
+@pytest.mark.asyncio
+async def test_a_pass_that_names_no_points_stands():
+    """No named point is no evidence of a copied answer; refusing it would fail a fair grade."""
+    from unittest.mock import AsyncMock
+
+    from app.services.teachback_service import _evaluate_teachback_llm
+
+    llm = AsyncMock()
+    llm.generate = AsyncMock(return_value=_passing([]))
+    with patch("app.services.teachback_service.get_llm_service", return_value=llm):
+        parsed = await _evaluate_teachback_llm("prompt", "A corner of the region.")
+
+    assert parsed is not None and parsed["score"] == 100
+    assert llm.generate.await_count == 1

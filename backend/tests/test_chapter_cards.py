@@ -198,12 +198,15 @@ class _FakeLLM:
         self.foreground = 0
         self.not_ahead = 0
         self.systems: list[str] = []
+        self.verdict = "yes"
 
     async def generate(self, prompt: str, *, system: str, **kw) -> str:
         self.calls += 1
         self.foreground += not kw.get("background")
         self.not_ahead += not llm_admission._ahead.get()
         self.systems.append(system)
+        if system.startswith("You check whether a flashcard answer"):
+            return json.dumps({"verdict": self.verdict})
         if system.startswith(CHAPTER_NOTES_SYSTEM):
             return json.dumps({"notes": ["A log is an append-only sequence of records."]})
         evidence = prompt.split("Evidence from the book:\n", 1)[1].split("\n")[0]
@@ -249,6 +252,31 @@ async def test_the_job_writes_held_cards_outside_the_review_queue(book, fakes):
         assert card.source_chunk_ids == ["c1"]
         assert card.grounding == "verified"
         assert await StudyRepo(session).count_due(DueScope(document_ids=["doc"])) == 0
+
+
+@pytest.mark.parametrize(("verdict", "stored"), [("yes", ["supported"]), ("no", [])])
+async def test_a_separate_judge_drops_a_chapter_card_its_window_does_not_support(
+    book, fakes, monkeypatch, verdict, stored
+):
+    monkeypatch.setattr(chapter_cards, "factuality_model", lambda: "judge")
+    monkeypatch.setattr(chapter_cards, "effective_generation_model", lambda: "writer")
+    fakes.verdict = verdict
+    await chapter_cards.chapter_cards_handler("doc", "job")
+    async with book.factory() as session:
+        cards = (await session.execute(select(FlashcardModel))).scalars().all()
+        assert [c.factuality for c in cards] == stored
+
+
+async def test_a_chapter_card_stays_unchecked_when_the_judge_would_grade_its_own_writing(
+    book, fakes, monkeypatch
+):
+    monkeypatch.setattr(chapter_cards, "factuality_model", lambda: "same")
+    monkeypatch.setattr(chapter_cards, "effective_generation_model", lambda: "same")
+    fakes.verdict = "no"
+    await chapter_cards.chapter_cards_handler("doc", "job")
+    async with book.factory() as session:
+        cards = (await session.execute(select(FlashcardModel))).scalars().all()
+        assert [c.factuality for c in cards] == ["unchecked"]
 
 
 async def test_the_prompts_follow_the_kind_of_book(book, fakes):

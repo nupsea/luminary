@@ -173,7 +173,7 @@ async def test_teachback_returns_score_and_feedback(test_db):
         {
             "accuracy": 75,
             "completeness": 75,
-            "correct_points": ["Correctly identified intervals"],
+            "correct_points": ["Spacing reviews out"],
             "missing_points": ["Did not mention forgetting curve"],
             "misconceptions": [],
         }
@@ -193,7 +193,7 @@ async def test_teachback_returns_score_and_feedback(test_db):
     assert resp.status_code == 200
     data = resp.json()
     assert data["score"] == 75
-    assert "Correctly identified intervals" in data["correct_points"]
+    assert "Spacing reviews out" in data["correct_points"]
     assert data["correction_flashcard_id"] is None  # score >= 60
 
 
@@ -325,7 +325,7 @@ async def test_teachback_stores_teachback_result(test_db):
         {
             "accuracy": 90,
             "completeness": 90,
-            "correct_points": ["Good"],
+            "correct_points": ["Correct explanation"],
             "missing_points": [],
             "misconceptions": [],
         }

@@ -500,7 +500,41 @@ async def _grade(source: str, question: str, answer: str, explanation: str) -> d
         answer=answer,
         explanation=explanation,
     )
-    return await _evaluate_teachback_llm(prompt)
+    return await _evaluate_teachback_llm(prompt, explanation)
+
+
+_WORD = re.compile(r"[a-z0-9]{4,}")
+_FUNCTION_WORDS = frozenset(
+    [
+        "that", "this", "with", "from", "have", "they", "their", "them", "which", "what", "when",
+        "also", "than", "were", "been", "into", "does", "about", "there", "these", "those",
+    ]
+)
+
+
+def _words(text: str) -> set[str]:
+    return {w for w in _WORD.findall(text.lower()) if w not in _FUNCTION_WORDS}
+
+
+def _keep_points_said(parsed: dict, explanation: str) -> bool:
+    """Drop correct points the student never said; False when a pass named points and none survive.
+
+    The local evaluator copies the card's reference answer into `correct_points`: an unrelated
+    explanation scored 100 that way, its one "correct point" the card's answer word for word.
+    A point counts as said when half its content words are in the explanation: a learner's
+    paraphrase keeps the key terms, an unrelated explanation shares none (both cases in
+    test_teachback_rubric.py). A pass that names no points carries no such evidence and stands.
+    """
+    named = parsed["correct_points"]
+    said = _words(explanation)
+    points = [p for p in named if _said(p, said)]
+    parsed["correct_points"] = points
+    return bool(points) or not named or parsed["score"] < PASSING_TEACHBACK_SCORE
+
+
+def _said(point: str, explanation_words: set[str]) -> bool:
+    words = _words(point)
+    return bool(words) and 2 * len(words & explanation_words) >= len(words)
 
 
 async def _store_verdict(
@@ -766,8 +800,8 @@ async def _mark_teachback_error(tb_id: str) -> None:
         logger.exception("Failed to mark teachback %s as error", tb_id)
 
 
-async def _evaluate_teachback_llm(prompt: str) -> dict | None:
-    """Run the teachback evaluation, retrying once on an unparseable reply.
+async def _evaluate_teachback_llm(prompt: str, explanation: str) -> dict | None:
+    """Run the teachback evaluation, retrying once on an unparseable or unfounded reply.
 
     Temperature 0: sampled, the same explanation scored 30 on one submission and
     94 on the next. The retry samples, because a greedy retry repeats the reply
@@ -777,9 +811,12 @@ async def _evaluate_teachback_llm(prompt: str) -> dict | None:
     for attempt, temperature in ((1, 0.0), (2, None)):
         raw = await llm.generate(prompt=prompt, system=_TEACHBACK_SYSTEM, temperature=temperature)
         parsed = _parse_teachback_response(raw)
-        if parsed is not None:
+        if parsed is None:
+            logger.warning("Teachback evaluation unparseable (attempt %d/2)", attempt)
+        elif not _keep_points_said(parsed, explanation):
+            logger.warning("Teachback pass named nothing the student said (attempt %d/2)", attempt)
+        else:
             return parsed
-        logger.warning("Teachback evaluation unparseable (attempt %d/2)", attempt)
     return None
 
 

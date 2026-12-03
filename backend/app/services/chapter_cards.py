@@ -25,10 +25,18 @@ from app.models import FlashcardModel
 from app.repos.document_repo import DocumentRepo
 from app.repos.flashcard_repo import FlashcardRepo
 from app.repos.graph_entity_repo import GraphEntityRepo
+from app.services import llm_output_stats
 from app.services.chapters import Chapter, chapters_for_document, stored_home
 from app.services.embedder import get_embedding_service
 from app.services.flashcard_chapter import Book, ChapterCard, Passage, write_chapter_cards
-from app.services.flashcard_factuality import FACTUALITY_UNCHECKED
+from app.services.flashcard_factuality import (
+    FACTUALITY_UNCHECKED,
+    FACTUALITY_UNSUPPORTED,
+    check_answer,
+    effective_generation_model,
+    factuality_model,
+    is_self_judging,
+)
 from app.services.flashcard_parsers import grounding_state
 from app.services.flashcard_prompts import _infer_genre
 from app.services.llm_admission import ahead
@@ -89,7 +97,30 @@ async def book_for(document_id: str, session: AsyncSession) -> Book:
     )
 
 
-def _card_row(document_id: str, chapter: Chapter, card: ChapterCard, now: datetime):
+async def _screened(cards: list[ChapterCard], llm) -> list[tuple[ChapterCard, str]]:  # type: ignore[no-untyped-def]
+    """Each card with its factuality verdict; one the separate judge finds unsupported by its
+    window is dropped, as `generate()` drops it. Measured on 50 chapter cards: every card it
+    refused was wrong, but it found 1 of about 4 wrong ones, so it is a floor, not a guarantee.
+    Without a separate judge every card stays `unchecked`."""
+    checker = factuality_model()
+    if not checker or is_self_judging(checker, effective_generation_model()):
+        return [(card, FACTUALITY_UNCHECKED) for card in cards]
+    kept = []
+    for card in cards:
+        verdict = await check_answer(
+            card.question, card.answer, card.window.text, checker=checker, llm=llm
+        )
+        llm_output_stats.record_factuality(verdict)
+        if verdict == FACTUALITY_UNSUPPORTED:
+            logger.info("chapter_cards: dropped an unsupported card: %r", card.question[:80])
+            continue
+        kept.append((card, verdict))
+    return kept
+
+
+def _card_row(
+    document_id: str, chapter: Chapter, card: ChapterCard, now: datetime, factuality: str
+):
     window = card.window
     return FlashcardModel(
         id=str(uuid.uuid4()),
@@ -104,7 +135,7 @@ def _card_row(document_id: str, chapter: Chapter, card: ChapterCard, now: dateti
         section_heading=chapter.title[:300],
         chapter_id=chapter.id,
         grounding=grounding_state(card.source_excerpt, " ".join(window.units)),
-        factuality=FACTUALITY_UNCHECKED,
+        factuality=factuality,
         source_chunk_ids=list(window.chunk_ids),
     )
 
@@ -131,17 +162,19 @@ async def _write_chapter(
 
     rows = await DocumentRepo(session).chunks_with_headings(chapter.section_ids)
     passages = [Passage(chunk.id, chunk.text, heading) for chunk, heading in rows]
-    cards = await write_chapter_cards(
-        get_llm_service(),
+    llm = get_llm_service()
+    written = await write_chapter_cards(
+        llm,
         None,  # background routing picks the on-device model
         get_embedding_service().encode,
         book=book,
         passages=passages,
         document_id=document_id,
     )
+    cards = await _screened(written, llm)
     now = datetime.now(UTC)
-    for card in cards:
-        row = _card_row(document_id, chapter, card, now)
+    for card, factuality in cards:
+        row = _card_row(document_id, chapter, card, now, factuality)
         session.add(row)
         await FlashcardRepo(session).sync_fts(row)
     await FlashcardRepo(session).record_chapter_written(document_id, chapter.id, len(cards))
