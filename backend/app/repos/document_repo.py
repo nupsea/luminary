@@ -79,6 +79,17 @@ class DocumentRepo:
         result = await self.session.execute(select(DocumentModel.title, DocumentModel.file_path))
         return [(title, path) for title, path in result.all()]
 
+    async def ids_and_file_paths(self) -> list[tuple[str, str]]:
+        result = await self.session.execute(select(DocumentModel.id, DocumentModel.file_path))
+        return [(doc_id, path) for doc_id, path in result.all()]
+
+    async def set_file_paths(self, paths: dict[str, str]) -> None:
+        for doc_id, path in paths.items():
+            await self.session.execute(
+                update(DocumentModel).where(DocumentModel.id == doc_id).values(file_path=path)
+            )
+        await self.session.commit()
+
     async def chunks_in_random_order(
         self, document_id: str, limit: int | None = None
     ) -> list[ChunkModel]:

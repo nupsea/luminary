@@ -173,6 +173,44 @@ async def test_a_restore_has_all_the_originals_rows_files_and_vectors(source):
     assert (root / "raw" / f"{DOC}.txt").read_text() == "Sing to me of the man, Muse."
 
 
+async def test_a_restore_points_each_document_at_its_file_in_the_new_root(two_libraries):  # noqa: F811
+    """A path names the root it was ingested into: another machine's, or the source library."""
+    await open_library("first")
+    try:
+        with use_library("first"):
+            raw = library_root() / "raw"
+            raw.mkdir()
+            (raw / "here.epub").write_bytes(b"epub")
+            (raw / "away.pdf").write_bytes(b"pdf")
+            stored = {
+                "here": str(raw / "here.epub"),
+                # The laptop's root, unnormalised, with a `raw` folder of its own above it.
+                "away": "/Users/someone/raw/app/backend/../.luminary/raw/away.pdf",
+                "gone": "/Users/someone/.luminary/raw/gone.txt",
+                "outside": "/Users/someone/Downloads/talk.flac",
+            }
+            async with get_session_factory()() as session:
+                for doc_id, path in stored.items():
+                    session.add(make_document(id=doc_id, file_path=path))
+                await session.commit()
+            await take_snapshot(two_libraries / "first.tar.gz")
+        await restore_snapshot(two_libraries / "first.tar.gz", "second")
+        with use_library("second"):
+            new_raw = library_root() / "raw"
+            async with get_session_factory()() as session:
+                rows = await session.execute(select(DocumentModel.id, DocumentModel.file_path))
+                paths = dict(rows.all())
+    finally:
+        await _close("first", "second")
+
+    assert paths == {
+        "here": str(new_raw / "here.epub"),
+        "away": str(new_raw / "away.pdf"),
+        "gone": stored["gone"],
+        "outside": stored["outside"],
+    }
+
+
 async def test_a_restored_library_keeps_its_change_feed_under_a_new_epoch(source):
     """A client paired with the original must resync, not read the copy as a continuation."""
 

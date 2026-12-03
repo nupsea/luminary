@@ -4,9 +4,11 @@ Usage::
 
     uv run python -m app.scripts.library_snapshot snapshot ~/luminary.tar.gz
     uv run python -m app.scripts.library_snapshot restore ~/luminary.tar.gz --as odyssey
+    uv run python -m app.scripts.library_snapshot rebase --library odyssey
 
 A snapshot is safe to take while the app runs. A restored library migrates to this
-version's schema the first time it is opened.
+version's schema the first time it is opened. `rebase` repairs a library restored before
+a restore rebased its documents' file paths onto the new root.
 """
 
 import argparse
@@ -16,11 +18,17 @@ import sys
 from dataclasses import asdict
 from pathlib import Path
 
+from app.db_init import open_library
 from app.library import use_library
-from app.services.library_snapshot import restore_snapshot, take_snapshot
+from app.services.library_snapshot import rebase_file_paths, restore_snapshot, take_snapshot
 
 
 async def main(args: argparse.Namespace) -> int:
+    if args.command == "rebase":
+        await open_library(args.library)
+        with use_library(args.library):
+            print(json.dumps({"rebased": await rebase_file_paths()}))
+        return 0
     path = Path(args.archive).expanduser()
     if args.command == "snapshot":
         with use_library(args.library):
@@ -41,4 +49,6 @@ if __name__ == "__main__":
     restore = sub.add_parser("restore", help="restore ARCHIVE as a new library")
     restore.add_argument("archive")
     restore.add_argument("--as", dest="as_library", required=True, help="the new library's id")
+    rebase = sub.add_parser("rebase", help="point a library's file paths at its own root")
+    rebase.add_argument("--library", required=True, help="the library to repair")
     sys.exit(asyncio.run(main(ap.parse_args())))
