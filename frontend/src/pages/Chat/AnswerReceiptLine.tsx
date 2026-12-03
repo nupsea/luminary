@@ -5,7 +5,7 @@ import type { AnswerReceipt } from "./types"
 export function AnswerReceiptLine({ receipt }: { receipt: AnswerReceipt }) {
   if (receipt.engine === "none") {
     return (
-      <div className="mt-2 text-[11px] text-muted-foreground">
+      <div className="mt-2 text-caption text-ink-2">
         Answered by Luminary · no model call · nothing left this machine
       </div>
     )
@@ -24,8 +24,8 @@ export function AnswerReceiptLine({ receipt }: { receipt: AnswerReceipt }) {
       ? receipt.context_budget_reason
       : null
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
-      <span className={local ? "text-green-700 dark:text-green-400" : "text-blue-700 dark:text-blue-400"}>
+    <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-ink-2">
+      <span className={local ? "text-positive-fg" : "text-info-fg"}>
         {local ? "Ran on this machine" : "Sent to the cloud"}
       </span>
       <span>·</span>
@@ -45,7 +45,7 @@ export function AnswerReceiptLine({ receipt }: { receipt: AnswerReceipt }) {
       {narrowed && (
         <>
           <span>·</span>
-          <span className="text-amber-700 dark:text-amber-400">
+          <span className="text-caution-fg">
             context narrowed: {narrowed}
           </span>
         </>

@@ -181,8 +181,10 @@ if (await ask.count()) {
 
 // A docked conversation carries no page chrome.
 const chrome = await page.evaluate(() => ({
-  sessions: document.querySelectorAll('button[title="Hide chat list"], button[title="Show chat list"]').length,
-  scopePicker: document.querySelectorAll('button[title="All documents"]').length,
+  sessions: document.querySelectorAll(
+    'button[aria-label="Hide chat list"], button[aria-label="Show chat list"], button[aria-label="Browse chats"]',
+  ).length,
+  scopePicker: document.querySelectorAll('button[aria-label^="Ask about:"]').length,
   composers: document.querySelectorAll("textarea").length,
 }))
 check("no session list in the dock", chrome.sessions === 0)
