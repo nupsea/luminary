@@ -222,7 +222,7 @@ check("the reader is still on the document", page.url().includes(`doc=${docId}`)
 await page.getByRole("button", { name: "Insights", exact: true }).first().click()
 // The prose tab: an EPUB lands in its own viewer and a PDF on its pages, and
 // neither is where a paragraph can be dragged across.
-const readTab = page.getByRole("button", { name: "Read", exact: true })
+const readTab = page.getByRole("tab", { name: "Read", exact: true })
 if (await readTab.count()) {
   await readTab.first().click()
   await page.waitForTimeout(2500)
@@ -469,12 +469,12 @@ if (paraCount) {
 
       await page.goto(`${APP}/library?doc=${practicable.id}`, { waitUntil: "domcontentloaded" })
       await page.waitForTimeout(3000)
+      // By the tab's selected state, never its styling.
       const leftTabOf = () => page.evaluate(() =>
-        [...document.querySelectorAll("button")]
-          .filter((b) => ["Sections", "Read"].includes(b.textContent?.trim()))
-          .find((b) => b.className.includes("border-primary"))?.textContent?.trim() ?? null)
+        [...document.querySelectorAll('[role="tab"][aria-selected="true"]')]
+          .find((b) => ["Sections", "Read"].includes(b.textContent?.trim()))?.textContent?.trim() ?? null)
       // Start on Sections, so the jump to the source has somewhere to move from.
-      const sectionsTab = page.getByRole("button", { name: "Sections", exact: true })
+      const sectionsTab = page.getByRole("tab", { name: "Sections", exact: true })
       if (await sectionsTab.count()) await sectionsTab.first().click()
       // The panel tab, not a section row's Practice button, which starts a Feynman session.
       const practiceTab =page.locator("button[aria-pressed]").filter({ hasText: /^Practice$/ })
@@ -929,7 +929,7 @@ if (paraCount) {
         await page.goto(`${APP}/library?doc=${tech.id}`, { waitUntil: "domcontentloaded" })
         await page.waitForTimeout(3500)
         // The section list is where the button is, and it is not the landing tab.
-        const sectionsTab = page.getByRole("button", { name: "Sections", exact: true })
+        const sectionsTab = page.getByRole("tab", { name: "Sections", exact: true })
         if (await sectionsTab.count()) {
           await sectionsTab.first().click()
           await page.waitForTimeout(1500)
@@ -1015,7 +1015,7 @@ if (!recording) {
           // highlight control only appears once there is one to manage.
           await page.reload({ waitUntil: "domcontentloaded" })
           await page.waitForTimeout(4000)
-          const manage = page.getByTitle("Manage highlights")
+          const manage = page.getByRole("button", { name: "Manage highlights" })
           check("the reader offers the highlight back", (await manage.count()) > 0)
           if (await manage.count()) {
             await manage.first().click()
