@@ -7,7 +7,15 @@ import { cn } from "@/lib/utils"
 import { apiGet, apiPost } from "@/lib/apiClient"
 import type { CollectionTreeItem } from "@/lib/collectionUtils"
 import { logger } from "@/lib/logger"
+import { Button, IconButton } from "@/components/ui/button"
+import { Chip } from "@/components/ui/chip"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { Notice } from "@/components/ui/notice"
 import { Progress } from "@/components/ui/progress"
+import { SegmentedControl } from "@/components/ui/segmented-control"
+
+const FIELD = "w-full rounded-md border border-hairline bg-raised px-3 py-2 text-body text-ink-1 placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-focus"
+const LABEL = "mb-1 block text-body font-medium text-ink-1"
 
 import {
   type UploadKind,
@@ -144,23 +152,18 @@ function ContentTypePicker({
   return (
     <div className="space-y-1.5">
       <div className="flex items-baseline justify-between">
-        <span className="text-sm font-medium text-foreground">Document type</span>
-        <button
-          type="button"
-          onClick={() => setOpen((o) => !o)}
-          className="text-xs font-medium text-primary hover:underline"
-        >
+        <span className="text-body font-medium text-ink-1">Document type</span>
+        <Button variant="ghost" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="h-6 px-2 text-caption">
           {open ? "Done" : "Change"}
-        </button>
+        </Button>
       </div>
 
       {!open ? (
-        <button
-          type="button"
+        <Button
           onClick={() => setOpen(true)}
-          className="w-full rounded-md border border-border px-3 py-2 text-left transition-colors hover:border-primary/50"
+          className="h-auto w-full flex-col items-stretch gap-0 whitespace-normal px-3 py-2 text-left font-normal"
         >
-          <p className="text-sm font-medium text-foreground">
+          <p className="text-body font-medium text-ink-1">
             {/* A choice the user has made outranks a detection still running:
                 showing "Reading the document..." over their own selection reads
                 as if the app were about to overrule them. It never does --
@@ -176,7 +179,7 @@ function ContentTypePicker({
               "Detect automatically"
             )}
           </p>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-caption text-ink-2">
             {selected
               ? detecting
                 ? "Your choice. Add when you are ready."
@@ -185,7 +188,7 @@ function ContentTypePicker({
                 ? "Working out what this is. Pick one yourself to skip the wait."
                 : "Luminary reads the document and decides. Change it if it gets it wrong."}
           </p>
-        </button>
+        </Button>
       ) : (
         <div role="radiogroup" aria-label="Document type" className="grid gap-1.5 sm:grid-cols-2">
           {options.map((opt) => (
@@ -193,10 +196,8 @@ function ContentTypePicker({
               key={opt.value}
               title={opt.description}
               className={cn(
-                "flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-2 transition-colors",
-                value === opt.value
-                  ? "border-primary bg-primary/5"
-                  : "border-border hover:border-primary/50",
+                "flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-2 transition-colors focus-within:ring-2 focus-within:ring-focus",
+                value === opt.value ? "border-action bg-hover" : "border-hairline hover:border-line-strong",
               )}
             >
               <input
@@ -208,9 +209,9 @@ function ContentTypePicker({
                   onChange(opt.value)
                   setOpen(false)
                 }}
-                className="accent-primary"
+                className="accent-action"
               />
-              <span className="text-sm text-foreground">{opt.label}</span>
+              <span className="text-body text-ink-1">{opt.label}</span>
             </label>
           ))}
         </div>
@@ -669,53 +670,45 @@ export function UploadDialog({ open, onClose }: UploadDialogProps) {
   const showProgress = mode === "uploading" || mode === "tracking"
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div
-        className={cn("absolute inset-0 bg-black/40", closeBlocked ? "cursor-not-allowed" : "")}
-        onClick={handleClose}
-      />
-
-      <div className="relative z-10 w-full max-w-lg rounded-lg border border-border bg-background p-6 shadow-xl">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-base font-semibold text-foreground">Add Content</h2>
-          <button
-            onClick={handleClose}
-            disabled={closeBlocked}
-            className="text-muted-foreground hover:text-foreground disabled:opacity-30"
-          >
-            <X size={18} />
-          </button>
-        </div>
+    <Dialog open onOpenChange={(o) => !o && handleClose()}>
+      <DialogContent
+        className="max-w-lg gap-0"
+        onInteractOutside={(e) => closeBlocked && e.preventDefault()}
+        onEscapeKeyDown={(e) => closeBlocked && e.preventDefault()}
+      >
+        <DialogTitle className="mb-4 text-title">Add Content</DialogTitle>
+        <DialogDescription className="sr-only">Upload a file, add a web link, or paste text.</DialogDescription>
 
         {mode === "success" && (
           <div className="flex flex-col items-center gap-4 py-6 text-center">
-            <CheckCircle2 size={48} className="text-green-500" />
+            <CheckCircle2 aria-hidden className="size-10 text-positive" />
             <div>
-              <p className="font-semibold text-foreground">{docTitle}</p>
-              <p className="text-sm text-muted-foreground">Added successfully</p>
+              <p className="font-semibold text-ink-1">{docTitle}</p>
+              <p className="text-body text-ink-2">Added successfully</p>
             </div>
-            <button
+            <Button
+              variant="primary"
+              size="md"
               onClick={() => {
                 reset()
                 onClose()
                 navigate("/library")
               }}
-              className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
             >
               View in library
-            </button>
-            <p className="text-xs text-muted-foreground">Closing in 3 seconds...</p>
+            </Button>
+            <p className="text-caption text-ink-2">Closing in 3 seconds...</p>
           </div>
         )}
 
         {showProgress && (
           <div className="flex flex-col gap-4 py-2">
             <Progress value={progress} />
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-foreground">{stageLabel}</span>
-              <span className="text-xs text-muted-foreground">{timeEstimate()}</span>
+            <div className="flex items-center justify-between text-body">
+              <span className="text-ink-1">{stageLabel}</span>
+              <span className="text-caption text-ink-2">{timeEstimate()}</span>
             </div>
-            <p className="text-center text-xs text-muted-foreground">
+            <p className="text-center text-caption text-ink-2">
               {mode === "uploading"
                 ? "Uploading file — please wait"
                 : "Processing runs in the background. You can close this dialog and keep working."}
@@ -725,63 +718,54 @@ export function UploadDialog({ open, onClose }: UploadDialogProps) {
 
         {mode === "error" && (
           <div className="flex flex-col gap-4">
-            <div className="flex flex-col gap-2 rounded-md border border-red-200 bg-red-50 px-4 py-3 dark:border-red-900 dark:bg-red-950/40">
-              <div>
-                <p className="text-sm font-medium text-red-700">
-                  {errorComponents.length > 0 ? "One more step" : "Upload failed"}
-                </p>
-                <p className="mt-0.5 text-xs text-red-600">{errorMessage}</p>
-              </div>
+            <Notice tone="negative" className="flex-col items-stretch gap-2 px-4 py-3">
+              <p className="text-body font-medium">
+                {errorComponents.length > 0 ? "One more step" : "Upload failed"}
+              </p>
+              <p className="mt-0.5 text-caption">{errorMessage}</p>
               {errorComponents.map((id) => (
                 <InstallComponentButton key={id} componentId={id} />
               ))}
-            </div>
+            </Notice>
             <div className="flex gap-2">
-              <button
-                onClick={() => void handleRetry()}
-                className="flex-1 rounded-md bg-primary py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-              >
+              <Button variant="primary" size="md" onClick={() => void handleRetry()} className="flex-1">
                 Try again
-              </button>
-              <button
+              </Button>
+              <Button
+                size="md"
                 onClick={() => {
                   setMode("idle")
                   setErrorMessage("")
                 }}
-                className="flex-1 rounded-md border border-border py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+                className="flex-1"
               >
                 Cancel
-              </button>
+              </Button>
             </div>
           </div>
         )}
 
         {mode === "idle" && (
           <>
-            <div className="mb-4 flex gap-1 rounded-md bg-muted p-1">
-              {availableTabs.map((t) => (
-                <button
-                  key={t}
-                  onClick={() => setTab(t)}
-                  className={cn(
-                    "flex-1 rounded py-1.5 text-sm font-medium transition-colors",
-                    tab === t
-                      ? "bg-background text-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {t === "upload" ? "Upload File" : t === "paste" ? "Paste Text" : "Web URL"}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              label="Add from"
+              value={tab}
+              onChange={setTab}
+              options={availableTabs.map((t) => ({
+                value: t,
+                label: t === "upload" ? "Upload File" : t === "paste" ? "Paste Text" : "Web URL",
+              }))}
+              className="mb-4 flex w-full"
+            />
 
             {tab === "url" ? (
               <div className="space-y-4">
                 <div>
-                  <label className="mb-1 block text-sm font-medium text-foreground">
-                    URL <span className="text-red-500">*</span>
+                  <label htmlFor="upload-url" className={LABEL}>
+                    URL <span aria-hidden className="text-negative-fg">*</span>
                   </label>
                   <input
+                    id="upload-url"
                     type="url"
                     value={url}
                     onChange={(e) => {
@@ -793,10 +777,10 @@ export function UploadDialog({ open, onClose }: UploadDialogProps) {
                       setPreviewError(null)
                     }}
                     placeholder="https://example.com/article, or a link a connector takes"
-                    className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                    className={FIELD}
                   />
                   {urlError && (
-                    <p className="mt-1 text-xs text-red-600">{urlError}</p>
+                    <p role="alert" className="mt-1 text-caption text-negative-fg">{urlError}</p>
                   )}
                   {claimed && (
                     <ConnectorLinkPanel
@@ -813,33 +797,28 @@ export function UploadDialog({ open, onClose }: UploadDialogProps) {
                     />
                   )}
                   {!url && !urlError && (
-                    <p className="mt-1 text-xs text-muted-foreground">
+                    <p className="mt-1 text-caption text-ink-2">
                       Articles are extracted to Markdown. A link an installed connector takes, such as a YouTube video, goes to that connector. All processing is local.
                     </p>
                   )}
                 </div>
-                <div className="text-xs text-muted-foreground">
+                <div className="text-caption text-ink-2">
                   {savedPage ? (
-                    <div className="flex items-center justify-between rounded-md border border-border bg-muted/40 px-2.5 py-1.5">
-                      <span className="truncate text-foreground">Saved page: {savedPage.name}</span>
-                      <button
-                        type="button"
-                        onClick={() => setSavedPage(null)}
-                        aria-label="Remove saved page"
-                        className="ml-2 text-muted-foreground hover:text-foreground"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
+                    <div className="flex items-center justify-between rounded-md border border-hairline bg-sunken px-2.5 py-1">
+                      <span className="truncate text-ink-1">Saved page: {savedPage.name}</span>
+                      <IconButton label="Remove saved page" onClick={() => setSavedPage(null)} className="ml-2 size-6 [&_svg]:size-3.5">
+                        <X />
+                      </IconButton>
                     </div>
                   ) : (
                     <>
-                      <button
-                        type="button"
+                      <Button
+                        variant="ghost"
                         onClick={() => savedPageInputRef.current?.click()}
-                        className="font-medium text-foreground hover:underline"
+                        className="-ml-1 h-auto whitespace-normal px-1 py-0.5 text-left text-caption font-medium text-ink-1 hover:bg-transparent hover:underline"
                       >
                         Article needs a sign-in? Attach the page saved from your browser
-                      </button>
+                      </Button>
                       <p className="mt-0.5">
                         Save it while signed in with Save Page As, format "Webpage, HTML Only".
                       </p>
@@ -854,23 +833,19 @@ export function UploadDialog({ open, onClose }: UploadDialogProps) {
                     onChange={(e) => void handleSavedPageChange(e)}
                   />
                 </div>
-                <button
-                  onClick={() => void handleUrlSubmit()}
-                  disabled={!url.trim()}
-                  className="w-full rounded-md bg-primary py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
-                >
+                <Button variant="primary" size="md" onClick={() => void handleUrlSubmit()} disabled={!url.trim()} className="w-full">
                   Add
-                </button>
+                </Button>
               </div>
             ) : tab === "upload" ? (
               <div className="space-y-4">
                 {selectedFile && isKindleClippings(selectedFile.name) ? (
-                  <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 dark:border-amber-900 dark:bg-amber-950/40">
-                    <p className="text-sm font-medium text-amber-800">Kindle clippings detected</p>
-                    <p className="text-xs text-amber-700">
+                  <Notice tone="info">
+                    <p className="font-medium">Kindle clippings detected</p>
+                    <p className="text-caption">
                       Each book's highlights will be imported as a separate document tagged with Kindle.
                     </p>
-                  </div>
+                  </Notice>
                 ) : (
                   <ContentTypePicker
                     value={uploadType}
@@ -891,30 +866,23 @@ export function UploadDialog({ open, onClose }: UploadDialogProps) {
 
                 {collectionTree && collectionTree.length > 0 && (
                   <div className="space-y-1.5">
-                    <div className="text-xs uppercase tracking-wide text-muted-foreground">
-                      Add to collection (optional)
-                    </div>
+                    <div className="lum-eyebrow">Add to collection (optional)</div>
                     <div className="flex flex-wrap gap-1.5">
                       {collectionTree.map((c) => {
                         const on = selectedCollectionIds.includes(c.id)
                         return (
-                          <button
+                          <Chip
                             key={c.id}
-                            type="button"
+                            selected={on}
                             onClick={() =>
                               setSelectedCollectionIds((prev) =>
                                 on ? prev.filter((x) => x !== c.id) : [...prev, c.id],
                               )
                             }
-                            className={cn(
-                              "rounded-full border px-2.5 py-1 text-xs transition-colors",
-                              on
-                                ? "border-primary bg-primary/10 text-primary"
-                                : "border-border text-muted-foreground hover:bg-accent",
-                            )}
+                            className="h-7 px-2.5 text-caption"
                           >
                             {c.name}
-                          </button>
+                          </Chip>
                         )
                       })}
                     </div>
@@ -929,52 +897,48 @@ export function UploadDialog({ open, onClose }: UploadDialogProps) {
                   onDragLeave={() => setIsDragging(false)}
                   onDrop={handleDrop}
                   className={cn(
-                    "flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed p-8 text-center transition-colors",
-                    isDragging
-                      ? "border-primary bg-primary/5"
-                      : "border-border hover:border-primary/50",
+                    "flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed p-8 text-center transition-colors focus-within:ring-2 focus-within:ring-focus",
+                    isDragging ? "border-action bg-hover" : "border-hairline hover:border-line-strong",
                   )}
                   onClick={() => fileInputRef.current?.click()}
                 >
-                  <Upload size={32} className="mb-2 text-muted-foreground" />
+                  <Upload aria-hidden className="mb-2 size-8 text-ink-3" />
                   {selectedFile ? (
-                    <div className="text-sm">
-                      <p className="font-medium text-foreground">{selectedFile.name}</p>
-                      <p className="text-muted-foreground">
+                    <div className="text-body">
+                      <p className="font-medium text-ink-1">{selectedFile.name}</p>
+                      <p className="text-ink-2">
                         {(selectedFile.size / 1024).toFixed(1)} KB
                       </p>
                     </div>
                   ) : (
-                    <div className="text-sm text-muted-foreground">
+                    <div className="text-body text-ink-2">
                       <p>Drag & drop or click to select</p>
-                      <p className="mt-1 text-xs">{acceptedTypes.join(", ")}</p>
+                      <p className="mt-1 text-caption">{acceptedTypes.join(", ")}</p>
                     </div>
                   )}
+                  {/* sr-only, not hidden: the keyboard reaches the drop zone through this input. */}
                   <input
                     ref={fileInputRef}
                     type="file"
                     accept={acceptedTypes.join(",")}
-                    className="hidden"
+                    aria-label="Choose a file"
+                    className="sr-only"
                     onChange={handleFileChange}
                   />
                 </div>
 
                 {rejection && (
-                  <div className="flex flex-col gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-300">
+                  <Notice className="flex-col items-stretch gap-2 text-caption">
                     <span>{rejection.message}</span>
                     {rejection.componentId && (
                       <InstallComponentButton componentId={rejection.componentId} />
                     )}
-                  </div>
+                  </Notice>
                 )}
 
-                <button
-                  onClick={() => void handleUploadSubmit()}
-                  disabled={!selectedFile}
-                  className="w-full rounded-md bg-primary py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
-                >
+                <Button variant="primary" size="md" onClick={() => void handleUploadSubmit()} disabled={!selectedFile} className="w-full">
                   Add
-                </button>
+                </Button>
               </div>
             ) : (
               <div className="space-y-4">
@@ -988,52 +952,56 @@ export function UploadDialog({ open, onClose }: UploadDialogProps) {
                 />
 
                 <div>
-                  <label className="mb-1 block text-sm font-medium text-foreground">
-                    Label <span className="text-red-500">*</span>
+                  <label htmlFor="paste-label" className={LABEL}>
+                    Label <span aria-hidden className="text-negative-fg">*</span>
                   </label>
                   <input
+                    id="paste-label"
                     type="text"
                     value={pasteLabel}
                     onChange={(e) => setPasteLabel(e.target.value)}
                     placeholder="Document title"
-                    className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                    className={FIELD}
                   />
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-sm font-medium text-foreground">
-                    Text <span className="text-red-500">*</span>
+                  <label htmlFor="paste-text" className={LABEL}>
+                    Text <span aria-hidden className="text-negative-fg">*</span>
                   </label>
                   <textarea
+                    id="paste-text"
                     value={pasteText}
                     onChange={(e) => setPasteText(e.target.value)}
                     placeholder="Paste your text here..."
                     rows={8}
-                    className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                    className={FIELD}
                   />
                 </div>
 
-                <button
+                <Button
+                  variant="primary"
+                  size="md"
                   onClick={() => void handlePasteSubmit()}
                   disabled={!pasteLabel.trim() || !pasteText.trim()}
-                  className="w-full rounded-md bg-primary py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
+                  className="w-full"
                 >
                   Add
-                </button>
+                </Button>
               </div>
             )}
           </>
         )}
-      </div>
 
-      <ConnectorConnectModal
-        connector={connecting}
-        onClose={() => setConnecting(null)}
-        onSuccess={() => {
-          void queryClient.invalidateQueries({ queryKey: CONNECTORS_KEY })
-          if (url.trim()) void handleUrlSubmit({ signedIn: true })
-        }}
-      />
-    </div>
+        <ConnectorConnectModal
+          connector={connecting}
+          onClose={() => setConnecting(null)}
+          onSuccess={() => {
+            void queryClient.invalidateQueries({ queryKey: CONNECTORS_KEY })
+            if (url.trim()) void handleUrlSubmit({ signedIn: true })
+          }}
+        />
+      </DialogContent>
+    </Dialog>
   )
 }
