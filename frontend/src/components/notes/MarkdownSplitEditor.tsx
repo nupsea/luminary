@@ -15,6 +15,8 @@ import { type AnnotationTarget, type ExcalidrawNoteDiagramRef } from "@/lib/note
 import { SOURCE_LINE_ATTR } from "@/lib/rehypeSourceLine"
 import { usePanelZoomStore } from "@/store/panelZoomStore"
 import { PanelZoomResetButton } from "@/components/PanelZoomResetButton"
+import { Button } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
 
 export type MarkdownSplitLayout = "splitter" | "tabs" | "editor"
 
@@ -262,9 +264,7 @@ export function MarkdownSplitEditor({
     >
       {layout === "splitter" && (
         <div className="flex items-center justify-between">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-            {previewLabel}
-          </span>
+          <span className="lum-eyebrow">{previewLabel}</span>
           <PanelZoomResetButton panelId="note-preview" />
         </div>
       )}
@@ -288,21 +288,21 @@ export function MarkdownSplitEditor({
         ref={splitContainerRef}
         className={`flex flex-1 min-h-0 items-stretch overflow-hidden ${dragging ? "select-none cursor-col-resize" : ""}`}
       >
-        <div className="flex flex-col gap-2 min-w-0 min-h-0 h-full" style={{ width: `${leftPct}%` }}>
+        {/* Below sm a split leaves neither pane readable: the editor takes the width
+            (the important flag beats the inline drag width) and the preview yields. */}
+        <div className="flex h-full min-h-0 min-w-0 flex-col gap-2 max-sm:!w-full" style={{ width: `${leftPct}%` }}>
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-              {editorLabel}
-            </span>
+            <span className="lum-eyebrow">{editorLabel}</span>
             <PanelZoomResetButton panelId="note-editor" />
           </div>
           {writePane}
         </div>
         <div
           onMouseDown={handleSplitterMouseDown}
-          className="mx-3 w-1 shrink-0 cursor-col-resize self-stretch rounded bg-border hover:bg-primary/40 transition-colors"
+          className="mx-3 w-1 shrink-0 cursor-col-resize self-stretch rounded-sm bg-hairline transition-colors hover:bg-line-strong max-sm:hidden"
           title="Drag to resize"
         />
-        <div className="flex flex-col gap-2 min-w-0 min-h-0 h-full" style={{ width: `${100 - leftPct}%` }}>
+        <div className="flex h-full min-h-0 min-w-0 flex-col gap-2 max-sm:hidden" style={{ width: `${100 - leftPct}%` }}>
           {previewPane}
         </div>
       </div>
@@ -311,30 +311,23 @@ export function MarkdownSplitEditor({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
-      <div className="flex shrink-0 items-center justify-between border-b border-border pr-2">
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setActiveTab("write")}
-            className={`px-3 py-1.5 text-xs font-medium ${
-              activeTab === "write"
-                ? "border-b-2 border-primary text-foreground"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            Write
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("preview")}
-            className={`px-3 py-1.5 text-xs font-medium ${
-              activeTab === "preview"
-                ? "border-b-2 border-primary text-foreground"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            Preview
-          </button>
+      <div className="flex shrink-0 items-center justify-between border-b border-hairline pr-2">
+        <div role="tablist" aria-label="Editor view" className="flex items-center gap-1">
+          {(["write", "preview"] as const).map((tab) => (
+            <Button
+              key={tab}
+              variant="ghost"
+              role="tab"
+              aria-selected={activeTab === tab}
+              onClick={() => setActiveTab(tab)}
+              className={cn(
+                "h-8 rounded-none border-b-2 px-3 text-caption capitalize hover:bg-transparent",
+                activeTab === tab ? "border-action text-ink-1" : "border-transparent text-ink-2",
+              )}
+            >
+              {tab}
+            </Button>
+          ))}
         </div>
         <PanelZoomResetButton panelId={activeTab === "write" ? "note-editor" : "note-preview"} />
       </div>

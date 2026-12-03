@@ -25,6 +25,9 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet"
 import { VoiceRecordButton } from "@/components/VoiceRecordButton"
+import { Button, IconButton } from "@/components/ui/button"
+import { Kbd } from "@/components/ui/kbd"
+import { cn } from "@/lib/utils"
 import { apiGet } from "@/lib/apiClient"
 import { appendCapture } from "@/lib/noteCapture"
 import {
@@ -336,7 +339,8 @@ export function NoteComposer({
       onChange={(e) => setEditTitle(e.target.value)}
       placeholder={appendTarget ? "Appending to existing note" : "Untitled note"}
       disabled={!!appendTarget}
-      className="w-full bg-transparent pr-8 text-lg font-semibold leading-tight text-foreground placeholder:font-normal placeholder:text-muted-foreground/60 focus:outline-none disabled:opacity-70"
+      aria-label="Note title"
+      className="w-full bg-transparent pr-8 text-h3 font-semibold leading-tight text-ink-1 placeholder:font-normal placeholder:text-ink-3 focus:outline-none disabled:opacity-70"
     />
   )
 
@@ -344,88 +348,82 @@ export function NoteComposer({
     <div className="mt-1 flex flex-col gap-2">
       {appendTarget ? (
         <div className="flex items-center gap-2">
-          <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
-            Append mode
-          </span>
-          <span className="flex-1 truncate rounded bg-primary/10 px-2 py-1 text-xs text-foreground">
+          <span className="lum-eyebrow">Append mode</span>
+          <span className="flex-1 truncate rounded-sm bg-sunken px-2 py-1 text-caption text-ink-1">
             {firstLine(appendTarget.content)}
           </span>
-          <button
-            onClick={clearAppendTarget}
-            className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-            aria-label="Clear append target"
-          >
-            <X size={12} />
-          </button>
+          <IconButton label="Clear append target" tooltip={false} onClick={clearAppendTarget} className="size-6 [&_svg]:size-3">
+            <X />
+          </IconButton>
         </div>
       ) : pickerOpen ? (
         <div className="flex flex-col gap-2">
-          <div className="flex items-center gap-2 rounded border border-border bg-background px-2 py-1.5">
-            <Search size={13} className="text-muted-foreground" />
+          <div className="flex items-center gap-2 rounded-md border border-hairline bg-raised px-2 py-1 focus-within:ring-2 focus-within:ring-focus">
+            <Search aria-hidden size={13} className="text-ink-3" />
             <input
               type="text"
               autoFocus
               value={pickerFilter}
               onChange={(e) => setPickerFilter(e.target.value)}
               placeholder="Search all notes..."
-              className="flex-1 bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus:outline-none"
+              aria-label="Search all notes"
+              className="flex-1 bg-transparent text-caption text-ink-1 placeholder:text-ink-3 focus:outline-none"
             />
-            <button
+            <Button
+              variant="ghost"
               onClick={() => {
                 setPickerOpen(false)
                 setPickerFilter("")
               }}
-              className="text-[10px] text-muted-foreground hover:text-foreground"
+              className="h-6 px-1.5 text-caption font-normal"
             >
               cancel
-            </button>
+            </Button>
           </div>
           <div className="flex max-h-48 flex-col gap-1 overflow-auto">
             {notesLoading && (
-              <p className="py-2 text-xs text-muted-foreground">Loading notes...</p>
+              <p className="py-2 text-caption text-ink-2">Loading notes...</p>
             )}
             {!notesLoading && filteredExistingNotes.length === 0 && (
-              <p className="py-2 text-xs text-muted-foreground">No matching notes.</p>
+              <p className="py-2 text-caption text-ink-2">No matching notes.</p>
             )}
             {filteredExistingNotes.map((n) => (
-              <button
+              <Button
                 key={n.id}
-                type="button"
                 onClick={() => pickAppendTarget(n)}
-                className="w-full rounded-md border border-border px-3 py-2 text-left transition-colors hover:border-muted-foreground/30 hover:bg-muted/50"
+                className="h-auto w-full justify-start px-3 py-2 text-left text-caption font-normal"
               >
-                <p className="truncate text-xs text-foreground">{firstLine(n.content)}</p>
-              </button>
+                <span className="truncate">{firstLine(n.content)}</span>
+              </Button>
             ))}
           </div>
         </div>
       ) : (
-        <button
+        <Button
+          variant="ghost"
           onClick={() => setPickerOpen(true)}
-          className="w-fit text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+          className="h-auto w-fit px-0 text-caption font-normal text-ink-2 underline-offset-2 hover:bg-transparent hover:text-ink-1 hover:underline"
         >
           Append to existing note →
-        </button>
+        </Button>
       )}
     </div>
   )
 
   const shortcutsToggle = (
-    <button
-      type="button"
-      onClick={() => setShortcutsOpen((v) => !v)}
-      className={`rounded p-1.5 hover:bg-accent hover:text-foreground ${shortcutsOpen ? "text-primary" : "text-muted-foreground"}`}
-      title={`Keyboard shortcuts (${getModifierLabel()}+/)`}
-      aria-label="Keyboard shortcuts"
+    <IconButton
+      label={`Keyboard shortcuts (${getModifierLabel()}+/)`}
       aria-pressed={shortcutsOpen}
+      onClick={() => setShortcutsOpen((v) => !v)}
+      className={cn("size-7 [&_svg]:size-3.5", shortcutsOpen && "text-ink-1")}
     >
-      <Keyboard size={14} />
-    </button>
+      <Keyboard />
+    </IconButton>
   )
 
   const headerClass = isSheet
-    ? "shrink-0 border-b border-border px-5 pt-5 pb-3"
-    : "shrink-0 border-b border-border px-4 pt-3 pb-3"
+    ? "shrink-0 border-b border-hairline px-5 pt-5 pb-3"
+    : "shrink-0 border-b border-hairline px-4 pt-3 pb-3"
 
   const header = isSheet ? (
     <SheetHeader className={headerClass}>
@@ -467,22 +465,17 @@ export function NoteComposer({
       {shortcutsOpen && (
         <div
           data-testid="composer-shortcuts"
-          className={`flex max-h-[45%] min-h-0 shrink-0 flex-col border-t border-border py-3 ${isSheet ? "px-5" : "px-4"}`}
+          className={cn("flex max-h-[45%] min-h-0 shrink-0 flex-col border-t border-hairline py-3", isSheet ? "px-5" : "px-4")}
         >
           <NoteShortcuts
             surface="composer"
             compact
             heading={
               <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setShortcutsOpen(false)}
-                  className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-                  aria-label="Hide shortcuts"
-                >
-                  <X size={12} />
-                </button>
-                <span className="text-xs font-semibold text-foreground">Note Editor Shortcuts</span>
+                <IconButton label="Hide shortcuts" tooltip={false} onClick={() => setShortcutsOpen(false)} className="size-6 [&_svg]:size-3">
+                  <X />
+                </IconButton>
+                <span className="text-caption font-semibold text-ink-1">Note Editor Shortcuts</span>
               </div>
             }
           />
@@ -490,37 +483,32 @@ export function NoteComposer({
       )}
 
       <div
-        className={`flex shrink-0 flex-wrap items-center gap-3 border-t border-border bg-background py-3 ${
-          isSheet ? "px-5" : "px-4"
-        }`}
+        className={cn("flex shrink-0 flex-wrap items-center gap-2 border-t border-hairline bg-raised py-3", isSheet ? "px-5" : "px-4")}
       >
         <div
           role="status"
-          className="mr-auto flex items-center gap-2 text-[10px] text-muted-foreground"
+          className="mr-auto flex items-center gap-2 text-caption text-ink-2 [&_svg]:size-3"
         >
           {appendTarget ? (
             <>
-              <kbd className="rounded border bg-muted px-1">Ctrl+S</kbd> to save
+              <Kbd>Ctrl+S</Kbd> to save
             </>
           ) : saveStatus === "saving" ? (
             <>
-              <Loader2 size={12} className="animate-spin" />
+              <Loader2 aria-hidden className="animate-spin" />
               Saving...
             </>
           ) : saveStatus === "saved" ? (
             <>
-              <Check size={12} className="text-green-600" />
+              <Check aria-hidden className="text-positive" />
               Saved
             </>
           ) : saveStatus === "error" ? (
             <>
-              <span className="font-medium text-destructive">Save failed</span>
-              <button
-                onClick={() => void flush().catch(() => {})}
-                className="rounded border border-border px-2 py-0.5 hover:bg-accent"
-              >
+              <span className="font-medium text-negative-fg">Save failed</span>
+              <Button onClick={() => void flush().catch(() => {})} className="h-6 px-2 text-caption">
                 Retry
-              </button>
+              </Button>
             </>
           ) : (
             <>Autosaves as you type</>
@@ -540,37 +528,25 @@ export function NoteComposer({
         {isSheet && shortcutsToggle}
         {appendTarget ? (
           <>
-            <button
-              onClick={onClose}
-              className="rounded border border-border bg-background px-4 py-2 text-xs text-muted-foreground hover:bg-accent transition-colors"
-            >
-              Cancel
-            </button>
-            <button
-              onClick={() => appendMut.mutate()}
-              disabled={!editContent.trim() || appendMut.isPending}
-              className="rounded-md bg-primary px-4 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50 transition-colors"
-            >
+            <Button onClick={onClose}>Cancel</Button>
+            <Button variant="primary" onClick={() => appendMut.mutate()} disabled={!editContent.trim() || appendMut.isPending}>
               {appendMut.isPending ? "Saving..." : "Append"}
-            </button>
+            </Button>
           </>
         ) : (
           <>
-            <button
+            <Button
               onClick={() => void handleOpenFullNote()}
               disabled={!editContent.trim()}
-              className="flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50 transition-colors"
               title="Continue in the full note page (tags, collections, links)"
+              className="gap-1.5 [&_svg]:size-3"
             >
-              <ExternalLink size={12} />
+              <ExternalLink aria-hidden />
               Open full note
-            </button>
-            <button
-              onClick={() => void handleDismiss()}
-              className="rounded-md bg-primary px-4 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
-            >
+            </Button>
+            <Button variant="primary" onClick={() => void handleDismiss()}>
               Done
-            </button>
+            </Button>
           </>
         )}
       </div>
@@ -616,39 +592,22 @@ function NoteNavBar({
 }) {
   const at = noteId ? nav.ids.indexOf(noteId) : -1
   const go = (target: string | null) => void leave(() => nav.onNavigate(target))
-  const step =
-    "rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
+  const step = "size-6 [&_svg]:size-3.5"
   return (
     <div className="mb-2 flex items-center gap-2">
-      <button
-        type="button"
-        onClick={() => go(null)}
-        className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-      >
-        <ArrowLeft size={12} />
+      <Button variant="ghost" onClick={() => go(null)} className="-ml-1.5 h-6 gap-1 px-1.5 text-caption [&_svg]:size-3">
+        <ArrowLeft aria-hidden />
         All notes
-      </button>
+      </Button>
       {at >= 0 && nav.ids.length > 1 && (
-        <div className="ml-auto flex items-center gap-1 text-[10px] text-muted-foreground">
-          <button
-            type="button"
-            onClick={() => go(nav.ids[at - 1])}
-            disabled={at === 0}
-            className={step}
-            aria-label="Previous note"
-          >
-            <ChevronLeft size={14} />
-          </button>
+        <div className="ml-auto flex items-center gap-1 text-caption tabular-nums text-ink-2">
+          <IconButton label="Previous note" tooltip={false} onClick={() => go(nav.ids[at - 1])} disabled={at === 0} className={step}>
+            <ChevronLeft />
+          </IconButton>
           {at + 1} of {nav.ids.length}
-          <button
-            type="button"
-            onClick={() => go(nav.ids[at + 1])}
-            disabled={at === nav.ids.length - 1}
-            className={step}
-            aria-label="Next note"
-          >
-            <ChevronRight size={14} />
-          </button>
+          <IconButton label="Next note" tooltip={false} onClick={() => go(nav.ids[at + 1])} disabled={at === nav.ids.length - 1} className={step}>
+            <ChevronRight />
+          </IconButton>
         </div>
       )}
     </div>
