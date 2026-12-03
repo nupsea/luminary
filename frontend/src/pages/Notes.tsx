@@ -5,7 +5,7 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ArrowLeft, BookOpen, Download, Feather, FileText, Loader2, Network, Newspaper, Pencil, Plus, Star, StickyNote, Tag, Trash2, Wand2, X } from "lucide-react"
+import { ArrowLeft, BookOpen, Download, Feather, FileText, Loader2, Network, Newspaper, PanelLeftOpen, Pencil, Plus, Star, StickyNote, Tag, Trash2, Wand2, X } from "lucide-react"
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { useBackNavigation } from "@/hooks/useBackNavigation"
@@ -36,6 +36,11 @@ const BlogPublishDialog = BLOG
   : null
 import { useDebounce } from "@/hooks/useDebounce"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Button, IconButton } from "@/components/ui/button"
+import { Chip } from "@/components/ui/chip"
+import { EmptyState } from "@/components/ui/empty-state"
+import { Notice } from "@/components/ui/notice"
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
 import {
   Table,
   TableBody,
@@ -49,7 +54,7 @@ import { logger } from "@/lib/logger"
 import { downloadNoteMarkdown } from "@/lib/noteExport"
 import { dispatchTagNavigate } from "@/lib/noteNavigateUtils"
 import { useTimeOnTask } from "@/lib/useTimeOnTask"
-import { stripMarkdown } from "@/lib/utils"
+import { cn, stripMarkdown } from "@/lib/utils"
 import { formatDate, relativeDate } from "@/components/library/utils"
 import { useAppStore } from "@/store"
 
@@ -62,6 +67,33 @@ import {
   toggleNoteFavorite,
   type Note,
 } from "@/lib/notesApi"
+
+const SMALL = "h-6 px-2 text-caption"
+const CARD_ICON = "size-6 [&_svg]:size-3.5"
+const PUBLISH = "h-6 gap-1 rounded-full px-2 text-caption [&_svg]:size-3"
+const BULK = "hidden sm:inline-flex"
+
+/** A sidebar filter: one of All, Favorites, Journal, Blog. */
+function SideNavItem({ active, onClick, icon, label, count }: {
+  active: boolean
+  onClick: () => void
+  icon: React.ReactNode
+  label: string
+  count?: number
+}) {
+  return (
+    <Button
+      variant="ghost"
+      aria-pressed={active}
+      onClick={onClick}
+      className={cn("h-9 justify-start gap-2 px-3 text-body font-normal [&_svg]:size-3.5", active && "bg-hover font-medium text-ink-1")}
+    >
+      {icon}
+      {label}
+      {count !== undefined && <span className="ml-auto text-caption tabular-nums text-ink-2">{count}</span>}
+    </Button>
+  )
+}
 
 // ---------------------------------------------------------------------------
 // Types
@@ -262,82 +294,51 @@ function ClipCard({ clip, docTitle, onDeleted, onConvertToNote, onCreateFlashcar
       : `/library?doc=${clip.document_id}`
 
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-border bg-card p-3">
-      {/* Blockquote */}
-      <blockquote className="border-l-4 border-l-blue-400 pl-3 text-sm italic text-foreground">
+    <div className="flex flex-col gap-2 rounded-xl border border-hairline bg-raised p-3">
+      <blockquote className="border-l-4 border-l-line-strong pl-3 text-body italic text-ink-1">
         {clip.selected_text}
       </blockquote>
 
-      {/* Attribution */}
-      <p className="text-xs text-muted-foreground">{attribution}</p>
+      <p className="text-caption text-ink-2">{attribution}</p>
 
-      {/* User note */}
       <div className="relative">
         <textarea
           value={noteText}
           onChange={(e) => setNoteText(e.target.value)}
           onBlur={() => void handleNoteBlur()}
           placeholder="Add your note..."
-          className="w-full resize-none rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+          aria-label="Your note on this clip"
+          className="w-full resize-none rounded-md border border-hairline bg-sunken px-2 py-1.5 text-body text-ink-1 placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-focus"
           rows={2}
         />
         {saveStatus === "saving" && (
-          <span className="absolute bottom-1 right-2 text-xs text-muted-foreground">Saving...</span>
+          <span role="status" className="absolute bottom-1 right-2 text-caption text-ink-2">Saving...</span>
         )}
         {saveStatus === "saved" && (
-          <span className="absolute bottom-1 right-2 text-xs text-green-600">Saved</span>
+          <span role="status" className="absolute bottom-1 right-2 text-caption text-positive-fg">Saved</span>
         )}
         {saveStatus === "error" && (
-          <span className="absolute bottom-1 right-2 text-xs text-red-600">Save failed</span>
+          <span role="alert" className="absolute bottom-1 right-2 text-caption text-negative-fg">Save failed</span>
         )}
       </div>
 
-      {/* Actions row */}
-      <div className="flex flex-wrap items-center gap-1.5 text-xs">
-        <button
-          onClick={() => navigate(sourceUrl)}
-          className="rounded border border-border px-2 py-0.5 text-muted-foreground hover:text-foreground hover:bg-accent"
-        >
-          Navigate to source
-        </button>
-        <button
-          onClick={() => onConvertToNote(clip)}
-          className="rounded border border-border px-2 py-0.5 text-muted-foreground hover:text-foreground hover:bg-accent"
-        >
-          Convert to Note
-        </button>
-        <button
-          onClick={() => onCreateFlashcard(clip)}
-          className="rounded border border-border px-2 py-0.5 text-muted-foreground hover:text-foreground hover:bg-accent"
-        >
-          Create Flashcard
-        </button>
+      <div className="flex flex-wrap items-center gap-1.5 text-caption">
+        <Button onClick={() => navigate(sourceUrl)} className={SMALL}>Navigate to source</Button>
+        <Button onClick={() => onConvertToNote(clip)} className={SMALL}>Convert to Note</Button>
+        <Button onClick={() => onCreateFlashcard(clip)} className={SMALL}>Create Flashcard</Button>
         <div className="flex-1" />
-        <span className="text-muted-foreground">{relativeDate(clip.created_at)}</span>
+        <span className="text-ink-2">{relativeDate(clip.created_at)}</span>
         {confirming ? (
           <>
-            <button
-              onClick={() => deleteMut.mutate()}
-              disabled={deleteMut.isPending}
-              className="rounded bg-destructive px-2 py-0.5 text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50"
-            >
+            <Button variant="danger" onClick={() => deleteMut.mutate()} disabled={deleteMut.isPending} className={SMALL}>
               Yes
-            </button>
-            <button
-              onClick={() => setConfirming(false)}
-              className="rounded border border-border px-2 py-0.5 hover:bg-accent"
-            >
-              No
-            </button>
+            </Button>
+            <Button onClick={() => setConfirming(false)} className={SMALL}>No</Button>
           </>
         ) : (
-          <button
-            onClick={() => setConfirming(true)}
-            className="rounded p-0.5 text-muted-foreground hover:text-destructive hover:bg-accent"
-            title="Delete clip"
-          >
-            <Trash2 size={12} />
-          </button>
+          <IconButton label="Delete clip" onClick={() => setConfirming(true)} className="size-6 hover:text-danger [&_svg]:size-3">
+            <Trash2 />
+          </IconButton>
         )}
       </div>
     </div>
@@ -378,15 +379,7 @@ function ReadingJournalTab({ documents, onConvertToNote, onCreateFlashcard, navi
 
   if (isError) {
     return (
-      <div className="flex items-center gap-3 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
-        <span className="flex-1">Could not load clips</span>
-        <button
-          onClick={() => void refetch()}
-          className="rounded border border-amber-300 bg-white px-3 py-1 text-xs text-amber-700 hover:bg-amber-50 dark:border-amber-800 dark:bg-transparent dark:text-amber-300 dark:hover:bg-amber-900/40"
-        >
-          Retry
-        </button>
-      </div>
+      <Notice action={<Button onClick={() => void refetch()}>Retry</Button>}>Could not load clips</Notice>
     )
   }
 
@@ -410,16 +403,16 @@ function ReadingJournalTab({ documents, onConvertToNote, onCreateFlashcard, navi
     <div className="flex flex-col gap-3">
       {/* Toolbar */}
       <div className="flex items-center gap-2">
-        <label className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer select-none">
+        <label className="flex cursor-pointer select-none items-center gap-1.5 text-caption text-ink-2">
           <input
             type="checkbox"
             checked={groupByDoc}
             onChange={(e) => setGroupByDoc(e.target.checked)}
-            className="h-3.5 w-3.5 rounded border-border"
+            className="size-3.5 rounded-sm accent-action"
           />
           Group by document
         </label>
-        <span className="ml-auto text-xs text-muted-foreground">{clips.length} clip{clips.length !== 1 ? "s" : ""}</span>
+        <span className="ml-auto text-caption text-ink-2">{clips.length} clip{clips.length !== 1 ? "s" : ""}</span>
       </div>
 
       {groupByDoc ? (
@@ -431,10 +424,10 @@ function ReadingJournalTab({ documents, onConvertToNote, onCreateFlashcard, navi
             return acc
           }, {})
           return Object.entries(grouped).map(([docId, docClips]) => (
-            <details key={docId} open className="rounded-lg border border-border">
-              <summary className="cursor-pointer rounded-t-lg bg-muted px-3 py-2 text-sm font-medium text-foreground select-none">
+            <details key={docId} open className="rounded-xl border border-hairline">
+              <summary className="cursor-pointer select-none rounded-t-xl bg-sunken px-3 py-2 text-body font-medium text-ink-1">
                 {docTitleMap[docId] ?? docId}
-                <span className="ml-2 text-xs font-normal text-muted-foreground">
+                <span className="ml-2 text-caption font-normal text-ink-2">
                   {docClips.length} clip{docClips.length !== 1 ? "s" : ""}
                 </span>
               </summary>
@@ -526,93 +519,54 @@ function NoteCard({ note, onEdit, onDeleted }: NoteCardProps) {
   })
 
   return (
-    <div className="mb-6 flex break-inside-avoid flex-col gap-4 rounded-xl border border-border bg-card p-6">
-      {/* Header row */}
-      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        {note.document_id && <FileText size={12} />}
+    <div className="mb-4 flex break-inside-avoid flex-col gap-3 rounded-xl border border-hairline bg-raised p-4 sm:mb-6 sm:gap-4 sm:p-6">
+      <div className="flex items-center gap-1 text-caption text-ink-2">
+        {note.document_id && <FileText aria-hidden size={12} />}
         <span className="flex-1 truncate">{relativeDate(note.updated_at)}</span>
         {note.group_name && (
-          <span className="rounded-full bg-muted px-2 py-0.5">{note.group_name}</span>
+          <span className="rounded-full bg-sunken px-2 py-0.5">{note.group_name}</span>
         )}
-        <button
+        <IconButton
+          label={note.is_favorite ? "Remove from favorites" : "Add to favorites"}
+          aria-pressed={Boolean(note.is_favorite)}
           onClick={(e) => {
             e.stopPropagation()
             favoriteMut.mutate(!note.is_favorite)
           }}
-          aria-label={note.is_favorite ? "Remove from favorites" : "Add to favorites"}
-          aria-pressed={Boolean(note.is_favorite)}
-          className={`p-0.5 rounded hover:bg-accent transition-colors ${
-            note.is_favorite
-              ? "text-amber-500 hover:text-amber-600"
-              : "text-muted-foreground/40 hover:text-amber-500"
-          }`}
-          title={note.is_favorite ? "Remove from favorites" : "Add to favorites"}
+          className={cn(CARD_ICON, note.is_favorite ? "text-caution" : "text-ink-3 hover:text-caution")}
         >
-          <Star
-            size={13}
-            className={note.is_favorite ? "fill-amber-400 text-amber-500" : ""}
-          />
-        </button>
+          <Star className={cn(note.is_favorite && "fill-current")} />
+        </IconButton>
         {canPublishBlog && (
-          <button
-            onClick={(e) => { e.stopPropagation(); setPublishKind("blog") }}
-            className="flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/20"
-            title="Publish as blog"
-          >
-            <Newspaper size={12} />
+          <Button onClick={(e) => { e.stopPropagation(); setPublishKind("blog") }} title="Publish as blog" className={PUBLISH}>
+            <Newspaper aria-hidden />
             Blog
-          </button>
+          </Button>
         )}
         {canPublishThoughts && (
-          <button
-            onClick={(e) => { e.stopPropagation(); setPublishKind("thoughts") }}
-            className="flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/20"
-            title="Publish as thought"
-          >
-            <Feather size={12} />
+          <Button onClick={(e) => { e.stopPropagation(); setPublishKind("thoughts") }} title="Publish as thought" className={PUBLISH}>
+            <Feather aria-hidden />
             Thought
-          </button>
+          </Button>
         )}
-        <button
-          onClick={(e) => { e.stopPropagation(); void downloadNoteMarkdown(note.id) }}
-          className="hover:text-foreground"
-          title="Download Markdown"
-        >
-          <Download size={12} />
-        </button>
-        <button
-          onClick={() => { onEdit(); setConfirming(false) }}
-          className="hover:text-foreground"
-          title="Edit"
-        >
-          <Pencil size={12} />
-        </button>
-        <button
-          onClick={() => setConfirming((v) => !v)}
-          className="hover:text-destructive"
-          title="Delete"
-        >
-          <Trash2 size={12} />
-        </button>
+        <IconButton label="Download Markdown" onClick={(e) => { e.stopPropagation(); void downloadNoteMarkdown(note.id) }} className={CARD_ICON}>
+          <Download />
+        </IconButton>
+        <IconButton label="Edit" onClick={() => { onEdit(); setConfirming(false) }} className={CARD_ICON}>
+          <Pencil />
+        </IconButton>
+        <IconButton label="Delete" aria-expanded={confirming} onClick={() => setConfirming((v) => !v)} className={cn(CARD_ICON, "hover:text-danger")}>
+          <Trash2 />
+        </IconButton>
       </div>
 
-      {/* Inline delete confirmation */}
       {confirming && (
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <div className="flex items-center gap-2 text-caption text-ink-2">
           <span>Delete this note?</span>
-          <button
-            onClick={() => deleteMut.mutate()}
-            disabled={deleteMut.isPending}
-            className="rounded bg-destructive px-2 py-0.5 text-xs font-medium text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50"
-          >
+          <Button variant="danger" onClick={() => deleteMut.mutate()} disabled={deleteMut.isPending} className={SMALL}>
             Yes
-          </button>
-          <button
-            onClick={() => setConfirming(false)}
-            className="rounded border border-border px-2 py-0.5 text-xs hover:bg-accent"
-          >
-            No
-          </button>
+          </Button>
+          <Button onClick={() => setConfirming(false)} className={SMALL}>No</Button>
         </div>
       )}
 
@@ -632,12 +586,12 @@ function NoteCard({ note, onEdit, onDeleted }: NoteCardProps) {
         return (
           <div className="cursor-pointer" onClick={onEdit}>
             {cardTitle && (
-              <h3 className="mb-2 text-lg font-semibold leading-snug text-foreground">
+              <h3 className="mb-2 text-h3 font-semibold leading-snug text-ink-1">
                 {cardTitle}
               </h3>
             )}
             {bodyText && (
-              <p className="line-clamp-4 text-base leading-relaxed text-muted-foreground">{bodyText}</p>
+              <p className="line-clamp-4 text-body leading-relaxed text-ink-2">{bodyText}</p>
             )}
           </div>
         )
@@ -645,7 +599,7 @@ function NoteCard({ note, onEdit, onDeleted }: NoteCardProps) {
 
       {/* Source back-link — deep-links to the document section this note was created from */}
       {note.document_id && (
-        <button
+        <Button
           onClick={(e) => {
             e.stopPropagation()
             const params = new URLSearchParams({ doc: note.document_id! })
@@ -657,32 +611,33 @@ function NoteCard({ note, onEdit, onDeleted }: NoteCardProps) {
             if (note.section_id) params.set("section_id", note.section_id)
             navigate(`/?${params.toString()}`)
           }}
-          className="flex items-center gap-1.5 self-start rounded-md border border-border/60 bg-muted/50 px-2.5 py-1 text-xs text-primary hover:bg-accent hover:text-foreground transition-colors"
           title="Open source document"
+          className="h-7 gap-1.5 self-start px-2.5 text-caption [&_svg]:size-3"
         >
-          <BookOpen size={11} />
+          <BookOpen aria-hidden />
           Go to source
-        </button>
+        </Button>
       )}
 
-      {/* Tags -- breadcrumb style: root in text-primary, /child in text-muted-foreground */}
+      {/* Tags, breadcrumb style: the root in ink, /child muted */}
       {note.tags.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {note.tags.map((t) => {
             const parts = t.split("/")
             return (
-              <button
+              <Button
                 key={t}
+                variant="ghost"
                 onClick={(e) => { e.stopPropagation(); dispatchTagNavigate(t) }}
-                className="flex items-center gap-0.5 rounded-full bg-muted px-2 py-0.5 text-xs hover:bg-accent transition-colors"
                 title={`Filter by tag: ${t}`}
+                className="h-6 gap-0.5 rounded-full bg-sunken px-2 text-caption font-normal [&_svg]:size-2.5"
               >
-                <Tag size={9} className="text-muted-foreground" />
-                <span className="text-primary">{parts[0]}</span>
+                <Tag aria-hidden className="text-ink-3" />
+                <span className="text-ink-1">{parts[0]}</span>
                 {parts.length > 1 && (
-                  <span className="text-muted-foreground">{"/" + parts.slice(1).join("/")}</span>
+                  <span className="text-ink-2">{"/" + parts.slice(1).join("/")}</span>
                 )}
-              </button>
+              </Button>
             )
           })}
         </div>
@@ -693,25 +648,22 @@ function NoteCard({ note, onEdit, onDeleted }: NoteCardProps) {
       {note.collections && note.collections.length > 0 && (
         <div className="flex flex-wrap items-center gap-1">
           {note.collections.slice(0, 2).map((c) => (
-            <button
+            <Button
               key={c.id}
               onClick={(e) => {
                 e.stopPropagation()
                 navigate(`/collections/${c.id}`)
               }}
-              className="flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
               title={`Open collection: ${c.name}`}
+              className="h-6 gap-1 rounded-full px-2 text-caption font-normal text-ink-2"
             >
-              <span
-                className="h-1.5 w-1.5 rounded-full"
-                style={{ backgroundColor: c.color }}
-              />
-              <span className="truncate max-w-[8rem]">{c.name}</span>
-            </button>
+              <span aria-hidden className="size-1.5 rounded-full" style={{ backgroundColor: c.color }} />
+              <span className="max-w-32 truncate">{c.name}</span>
+            </Button>
           ))}
           {note.collections.length > 2 && (
             <span
-              className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground"
+              className="rounded-full bg-sunken px-2 py-0.5 text-caption text-ink-2"
               title={note.collections
                 .slice(2)
                 .map((c) => c.name)
@@ -772,6 +724,15 @@ export default function NotesPage() {
   const setActiveCollectionId = useAppStore((s) => s.setActiveCollectionId)
   const activeTag = useAppStore((s) => s.activeTag)
   const setActiveTag = useAppStore((s) => s.setActiveTag)
+  const [browseOpen, setBrowseOpen] = useState(false)
+  // The trees set the scope in the store; a pick in the phone sheet closes it. Adjusted during
+  // render rather than in an effect, so the sheet never paints open over the new scope.
+  const scopeKey = `${activeCollectionId ?? ""}|${activeTag ?? ""}`
+  const [seenScope, setSeenScope] = useState(scopeKey)
+  if (seenScope !== scopeKey) {
+    setSeenScope(scopeKey)
+    setBrowseOpen(false)
+  }
   const notesDocumentId = useAppStore((s) => s.notesDocumentId)
   const setNotesDocumentId = useAppStore((s) => s.setNotesDocumentId)
   const notePreload = useAppStore((s) => s.notePreload)
@@ -1001,20 +962,12 @@ export default function NotesPage() {
       )
     } else if (searchError) {
       panelContent = (
-        <div className="flex items-center gap-3 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
-          <span className="flex-1">Search failed</span>
-          <button
-            onClick={() => void refetchSearch()}
-            className="rounded border border-amber-300 bg-white px-3 py-1 text-xs text-amber-700 hover:bg-amber-50 dark:border-amber-800 dark:bg-transparent dark:text-amber-300 dark:hover:bg-amber-900/40"
-          >
-            Retry
-          </button>
-        </div>
+        <Notice action={<Button onClick={() => void refetchSearch()}>Retry</Button>}>Search failed</Notice>
       )
     } else if (!searchData || searchData.results.length === 0) {
       panelContent = (
         <div className="flex flex-col items-center gap-3 py-20 text-center">
-          <p className="text-sm text-muted-foreground">No notes matching &ldquo;{debouncedQuery}&rdquo;</p>
+          <p className="text-body text-ink-2">No notes matching &ldquo;{debouncedQuery}&rdquo;</p>
         </div>
       )
     } else {
@@ -1028,7 +981,7 @@ export default function NotesPage() {
       panelContent =
         searchedNotes.length === 0 ? (
           <div className="flex flex-col items-center gap-3 py-20 text-center">
-            <p className="text-sm text-muted-foreground">
+            <p className="text-body text-ink-2">
               No notes matching &ldquo;{debouncedQuery}&rdquo;
             </p>
           </div>
@@ -1082,48 +1035,35 @@ export default function NotesPage() {
       )
   } else if (notesError) {
     panelContent = (
-      <div className="flex items-center gap-3 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
-        <span className="flex-1">Could not load notes</span>
-        <button
-          onClick={() => void refetch()}
-          className="rounded border border-amber-300 bg-white px-3 py-1 text-xs text-amber-700 hover:bg-amber-50 dark:border-amber-800 dark:bg-transparent dark:text-amber-300 dark:hover:bg-amber-900/40"
-        >
-          Retry
-        </button>
-      </div>
+      <Notice action={<Button onClick={() => void refetch()}>Retry</Button>}>Could not load notes</Notice>
     )
   } else if (noteList.length === 0) {
     panelContent = isFavorites ? (
-      <div className="flex flex-col items-center gap-3 py-20 text-center">
-        <Star size={32} className="fill-amber-400 text-amber-400 opacity-60" />
-        <p className="text-base font-medium text-foreground">No favorite notes yet</p>
-        <p className="text-sm text-muted-foreground">
-          Click the star icon on any note to access it quickly in your favorites list.
-        </p>
-      </div>
+      <EmptyState
+        icon={Star}
+        title="No favorite notes yet"
+        hint="Star any note to keep it here."
+        className="py-20"
+      />
     ) : activeTag ? (
-      <div className="flex flex-col items-center gap-3 py-20 text-center">
-        <Tag size={32} className="text-muted-foreground/50" />
-        <p className="text-base font-medium text-foreground">
-          No other notes tagged with {activeTag}
-        </p>
-        <p className="text-sm text-muted-foreground">
-          Notes tagged with this tag will appear here.
-        </p>
-      </div>
+      <EmptyState
+        icon={Tag}
+        title={`No other notes tagged with ${activeTag}`}
+        hint="Notes tagged with this tag will appear here."
+        className="py-20"
+      />
     ) : (
-      <div className="flex flex-col items-center gap-3 py-20 text-center">
-        <Network size={32} className="text-muted-foreground/50" />
-        <p className="text-base font-medium text-foreground">No notes yet</p>
-        <p className="text-sm text-muted-foreground">Click + to create your first note.</p>
-        <button
-          onClick={openNewNote}
-          className="flex items-center gap-1 rounded-md border border-border bg-background px-3 py-1.5 text-sm text-foreground hover:bg-accent"
-        >
-          <Plus size={14} />
-          New note
-        </button>
-      </div>
+      <EmptyState
+        icon={Network}
+        title="No notes yet"
+        className="py-20"
+        action={
+          <Button onClick={openNewNote}>
+            <Plus aria-hidden />
+            New note
+          </Button>
+        }
+      />
     )
   } else if (notesView === "list") {
     // Build doc title lookup from already-fetched document list
@@ -1152,7 +1092,10 @@ export default function NotesPage() {
               onDragStart={(e) => e.dataTransfer.setData("text/plain", note.id)}
             >
               <TableCell className="w-8 px-2">
-                <button
+                <IconButton
+                  label={note.is_favorite ? "Remove from favorites" : "Add to favorites"}
+                  tooltip={false}
+                  aria-pressed={Boolean(note.is_favorite)}
                   onClick={(e) => {
                     e.stopPropagation()
                     toggleNoteFavorite(note.id, !note.is_favorite)
@@ -1163,65 +1106,53 @@ export default function NotesPage() {
                       })
                       .catch(() => toast.error("Failed to update favorite"))
                   }}
-                  aria-label={note.is_favorite ? "Remove from favorites" : "Add to favorites"}
-                  aria-pressed={Boolean(note.is_favorite)}
-                  className="rounded p-1 text-muted-foreground hover:text-amber-500 hover:bg-accent transition-colors"
-                  title={note.is_favorite ? "Remove from favorites" : "Add to favorites"}
+                  className={cn(CARD_ICON, note.is_favorite ? "text-caution" : "text-ink-3 hover:text-caution")}
                 >
-                  <Star
-                    size={13}
-                    className={
-                      note.is_favorite
-                        ? "fill-amber-400 text-amber-500"
-                        : "text-muted-foreground/30 hover:text-amber-500"
-                    }
-                  />
-                </button>
+                  <Star className={cn(note.is_favorite && "fill-current")} />
+                </IconButton>
               </TableCell>
-              <TableCell className="max-w-[200px] truncate font-medium text-foreground">
+              <TableCell className="max-w-52 truncate font-medium text-ink-1">
                 {note.title?.trim() || deriveTitle(note.content)}
               </TableCell>
-              <TableCell className="text-xs">
+              <TableCell className="text-caption">
                 {note.tags.length > 0 ? (
                   <span className="flex flex-wrap gap-1">
                     {note.tags.map((t) => {
                       const parts = t.split("/")
                       return (
-                        <button
+                        <Button
                           key={t}
+                          variant="ghost"
                           onClick={(e) => { e.stopPropagation(); dispatchTagNavigate(t) }}
-                          className="whitespace-nowrap hover:underline"
                           title={`Filter by tag: ${t}`}
+                          className="h-auto whitespace-nowrap px-0 text-caption font-normal hover:bg-transparent hover:underline"
                         >
-                          <span className="text-primary">{parts[0]}</span>
+                          <span className="text-ink-1">{parts[0]}</span>
                           {parts.length > 1 && (
-                            <span className="text-muted-foreground">{"/" + parts.slice(1).join("/")}</span>
+                            <span className="text-ink-2">{"/" + parts.slice(1).join("/")}</span>
                           )}
-                        </button>
+                        </Button>
                       )
                     })}
                   </span>
                 ) : (
-                  <span className="text-muted-foreground">—</span>
+                  <span className="text-ink-3">—</span>
                 )}
               </TableCell>
-              <TableCell className="text-xs text-muted-foreground">
+              <TableCell className="text-caption text-ink-2">
                 {note.group_name ?? "—"}
               </TableCell>
-              <TableCell className="text-xs text-muted-foreground">
+              <TableCell className="text-caption text-ink-2">
                 {formatDate(note.created_at)}
               </TableCell>
-              <TableCell className="text-xs text-muted-foreground">
+              <TableCell className="text-caption text-ink-2">
                 {note.document_id ? (docTitleMap[note.document_id] ?? note.document_id) : "Standalone"}
               </TableCell>
               <TableCell>
-                <button
-                  onClick={(e) => { e.stopPropagation(); openNote(note.id) }}
-                  className="rounded p-1 text-muted-foreground hover:text-foreground hover:bg-accent"
-                  title="Edit"
-                >
-                  <Pencil size={12} />
-                </button>
+                {/* The row is a mouse target; this is the keyboard's way in. */}
+                <IconButton label="Edit" onClick={(e) => { e.stopPropagation(); openNote(note.id) }} className={CARD_ICON}>
+                  <Pencil />
+                </IconButton>
               </TableCell>
             </TableRow>
           ))}
@@ -1243,102 +1174,58 @@ export default function NotesPage() {
     )
   }
 
-  return (
-    <div className="flex h-full overflow-hidden">
-      {/* Left sidebar */}
-      <div className="flex w-[280px] shrink-0 flex-col gap-1 overflow-auto border-r border-border p-4">
+  const pickFilter = (next: FilterState) => {
+    setFilter(next)
+    setActiveCollectionId(null)
+    setActiveTag(null)
+    setBrowseOpen(false)
+  }
+  const noScope = !activeCollectionId && !activeTag
+
+  // The filters and trees: a column beside the notes on a wide window, a sheet on a narrow one.
+  const sidebar = (
+      <>
         {canGoBack && (
-          <button
-            onClick={goBack}
-            className="mb-1 flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-          >
-            <ArrowLeft size={12} />
+          <Button variant="ghost" onClick={goBack} className="mb-1 h-7 justify-start gap-1.5 px-2 text-caption [&_svg]:size-3">
+            <ArrowLeft aria-hidden />
             {backLabel}
-          </button>
+          </Button>
         )}
-        <button
-          onClick={() => {
-            setFilter({ type: "all" })
-            setActiveCollectionId(null)
-            setActiveTag(null)
-          }}
-          className={`flex items-center gap-2 rounded px-3 py-2 text-sm text-left transition-colors ${
-            filter.type === "all" && !activeCollectionId && !activeTag
-              ? "bg-accent font-medium text-foreground"
-              : "text-muted-foreground hover:bg-accent/60"
-          }`}
-        >
-          <StickyNote size={13} />
-          All Notes
-          <span className="ml-auto text-xs">{groups?.total_notes ?? noteList.length}</span>
-        </button>
-
-        <button
-          onClick={() => {
-            setFilter({ type: "favorites" })
-            setActiveCollectionId(null)
-            setActiveTag(null)
-          }}
-          className={`flex items-center gap-2 rounded px-3 py-2 text-sm text-left transition-colors ${
-            filter.type === "favorites" && !activeCollectionId && !activeTag
-              ? "bg-accent font-medium text-foreground"
-              : "text-muted-foreground hover:bg-accent/60"
-          }`}
-        >
-          <Star size={13} className="fill-amber-400 text-amber-400" />
-          Favorites
-          <span className="ml-auto text-xs">
-            {groups?.favorites_count ?? (notes ?? []).filter((n) => n.is_favorite).length}
-          </span>
-        </button>
-
-        <button
-          onClick={() => {
-            setFilter({ type: "journal" })
-            setActiveCollectionId(null)
-            setActiveTag(null)
-          }}
-          className={`flex items-center gap-2 rounded px-3 py-2 text-sm text-left transition-colors ${
-            filter.type === "journal"
-              ? "bg-accent font-medium text-foreground"
-              : "text-muted-foreground hover:bg-accent/60"
-          }`}
-        >
-          <BookOpen size={13} />
-          Reading Journal
-        </button>
-
+        <SideNavItem
+          active={filter.type === "all" && noScope}
+          onClick={() => pickFilter({ type: "all" })}
+          icon={<StickyNote aria-hidden />}
+          label="All Notes"
+          count={groups?.total_notes ?? noteList.length}
+        />
+        <SideNavItem
+          active={filter.type === "favorites" && noScope}
+          onClick={() => pickFilter({ type: "favorites" })}
+          icon={<Star aria-hidden className="fill-current text-caution" />}
+          label="Favorites"
+          count={groups?.favorites_count ?? (notes ?? []).filter((n) => n.is_favorite).length}
+        />
+        <SideNavItem
+          active={filter.type === "journal"}
+          onClick={() => pickFilter({ type: "journal" })}
+          icon={<BookOpen aria-hidden />}
+          label="Reading Journal"
+        />
         {BLOG && (
-        <button
-          onClick={() => {
-            setFilter({ type: "blogs" })
-            setActiveCollectionId(null)
-            setActiveTag(null)
-          }}
-          className={`flex items-center gap-2 rounded px-3 py-2 text-sm text-left transition-colors ${
-            filter.type === "blogs"
-              ? "bg-accent font-medium text-foreground"
-              : "text-muted-foreground hover:bg-accent/60"
-          }`}
-        >
-          <Newspaper size={13} />
-          Blog & Thoughts
-        </button>
+          <SideNavItem
+            active={filter.type === "blogs"}
+            onClick={() => pickFilter({ type: "blogs" })}
+            icon={<Newspaper aria-hidden />}
+            label="Blog & Thoughts"
+          />
         )}
 
-        {/* Collections section */}
         <div className="mt-3">
           <div className="mb-1 flex items-center justify-between px-1">
-            <p className="lum-eyebrow px-2">
-              Collections
-            </p>
-            <button
-              onClick={() => setShowCreateCollection(true)}
-              className="rounded p-0.5 text-muted-foreground hover:text-foreground hover:bg-accent"
-              title="New collection"
-            >
-              <Plus size={12} />
-            </button>
+            <p className="lum-eyebrow px-2">Collections</p>
+            <IconButton label="New collection" onClick={() => setShowCreateCollection(true)} className="size-6 [&_svg]:size-3.5">
+              <Plus />
+            </IconButton>
           </div>
           <CollectionTree contains="note" />
         </div>
@@ -1360,40 +1247,42 @@ export default function NotesPage() {
               <p className="lum-eyebrow px-2">
                 Suggested Collections
               </p>
-              <button
+              <IconButton
+                label="Auto-organize notes into collections"
                 onClick={() => void handleAutoOrganize()}
                 disabled={isClusterQueued}
-                className="rounded p-0.5 text-muted-foreground hover:text-foreground hover:bg-accent disabled:opacity-50"
-                title="Auto-organize notes into collections"
+                className="size-6 [&_svg]:size-3.5"
               >
-                {isClusterQueued ? <Loader2 size={12} className="animate-spin" /> : <Wand2 size={12} />}
-              </button>
+                {isClusterQueued ? <Loader2 className="animate-spin" /> : <Wand2 />}
+              </IconButton>
             </div>
             {clusterSuggestionsLoading && (
               <div className="space-y-1.5 px-1">
                 {[0, 1, 2].map((i) => (
-                  <div key={i} className="h-12 animate-pulse rounded bg-accent/40" />
+                  <div key={i} className="h-12 animate-pulse rounded-md bg-sunken" />
                 ))}
               </div>
             )}
             {clusterSuggestionsError && (
-              <p className="px-3 text-xs text-amber-500">
-                Could not load suggestions.{" "}
-                <button onClick={() => void refetchClusterSuggestions()} className="underline">
-                  Retry
-                </button>
-              </p>
+              <Notice
+                className="mx-1 px-2 py-1.5 text-caption"
+                action={<Button onClick={() => void refetchClusterSuggestions()} className="h-6 px-2 text-caption">Retry</Button>}
+              >
+                Could not load suggestions.
+              </Notice>
             )}
             {clusterSuggestions.length > 0 && !clusterSuggestionsLoading && (
-              <button
-                onClick={() => setShowOrgPlan(true)}
-                className="w-full rounded border border-border p-2 text-xs text-left hover:bg-accent/40"
+              <Button
+                onClick={() => { setShowOrgPlan(true); setBrowseOpen(false) }}
+                className="h-auto w-full justify-start whitespace-normal p-2 text-left text-caption font-normal"
               >
-                <span className="font-medium">
-                  {clusterSuggestions.length} group{clusterSuggestions.length !== 1 ? "s" : ""} found
+                <span>
+                  <span className="font-medium text-ink-1">
+                    {clusterSuggestions.length} group{clusterSuggestions.length !== 1 ? "s" : ""} found
+                  </span>
+                  <span className="text-ink-2"> -- click to review plan</span>
                 </span>
-                <span className="text-muted-foreground"> -- click to review plan</span>
-              </button>
+              </Button>
             )}
           </div>
         )}
@@ -1401,18 +1290,33 @@ export default function NotesPage() {
         {/* Auto-organize button (always visible even when no suggestions) */}
         {clusterSuggestions.length === 0 && !isClusterQueued && (
           <div className="mt-3">
-            <button
+            <Button
+              variant="ghost"
               onClick={() => void handleAutoOrganize()}
-              className="flex w-full items-center gap-1 rounded px-3 py-1.5 text-xs text-muted-foreground hover:bg-accent/60 hover:text-foreground"
               title="Auto-organize notes into suggested collections"
+              className="h-7 w-full justify-start gap-1 px-3 text-caption [&_svg]:size-3"
             >
-              <Wand2 size={11} />
+              <Wand2 aria-hidden />
               Auto-organize
-            </button>
+            </Button>
           </div>
         )}
+      </>
+  )
 
-        {/* Organization Plan dialog */}
+  return (
+    <div className="flex h-full overflow-hidden">
+      <aside className="hidden w-72 shrink-0 flex-col gap-1 overflow-auto border-r border-hairline p-4 sm:flex">
+        {sidebar}
+      </aside>
+      <Sheet open={browseOpen} onOpenChange={setBrowseOpen}>
+        <SheetContent side="left" className="flex w-80 max-w-[85vw] flex-col gap-1 overflow-y-auto bg-rail p-4 pt-12">
+          <SheetTitle className="sr-only">Browse notes</SheetTitle>
+          {sidebar}
+        </SheetContent>
+      </Sheet>
+
+        {/* Outside the sidebar, which renders twice (column and sheet). */}
         <OrganizationPlanDialog
           open={showOrgPlan}
           onOpenChange={setShowOrgPlan}
@@ -1438,13 +1342,16 @@ export default function NotesPage() {
             void qc.invalidateQueries({ queryKey: ["clusterSuggestions"] })
           }}
         />
-      </div>
 
       {/* Right panel */}
-      <div className="flex-1 overflow-auto p-6">
+      <div className="min-w-0 flex-1 overflow-auto p-4 sm:p-6">
         {/* Panel header with view toggle + button */}
-        <div className="mb-4 flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-foreground">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <Button onClick={() => setBrowseOpen(true)} className="gap-1.5 sm:hidden">
+            <PanelLeftOpen aria-hidden />
+            Browse
+          </Button>
+          <h2 className="text-title font-semibold text-ink-1">
             {notesDocumentId
               ? `Document: ${documents.find((d) => d.id === notesDocumentId)?.title ?? "..."}`
               : activeCollectionId
@@ -1462,66 +1369,54 @@ export default function NotesPage() {
                       : `#${filter.name}`}
           </h2>
           {notesDocumentId && (
-            <button
-              onClick={() => setNotesDocumentId(null)}
-              className="rounded-full bg-accent px-2 py-0.5 text-xs text-accent-foreground hover:bg-primary/20 transition-colors flex items-center gap-1"
-            >
+            <Chip selected onClick={() => setNotesDocumentId(null)} className="h-6 px-2.5 text-caption">
               Clear document filter
-              <X size={10} />
-            </button>
+              <X aria-hidden />
+            </Chip>
           )}
           {filter.type !== "journal" && (
-            <div className="flex items-center gap-2">
-              <div className="relative">
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+              <div className="relative min-w-0 flex-1 sm:flex-none">
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search notes..."
-                  className="rounded border border-border bg-background px-3 py-1 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary w-48 pr-7"
+                  aria-label="Search notes"
+                  className="h-8 w-full rounded-md border border-hairline bg-raised px-3 pr-7 text-ui text-ink-1 placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-focus sm:w-48"
                 />
                 {searchQuery && (
-                  <button
+                  <IconButton
+                    label="Clear search"
+                    tooltip={false}
                     onClick={() => setSearchQuery("")}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                    title="Clear search"
+                    className="absolute right-1 top-1/2 size-6 -translate-y-1/2 [&_svg]:size-3"
                   >
-                    <X size={12} />
-                  </button>
+                    <X />
+                  </IconButton>
                 )}
               </div>
               <ViewToggle value={notesView} onChange={setNotesView} />
-              <button
-                onClick={() => setShowGapDetect(true)}
-                className="flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1 text-xs text-foreground hover:bg-accent"
-                title="Compare notes with a book to find gaps"
-              >
+              {/* Bulk tools stay on the wide layout; a phone screen reads and writes notes. */}
+              <Button onClick={() => setShowGapDetect(true)} title="Compare notes with a book to find gaps" className={BULK}>
                 Compare with Book
-              </button>
-              <button
-                onClick={() => setShowGenerateFlashcards(true)}
-                className="flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1 text-xs text-foreground hover:bg-accent"
-                title="Generate flashcards from notes"
-              >
+              </Button>
+              <Button onClick={() => setShowGenerateFlashcards(true)} title="Generate flashcards from notes" className={BULK}>
                 Generate Flashcards
-              </button>
-              <button
+              </Button>
+              <Button
                 onClick={() => void handleGenerateSummaries()}
                 disabled={summarizing}
-                className="flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1 text-xs text-foreground hover:bg-accent disabled:opacity-50"
                 title="Generate card summaries for notes missing one"
+                className={cn(BULK, "gap-1")}
               >
-                {summarizing ? <Loader2 size={13} className="animate-spin" /> : <Wand2 size={13} />}
+                {summarizing ? <Loader2 aria-hidden className="animate-spin" /> : <Wand2 aria-hidden />}
                 Generate Summaries
-              </button>
-              <button
-                onClick={openNewNote}
-                className="flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1 text-xs text-foreground hover:bg-accent"
-                title="New note"
-              >
-                <Plus size={13} />
+              </Button>
+              <Button variant="primary" onClick={openNewNote} title="New note" className="gap-1">
+                <Plus aria-hidden />
                 New
-              </button>
+              </Button>
             </div>
           )}
         </div>
