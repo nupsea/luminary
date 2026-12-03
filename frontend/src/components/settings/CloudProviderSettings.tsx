@@ -7,6 +7,10 @@ import { CheckCircle2, KeyRound, Loader2 } from "lucide-react"
 import { useRef, useState } from "react"
 import { toast } from "sonner"
 
+import { Button } from "@/components/ui/button"
+import { Input, Select } from "@/components/ui/input"
+import { Notice } from "@/components/ui/notice"
+import { Skeleton } from "@/components/ui/skeleton"
 import { apiPatch } from "@/lib/apiClient"
 import {
   cloudModelsQuery,
@@ -36,9 +40,6 @@ interface Props {
   enabled: boolean
 }
 
-const INPUT =
-  "w-full rounded-md border border-border bg-background px-3 py-1.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-
 export function CloudProviderSettings({
   llm,
   provider,
@@ -55,6 +56,7 @@ export function CloudProviderSettings({
   const hasKey = hasKeyFor(provider, llm)
 
   const [replacing, setReplacing] = useState(false)
+  const [confirmingRemove, setConfirmingRemove] = useState(false)
   const [checking, setChecking] = useState(false)
   const [lastCheck, setLastCheck] = useState<KeyCheck | null>(null)
   const [useCustomModel, setUseCustomModel] = useState(false)
@@ -73,6 +75,7 @@ export function CloudProviderSettings({
     onProviderChange(p)
     onApiKeyChange("")
     setReplacing(false)
+    setConfirmingRemove(false)
     setLastCheck(null)
     setUseCustomModel(false)
     if (p === llm?.provider) {
@@ -126,9 +129,9 @@ export function CloudProviderSettings({
   const showKeyInput = !hasKey || replacing
 
   return (
-    <div className="space-y-4 rounded-lg border border-border p-3">
-      <div>
-        <p className="mb-1.5 text-xs font-medium text-muted-foreground">Provider</p>
+    <div className="flex flex-col gap-4 rounded-lg border border-hairline p-3">
+      <div className="flex flex-col gap-1.5">
+        <span className="lum-eyebrow">Provider</span>
         <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Cloud provider">
           {PROVIDER_SETUP.map((p) => {
             const active = p.id === provider
@@ -141,17 +144,12 @@ export function CloudProviderSettings({
                 aria-checked={active}
                 onClick={() => void chooseProvider(p.id)}
                 className={cn(
-                  "flex flex-col items-start gap-0.5 rounded-md border px-2.5 py-2 text-left transition-colors",
-                  active ? "border-primary bg-primary/5" : "border-border hover:border-muted-foreground",
+                  "flex min-w-0 flex-col items-start gap-0.5 rounded-md border px-2.5 py-2 text-left transition-colors",
+                  active ? "border-action ring-1 ring-inset ring-action" : "border-hairline hover:border-line-strong",
                 )}
               >
-                <span className="text-sm font-medium text-foreground">{p.label}</span>
-                <span
-                  className={cn(
-                    "text-[11px]",
-                    keyed ? "text-green-700 dark:text-green-400" : "text-muted-foreground",
-                  )}
-                >
+                <span className="max-w-full truncate text-ui font-medium text-ink-1">{p.label}</span>
+                <span className={cn("text-caption", keyed ? "text-positive-fg" : "text-ink-2")}>
                   {keyed ? "Key saved" : "No key"}
                 </span>
               </button>
@@ -160,15 +158,12 @@ export function CloudProviderSettings({
         </div>
       </div>
 
-      <div>
-        <p className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-          <span className="flex h-4 w-4 items-center justify-center rounded-full bg-muted text-[10px]">1</span>
-          {label} API key
-        </p>
+      <div className="flex flex-col gap-1.5">
+        <StepLabel n={1}>{label} API key</StepLabel>
         {showKeyInput ? (
           <>
             <div className="flex gap-2">
-              <input
+              <Input
                 type="password"
                 value={apiKey}
                 onChange={(e) => onApiKeyChange(e.target.value)}
@@ -176,57 +171,74 @@ export function CloudProviderSettings({
                   if (e.key === "Enter") void checkAndSaveKey()
                 }}
                 placeholder={`Paste your ${label} key`}
+                aria-label={`${label} API key`}
                 autoComplete="off"
-                className={INPUT}
+                className="min-w-0 flex-1"
               />
-              <button
-                type="button"
-                onClick={() => void checkAndSaveKey()}
-                disabled={!apiKey.trim() || checking}
-                className="flex flex-shrink-0 items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-              >
-                {checking ? <Loader2 size={14} className="animate-spin" /> : <KeyRound size={14} />}
+              <Button variant="primary" size="md" onClick={() => void checkAndSaveKey()} disabled={!apiKey.trim() || checking}>
+                {checking ? <Loader2 aria-hidden className="animate-spin" /> : <KeyRound aria-hidden />}
                 {checking ? "Checking..." : "Save key"}
-              </button>
+              </Button>
               {replacing && (
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="md"
                   onClick={() => {
                     setReplacing(false)
                     onApiKeyChange("")
                   }}
-                  className="flex-shrink-0 text-xs text-muted-foreground hover:text-foreground"
                 >
                   Cancel
-                </button>
+                </Button>
               )}
             </div>
-            <p className="mt-1.5 text-[11px] text-muted-foreground">
+            <p className="text-caption text-ink-2">
               No key yet? Create one at{" "}
               <a
                 href={setup?.consoleUrl ?? "#"}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="underline underline-offset-2 hover:text-foreground"
+                className="underline underline-offset-2 hover:text-ink-1"
               >
                 {setup?.consoleLabel}
               </a>
               . The key is checked with {label} before it is saved.
             </p>
           </>
+        ) : confirmingRemove ? (
+          <Notice
+            tone="negative"
+            className="flex-col items-stretch sm:flex-row sm:items-center"
+            action={
+              <div className="flex gap-2">
+                <Button onClick={() => setConfirmingRemove(false)}>Cancel</Button>
+                <Button
+                  variant="danger"
+                  onClick={() => {
+                    setConfirmingRemove(false)
+                    void removeKey()
+                  }}
+                >
+                  Remove key
+                </Button>
+              </div>
+            }
+          >
+            Remove the saved {label} key? Cloud work stops until a key is saved again.
+          </Notice>
         ) : (
-          <div className="flex items-center justify-between gap-2 rounded-md bg-muted/50 px-3 py-2">
-            <span className="flex items-center gap-1.5 text-sm text-foreground">
-              <CheckCircle2 size={14} className="text-green-600" />
+          <div className="flex items-center justify-between gap-2 rounded-md bg-sunken px-3 py-1.5">
+            <span className="flex items-center gap-1.5 text-ui text-ink-1">
+              <CheckCircle2 aria-hidden className="size-4 text-positive-fg" />
               Key saved
             </span>
-            <span className="flex gap-3 text-xs">
-              <button type="button" onClick={() => setReplacing(true)} className="text-muted-foreground hover:text-foreground">
+            <span className="flex gap-1">
+              <Button variant="ghost" onClick={() => setReplacing(true)}>
                 Replace
-              </button>
-              <button type="button" onClick={() => void removeKey()} className="text-muted-foreground hover:text-destructive">
+              </Button>
+              <Button variant="ghost" onClick={() => setConfirmingRemove(true)} className="hover:text-negative-fg">
                 Remove
-              </button>
+              </Button>
             </span>
           </div>
         )}
@@ -234,45 +246,38 @@ export function CloudProviderSettings({
           <p
             role="status"
             className={cn(
-              "mt-1.5 text-xs",
-              lastCheck.status === "verified" && "text-green-700 dark:text-green-400",
-              lastCheck.status === "rejected" && "text-destructive",
-              lastCheck.status === "unchecked" && "text-amber-700 dark:text-amber-400",
+              "text-caption",
+              lastCheck.status === "verified" && "text-positive-fg",
+              lastCheck.status === "rejected" && "text-negative-fg",
+              lastCheck.status === "unchecked" && "text-caution-fg",
             )}
           >
             {lastCheck.message}
           </p>
         )}
-        <p className="mt-1 text-[11px] text-muted-foreground">
+        <p className="text-caption text-ink-2">
           {llm?.keyring_available === false
             ? "This install has no OS keychain, so the key is saved in your library database."
             : "Stored in your OS keychain, never in the library."}
         </p>
       </div>
 
-      <div>
-        <p className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-          <span className="flex h-4 w-4 items-center justify-center rounded-full bg-muted text-[10px]">2</span>
+      <div className="flex flex-col gap-1.5">
+        <StepLabel n={2}>
           Model
-          {isLoading && <Loader2 size={12} className="animate-spin" />}
-        </p>
+          {isLoading && <Loader2 aria-hidden className="size-3 animate-spin" />}
+        </StepLabel>
         {isLoading ? (
-          <div className="h-8 animate-pulse rounded-md bg-muted" />
+          <Skeleton className="h-9 w-full" />
         ) : useCustomModel || models.length === 0 ? (
-          <input
-            type="text"
+          <Input
             value={model}
             onChange={(e) => onModelChange(e.target.value)}
             placeholder={`A ${label} model ID`}
-            className={INPUT}
+            aria-label={`${label} model ID`}
           />
         ) : (
-          <select
-            value={model}
-            onChange={(e) => onModelChange(e.target.value)}
-            className={INPUT}
-            aria-label={`${label} model`}
-          >
+          <Select value={model} onChange={(e) => onModelChange(e.target.value)} aria-label={`${label} model`}>
             {model === "" && (
               <option value="" disabled>
                 Choose a model
@@ -284,31 +289,38 @@ export function CloudProviderSettings({
                 {formatModelOption(m)}
               </option>
             ))}
-          </select>
+          </Select>
         )}
         {isError && (
-          <p className="mt-1 text-xs text-destructive">Could not load {label}'s models. Enter a model ID instead.</p>
+          <p className="text-caption text-negative-fg">Could not load {label}'s models. Enter a model ID instead.</p>
         )}
         {savedModelMissing && (
-          <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+          <p className="text-caption text-caution-fg">
             {model} is not in {label}'s current list, so it may have been retired. Pick another to be safe.
           </p>
         )}
         {!isLoading && !hasKey && models.length > 0 && (
-          <p className="mt-1 text-[11px] text-muted-foreground">
+          <p className="text-caption text-ink-2">
             {label}'s current models. Once your key is saved, this lists exactly what it can use.
           </p>
         )}
         {models.length > 0 && (
-          <button
-            type="button"
-            onClick={() => setUseCustomModel(!useCustomModel)}
-            className="mt-1 text-xs text-muted-foreground hover:text-foreground"
-          >
+          <Button variant="ghost" onClick={() => setUseCustomModel(!useCustomModel)} className="-ml-3 self-start">
             {useCustomModel ? "Pick from the list" : "Enter a model ID instead"}
-          </button>
+          </Button>
         )}
       </div>
     </div>
+  )
+}
+
+function StepLabel({ n, children }: { n: number; children: React.ReactNode }) {
+  return (
+    <span className="flex items-center gap-1.5 text-ui font-medium text-ink-1">
+      <span aria-hidden className="flex size-4 items-center justify-center rounded-full bg-sunken text-eyebrow tabular-nums text-ink-2 ring-1 ring-inset ring-hairline">
+        {n}
+      </span>
+      {children}
+    </span>
   )
 }

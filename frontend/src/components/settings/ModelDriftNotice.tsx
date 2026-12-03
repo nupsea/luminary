@@ -11,9 +11,10 @@ import { useState } from "react"
 import { AlertTriangle, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 
+import { Button } from "@/components/ui/button"
+import { Notice } from "@/components/ui/notice"
 import { isLocalModel } from "@/lib/cloudModels"
 import { installOrThrow, type InstallProgress } from "@/lib/setupApi"
-import { cn } from "@/lib/utils"
 
 export interface ModelDrift {
   configured: string
@@ -77,45 +78,38 @@ export function ModelDriftNotice({ narrowedDefaults, availableLocalModels, onSav
   }
 
   return (
-    <div className="space-y-2">
+    <div className="flex flex-col gap-2">
       {roles.map((role) => {
         const drift = narrowedDefaults[role]
         if (!drift) return null
         const busy = busyRole === role
         return (
-          <div
-            key={role}
-            className="flex flex-col gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200"
-          >
-            <div className="flex items-start gap-2">
-              <AlertTriangle size={14} className="mt-0.5 shrink-0" />
-              <p className="text-xs">
-                Running <code className="font-mono">{bare(drift.resolved)}</code> for the{" "}
-                {ROLE_LABEL[role]} instead of the configured{" "}
-                <code className="font-mono">{bare(drift.configured)}</code> — {drift.reason}.
+          <Notice key={role} tone="caution" className="items-start">
+            <div className="flex flex-col gap-2">
+              <p className="flex items-start gap-2">
+                <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />
+                <span>
+                  Running <code className="font-mono">{bare(drift.resolved)}</code> for the{" "}
+                  {ROLE_LABEL[role]} instead of the configured{" "}
+                  <code className="font-mono">{bare(drift.configured)}</code>: {drift.reason}.
+                </span>
               </p>
+              <div className="flex items-center gap-2">
+                <Button onClick={() => void switchTo(role, drift)} disabled={busy}>
+                  {busy && <Loader2 aria-hidden className="animate-spin" />}
+                  {busy ? (progress ?? "Switching…") : `Switch to ${bare(drift.resolved)}`}
+                </Button>
+                <Button
+                  variant="ghost"
+                  onClick={() => setDismissed((prev) => new Set(prev).add(key(role, drift)))}
+                  disabled={busy}
+                  className="text-caution-fg hover:text-caution-fg"
+                >
+                  Dismiss
+                </Button>
+              </div>
             </div>
-            <div className="flex items-center gap-3">
-              <button
-                onClick={() => void switchTo(role, drift)}
-                disabled={busy}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-md border border-amber-400 bg-white px-2.5 py-1 text-xs font-medium text-amber-900",
-                  "hover:bg-amber-100 disabled:opacity-60 dark:border-amber-800 dark:bg-transparent dark:text-amber-200",
-                )}
-              >
-                {busy && <Loader2 size={12} className="animate-spin" />}
-                {busy ? (progress ?? "Switching…") : `Switch to ${bare(drift.resolved)}`}
-              </button>
-              <button
-                onClick={() => setDismissed((prev) => new Set(prev).add(key(role, drift)))}
-                disabled={busy}
-                className="text-xs text-amber-800/70 hover:text-amber-900 disabled:opacity-60 dark:text-amber-300/70 dark:hover:text-amber-200"
-              >
-                Dismiss
-              </button>
-            </div>
-          </div>
+          </Notice>
         )
       })}
     </div>
