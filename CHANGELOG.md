@@ -6,14 +6,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-04
+
+Study refreshed, and one design system across the app.
+
 ### Added
-- **Quizzes, written from your own documents (backend).** Single- and multiple-answer questions at easy, medium, hard or adaptive, where the level sets how close the wrong options sit to the truth. Code chooses the sentence each question tests, a wrong option the document states is dropped by an entailment model, and the model that wrote a question never judges it (I-85). A miss resets the card the question tests; a right answer never extends one (I-84). The screens follow.
+- **A new Study home.** Today's reviews and new cards with a time estimate, Recall and Explain, and shelves for every collection and book with their due, new and mature counts. A book opens on its chapter map; Manage cards keeps the deck tools (#576).
+- **Quizzes, written from your own documents (backend, Cloud mode only).** Code chooses the sentence each question tests, a wrong option the document states is dropped by an entailment model, and the model that wrote a question never judges it (I-85). A miss resets the card the question tests; a right answer never extends one (I-84). The screens follow (#572).
+- **A narrow window gets a bottom tab bar** and keeps only what a phone-width screen needs: no side rails, desk tools or host warnings (#580).
+
 ### Changed
-- **One colour, type and corner scale for the whole app.** Light and dark come from one set of role tokens: Luminary indigo for primary actions, 8px corners, one focus ring, and right and wrong answers told apart by contrast and under the three common colour blindnesses, not by hue alone. Toasts, badges and new controls use them; screens move over one at a time (#567).
+- **One colour, type and corner scale for the whole app.** Light and dark come from one set of role tokens: Luminary indigo for primary actions, 8px corners, one focus ring, and right and wrong answers told apart by contrast and under the three common colour blindnesses, not by hue alone. Every main screen uses them (#568–#606, I-86); `docs/design-system.md` describes them.
+- **Removing an API key, or uninstalling or disconnecting a connector, asks first** (#597).
+- **Upload and connector dialogs keep keyboard focus inside them, and the collection tree is reachable by keyboard** (#583, #584).
 
 ### Fixed
+- **Chapter cards are checked for factuality**, by the same separate judge that checks generated cards, when one is configured (#575).
+- **A teach-back pass must credit something you said.** The local grader copied the card's answer into "correct points", so an unrelated explanation scored 100; a correct point now counts only when your explanation shares its content (#575).
 - **A card nobody has reviewed is no longer "due".** Generated cards were written due at once, so the dev library showed 1,258 due where 91 reviews were; a session now takes due reviews and up to a daily number of new cards (10 by default, set in Settings), while a chosen book, chapter or collection takes its own (I-83). Archived and held cards are neither.
-- **An imported space opens its books.** A restore kept each document's absolute path from the machine it was exported on, so EPUBs and PDFs in an imported space failed to load ("Could not load chapters"); a restore now points each path at the file in the new space's own folder. `app.scripts.library_snapshot rebase` repairs a space imported before.
+- **An imported space opens its books.** A restore kept each document's absolute path from the machine it was exported on, so EPUBs and PDFs in an imported space failed to load ("Could not load chapters"); a restore now points each path at the file in the new space's own folder. `app.scripts.library_snapshot rebase` repairs a space imported before (#588).
+
+### Known issues
+- **Practice-panel cards are below the quality bar** (#330), and **follow-up questions still retrieve on their literal wording** (#322); both move after mobile phase 1.
+- **Open security follow-ups from 0.19.0's review:** a deleted note's text can survive in a stored retry response (#561); the connector SDK client forwards login headers across redirects (#562); a connector install passes the backend's environment to `uv sync` (#560).
+- **On Windows CI a test worker still exits mid-run now and then** (#211, #476); a re-run passes.
+
+### Not exercised in this release
+- The quiz screens do not exist yet; the quiz backend is exercised by tests and evals only.
+- Pairing a phone and reading on it: these are 0.21.x.
+- Evals beyond the teach-back ordering eval and the chapter-card judge run in #575.
 
 ## [0.19.0] - 2026-11-24
 
