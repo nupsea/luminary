@@ -4,7 +4,7 @@ import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
 import { describe, expect, it } from "vitest"
-import { isStale, metricColor, shippedAblationArm, THRESHOLDS, timeAgo } from "./thresholds"
+import { gateTone, isStale, metricColor, shippedAblationArm, THRESHOLDS, timeAgo } from "./thresholds"
 import type { EvalRunFull } from "./types"
 
 function backendThresholds(): Record<string, number> {
@@ -52,11 +52,20 @@ describe("THRESHOLDS", () => {
   })
 })
 
+describe("gateTone", () => {
+  it("is positive at the gate, caution within a quarter below it, negative under that", () => {
+    expect(gateTone(0.5, 0.5)).toBe("positive")
+    expect(gateTone(0.375, 0.5)).toBe("caution")
+    expect(gateTone(0.374, 0.5)).toBe("negative")
+    expect(gateTone(undefined, 0.5)).toBeNull()
+  })
+})
+
 describe("metricColor", () => {
   it("greens at the gate, ambers near it, mutes below", () => {
-    expect(metricColor(0.5, 0.5)).toContain("green")
-    expect(metricColor(0.4, 0.5)).toContain("amber")
-    expect(metricColor(0.3, 0.5)).toBe("text-muted-foreground")
+    expect(metricColor(0.5, 0.5)).toContain("positive")
+    expect(metricColor(0.4, 0.5)).toContain("caution")
+    expect(metricColor(0.3, 0.5)).toBe("text-ink-2")
     expect(metricColor(null, 0.5)).toBe("")
   })
 })
