@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- **Another machine reaches Luminary only over HTTPS.** A request from beyond this computer that arrived over plain HTTP is refused before its token or pairing code is read; before, both crossed the network in clear. Serve it with `tailscale serve`. A server reached over plain HTTP on a LAN stops answering other machines, and compose cannot be reached from another machine until #608 (#535, I-87).
+
 ### Added
 - **Quizzes, written from your own documents (backend).** Single- and multiple-answer questions at easy, medium, hard or adaptive, where the level sets how close the wrong options sit to the truth. Code chooses the sentence each question tests, a wrong option the document states is dropped by an entailment model, and the model that wrote a question never judges it (I-85). A miss resets the card the question tests; a right answer never extends one (I-84). The screens follow.
 ### Changed

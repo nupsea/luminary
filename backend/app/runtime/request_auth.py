@@ -18,6 +18,11 @@ also rewrites the address from `X-Forwarded-For` when the connection is from 127
 (`FORWARDED_ALLOW_IPS`). A proxy that rewrites `Host` to loopback and forwards nothing
 (nginx's default `proxy_pass`) is indistinguishable from this computer and is unsupported.
 
+A request from beyond loopback must arrive over TLS (I-87, #535), or its bearer token and any
+pairing code cross the network in clear. TLS ends at `tailscale serve` on this machine, which
+marks a request it received over TLS with `X-Forwarded-Proto: https`; uvicorn turns that into the
+`https` scheme only for a connection from 127.0.0.1, so a client elsewhere cannot claim it.
+
 What an admitted device may then do is decided after routing (#532): a route is the app's
 alone unless it declares a device scope (`device_scope`), and `authorize_route`, an app-wide
 dependency, admits a device only to a route whose scope its token holds.
@@ -60,6 +65,11 @@ _UNPAIRED = "This origin is not paired with Luminary. Pair it under Settings > D
 _NOT_ADMITTED = "This device is not paired, or its pairing was revoked."
 _REMOTE = "Requests from another machine need a paired device's token."
 _LOCAL_ONLY = "Only Luminary on this computer can do this; a paired device cannot."
+_CLEARTEXT = (
+    "Luminary is reached from another machine only over HTTPS. "
+    "Serve it with `tailscale serve` and use its https://<name>.ts.net address."
+)
+_SECURE_SCHEMES = frozenset({"https", "wss"})
 
 
 # Served at the origin root in every mode, where smoke reads it.
@@ -170,6 +180,11 @@ class RequestAuthMiddleware:
             await self.app(scope, receive, send)
             return
 
+        # Before the token is read or a pairing code checked: either would already have crossed.
+        if self._remote(scope) and scope.get("scheme") not in _SECURE_SCHEMES:
+            await self._refuse(scope, receive, send, _CLEARTEXT, status=403)
+            return
+
         principal, refusal = await self._principal(scope)
         if refusal is not None:
             await self._refuse(scope, receive, send, refusal)
@@ -193,7 +208,7 @@ class RequestAuthMiddleware:
             return (principal, None) if principal is not None else (None, _NOT_ADMITTED)
         if scope["path"] == self.pair_path:
             return None, None
-        if is_forwarded(scope) or (self.remote_needs_token and from_beyond_loopback(scope)):
+        if self._remote(scope):
             return None, _REMOTE
         own_origin = f"{scope.get('scheme', 'http')}://{headers.get('host', '')}"
         if needs_token(
@@ -201,6 +216,10 @@ class RequestAuthMiddleware:
         ):
             return None, _UNPAIRED
         return LOCAL_PRINCIPAL, None
+
+    def _remote(self, scope: Scope) -> bool:
+        """Whether the request is from another machine: relayed, or arrived from beyond loopback."""
+        return is_forwarded(scope) or (self.remote_needs_token and from_beyond_loopback(scope))
 
     def _guards(self, path: str) -> bool:
         # In public mode only the API and its schema are guarded: the SPA's files are public,
@@ -217,11 +236,13 @@ class RequestAuthMiddleware:
                 return await resolve_token(DeviceRepo(session), token.strip())
 
     @staticmethod
-    async def _refuse(scope: Scope, receive: Receive, send: Send, detail: str) -> None:
+    async def _refuse(
+        scope: Scope, receive: Receive, send: Send, detail: str, status: int = 401
+    ) -> None:
         if scope["type"] == "websocket":
             await send({"type": "websocket.close", "code": 1008})
             return
-        response = JSONResponse(
-            {"detail": detail}, status_code=401, headers={"WWW-Authenticate": "Bearer"}
-        )
+        # A token cannot cure a 403, so only a 401 invites one.
+        headers = {"WWW-Authenticate": "Bearer"} if status == 401 else {}
+        response = JSONResponse({"detail": detail}, status_code=status, headers=headers)
         await response(scope, receive, send)

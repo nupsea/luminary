@@ -18,7 +18,8 @@ from app.services.change_feed import TOMBSTONE_RETENTION, prune_tombstones
 from tests.factories import make_document, make_note
 from tests.test_drop_content_type_migration import _migrate
 
-OWN = "http://127.0.0.1"
+# The phone arrives through tailscale serve: TLS, relayed from loopback (#535).
+OWN = "https://127.0.0.1"
 PHONE = {"X-Forwarded-For": "10.0.0.5"}
 BEFORE_FEED = "b81e4c2f9d07"
 

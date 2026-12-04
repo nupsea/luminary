@@ -321,6 +321,7 @@ def test_every_route_is_behind_the_device_check():
 
 
 def _served(*, api_prefix: str = "", remote: bool = False, client=("127.0.0.1", 51000)):
+    """Over TLS, as every request from beyond loopback must be (#535)."""
     served = RequestAuthMiddleware(
         app,
         api_prefix=api_prefix,
@@ -328,7 +329,9 @@ def _served(*, api_prefix: str = "", remote: bool = False, client=("127.0.0.1", 
         pair_path="/devices/pair",
         remote_needs_token=remote,
     )
-    return AsyncClient(transport=ASGITransport(app=served, client=client), base_url=OWN)
+    return AsyncClient(
+        transport=ASGITransport(app=served, client=client), base_url="https://127.0.0.1:7820"
+    )
 
 
 async def test_the_schema_answers_this_computer_and_a_reader(client, memory_db):
@@ -366,9 +369,10 @@ async def test_the_api_docs_are_this_computers(client):
 
 
 async def test_a_forwarded_request_needs_a_token_with_remote_serving_off(client, memory_db):
-    resp = await client.patch(
-        "/settings", json={"planted": "yes"}, headers={"X-Forwarded-For": "203.0.113.7"}
-    )
+    async with _served() as relayed:
+        resp = await relayed.patch(
+            "/settings", json={"planted": "yes"}, headers={"X-Forwarded-For": "203.0.113.7"}
+        )
     assert resp.status_code == 401, resp.text
     assert (await client.get("/notes")).status_code == 200
 
