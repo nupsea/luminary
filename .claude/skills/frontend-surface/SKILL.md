@@ -15,6 +15,11 @@ prose anywhere in this repo.
 OpenAPI schema by `make regen-api-types`. Grep it for a specific type name. Never edit it — the
 next regeneration overwrites your change.
 
+## Styling comes from the token layer (I-86)
+
+Read `docs/design-system.md` first. Roles, never hues (`text-ink-2`, not `text-gray-500`); the
+primitives in `components/ui` before a hand-styled element; `cn()` to merge classes.
+
 ## Every feature needs three states (I-10)
 
 Loading, error, and empty. No blank panels.
