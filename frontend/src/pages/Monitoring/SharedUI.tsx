@@ -4,8 +4,12 @@
 
 import { Component, type ReactNode } from "react"
 
-import { ExternalLink, X as XIcon } from "lucide-react"
+import { ExternalLink } from "lucide-react"
 
+import { Badge } from "@/components/ui/badge"
+import { Eyebrow } from "@/components/ui/heading"
+import { Notice } from "@/components/ui/notice"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Skeleton } from "@/components/ui/skeleton"
 
 import { logger } from "@/lib/logger"
@@ -35,83 +39,55 @@ export class PanelErrorBoundary extends Component<
 }
 
 export function StatusBadge({ status }: { status: string }) {
-  const cls =
-    status === "error"
-      ? "bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-400"
-      : status === "ok"
-        ? "bg-green-100 text-green-700 dark:bg-green-950/60 dark:text-green-400"
-        : "bg-secondary text-muted-foreground"
-  return (
-    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${cls}`}>
-      {status || "unset"}
-    </span>
-  )
+  const variant = status === "error" ? "negative" : status === "ok" ? "positive" : "neutral"
+  return <Badge variant={variant}>{status || "unset"}</Badge>
 }
 
-const KIND_COLORS: Record<string, string> = {
-  CHAIN: "bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-400",
-  LLM: "bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-400",
-  RETRIEVER: "bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-400",
-  EMBEDDING: "bg-teal-100 text-teal-700 dark:bg-teal-950/60 dark:text-teal-400",
-  TOOL: "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400",
-  AGENT: "bg-pink-100 text-pink-700 dark:bg-pink-950/60 dark:text-pink-400",
-}
-
+/** Span kinds are labels, not states: one neutral chip, the name does the work. */
 export function KindChip({ kind }: { kind: string }) {
-  const cls = KIND_COLORS[kind] ?? "bg-secondary text-muted-foreground"
-  return (
-    <span className={`inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold tracking-wide ${cls}`}>
-      {kind}
-    </span>
-  )
+  return <Badge className="font-mono">{kind}</Badge>
 }
 
 export type PillState = "online" | "offline" | "disabled"
 
+const PILL: Record<PillState, { dot: string; text: string; caption: string }> = {
+  online: { dot: "bg-positive", text: "text-positive-fg", caption: "Online" },
+  offline: { dot: "bg-negative", text: "text-negative-fg", caption: "Offline" },
+  disabled: { dot: "bg-ink-3", text: "text-ink-2", caption: "Disabled" },
+}
+
 export function StatusPill({ state, label, detail }: { state: PillState; label: string; detail?: string }) {
-  const dot =
-    state === "online" ? "bg-green-500" : state === "offline" ? "bg-red-500" : "bg-gray-400"
-  const text =
-    state === "online"
-      ? "text-green-700 dark:text-green-400"
-      : state === "offline"
-        ? "text-red-600 dark:text-red-400"
-        : "text-muted-foreground"
-  const caption = state === "online" ? "Online" : state === "offline" ? "Offline" : "Disabled"
+  const p = PILL[state]
   return (
-    <div className="flex flex-col gap-1 rounded-lg border border-border bg-card p-3" title={detail}>
+    <div className="flex min-w-0 flex-col gap-1 rounded-lg border border-hairline bg-raised p-3" title={detail}>
       <div className="flex items-center gap-2">
-        <span className={`inline-block h-2.5 w-2.5 rounded-full ${dot}`} />
-        <span className={`text-sm font-semibold ${text}`}>{caption}</span>
+        <span className={`inline-block size-2 shrink-0 rounded-full ${p.dot}`} />
+        <span className={`text-ui font-semibold ${p.text}`}>{p.caption}</span>
       </div>
-      <span className="text-xs text-muted-foreground">{label}</span>
+      <span className="text-caption text-ink-2">{label}</span>
     </div>
   )
 }
 
 export function StatCard({ value, label }: { value: string | number; label: string }) {
   return (
-    <div className="flex flex-col gap-0.5 rounded-lg border border-border bg-card px-4 py-3">
-      <span className="text-lg font-bold text-foreground">{value}</span>
-      <span className="text-xs text-muted-foreground">{label}</span>
+    <div className="flex min-w-0 flex-col gap-0.5 rounded-lg border border-hairline bg-raised px-3 py-2.5 sm:px-4 sm:py-3">
+      <span className="text-title font-semibold tabular-nums text-ink-1">{value}</span>
+      <span className="text-caption text-ink-2">{label}</span>
     </div>
   )
 }
 
 export function EmptyState({ message }: { message: string }) {
   return (
-    <div className="flex h-24 items-center justify-center rounded-lg border border-dashed border-border text-sm text-muted-foreground">
+    <p className="flex min-h-16 items-center justify-center rounded-lg border border-dashed border-hairline px-4 py-3 text-center text-ui text-ink-2">
       {message}
-    </div>
+    </p>
   )
 }
 
 export function SectionErrorCard({ name }: { name: string }) {
-  return (
-    <div className="flex h-24 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-sm text-red-600 dark:border-red-900 dark:bg-red-950/40 dark:text-red-400">
-      Could not load {name}
-    </div>
-  )
+  return <Notice tone="negative">Could not load {name}.</Notice>
 }
 
 export function SectionSkeleton({ rows = 3 }: { rows?: number }) {
@@ -134,6 +110,15 @@ export function MetricCardSkeleton() {
   )
 }
 
+function DetailRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4">
+      <dt className="shrink-0 text-ink-2">{label}</dt>
+      <dd className="min-w-0 break-all text-right text-ink-1">{children}</dd>
+    </div>
+  )
+}
+
 export function TraceDetailPanel({
   trace,
   phoenixUrl,
@@ -144,86 +129,63 @@ export function TraceDetailPanel({
   onClose: () => void
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <div className="absolute inset-0 bg-black/30" onClick={onClose} />
-      <div className="relative z-10 flex h-full w-full max-w-lg flex-col bg-background shadow-xl">
-        <div className="flex items-center justify-between border-b border-border px-4 py-3">
-          <h3 className="font-semibold text-foreground">Span Details</h3>
-          <div className="flex items-center gap-2">
-            {phoenixUrl && (
-              <a
-                href={phoenixUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
-              >
-                <ExternalLink size={12} />
-                Open in Phoenix
-              </a>
-            )}
-            <button
-              onClick={onClose}
-              className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+    <Sheet open onOpenChange={(o) => !o && onClose()}>
+      <SheetContent className="flex w-full flex-col gap-0 p-0 sm:max-w-lg">
+        <SheetHeader className="border-b border-hairline px-4 py-3">
+          <SheetTitle>Span details</SheetTitle>
+          <SheetDescription className="sr-only">Timing, status and attributes of one traced span.</SheetDescription>
+        </SheetHeader>
+        <div className="flex flex-1 flex-col gap-4 overflow-auto p-4">
+          {phoenixUrl && (
+            <a
+              href={phoenixUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 self-start text-ui font-medium text-ink-2 hover:text-ink-1"
             >
-              <XIcon size={16} />
-            </button>
-          </div>
-        </div>
-        <div className="flex-1 overflow-auto p-4">
-          <div className="mb-4 flex flex-col gap-1 text-sm">
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Operation</span>
-              <span className="font-medium text-foreground">{trace.operation_name}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Kind</span>
+              <ExternalLink aria-hidden className="size-3.5" />
+              Open in Phoenix
+            </a>
+          )}
+          <dl className="flex flex-col gap-1.5 text-ui">
+            <DetailRow label="Operation">{trace.operation_name}</DetailRow>
+            <DetailRow label="Kind">
               <KindChip kind={trace.span_kind ?? "UNKNOWN"} />
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Span ID</span>
-              <span className="font-mono text-xs text-foreground">{trace.span_id}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Trace ID</span>
-              <span className="font-mono text-xs text-foreground">{trace.trace_id}</span>
-            </div>
+            </DetailRow>
+            <DetailRow label="Span ID">
+              <span className="font-mono text-caption">{trace.span_id}</span>
+            </DetailRow>
+            <DetailRow label="Trace ID">
+              <span className="font-mono text-caption">{trace.trace_id}</span>
+            </DetailRow>
             {trace.parent_id && (
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Parent span</span>
-                <span className="font-mono text-xs text-foreground">{trace.parent_id}</span>
-              </div>
+              <DetailRow label="Parent span">
+                <span className="font-mono text-caption">{trace.parent_id}</span>
+              </DetailRow>
             )}
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Duration</span>
-              <span className="text-foreground">{trace.duration_ms.toFixed(1)} ms</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Status</span>
+            <DetailRow label="Duration">
+              <span className="tabular-nums">{trace.duration_ms.toFixed(1)} ms</span>
+            </DetailRow>
+            <DetailRow label="Status">
               <StatusBadge status={trace.status} />
-            </div>
+            </DetailRow>
             {trace.status_message ? (
-              <div className="flex justify-between gap-4">
-                <span className="shrink-0 text-muted-foreground">Message</span>
-                <span className="text-right text-xs text-red-600 dark:text-red-400">
-                  {trace.status_message}
-                </span>
-              </div>
+              <DetailRow label="Message">
+                <span className="text-caption text-negative-fg">{trace.status_message}</span>
+              </DetailRow>
             ) : null}
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Start time</span>
-              <span className="text-foreground">
-                {trace.start_time ? new Date(trace.start_time).toLocaleString() : "—"}
-              </span>
-            </div>
-          </div>
-          <div className="flex flex-col gap-1">
-            <p className="text-xs font-semibold text-muted-foreground">Attributes</p>
-            <pre className="overflow-auto rounded bg-secondary p-3 text-xs text-foreground">
+            <DetailRow label="Start time">
+              {trace.start_time ? new Date(trace.start_time).toLocaleString() : "—"}
+            </DetailRow>
+          </dl>
+          <div className="flex flex-col gap-1.5">
+            <Eyebrow>Attributes</Eyebrow>
+            <pre className="overflow-auto rounded-md border border-hairline bg-sunken p-3 font-mono text-caption text-ink-1">
               {JSON.stringify(trace.attributes, null, 2)}
             </pre>
           </div>
         </div>
-      </div>
-    </div>
+      </SheetContent>
+    </Sheet>
   )
 }

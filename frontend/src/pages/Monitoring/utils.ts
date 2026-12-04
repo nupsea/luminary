@@ -14,10 +14,18 @@ export function formatCount(n: number): string {
   return String(n)
 }
 
+/** One sequential scale for the heatmap cells and its legend: deeper means more mastered. */
+export const MASTERY_SCALE: { below: number; cls: string; label: string }[] = [
+  { below: 0.3, cls: "bg-positive/30", label: "<30%" },
+  { below: 0.6, cls: "bg-positive/55", label: "30-60%" },
+  { below: 0.8, cls: "bg-positive/80", label: "60-80%" },
+  { below: Infinity, cls: "bg-positive", label: ">80%" },
+]
+
+/** No cards is an outline, not a pale fill, so it cannot be read as low mastery. */
+export const NO_CARDS_CLS = "ring-1 ring-inset ring-line-strong"
+
 export function masteryColor(mastery: number | null): string {
-  if (mastery === null) return "bg-gray-100 dark:bg-gray-800"
-  if (mastery < 0.3) return "bg-blue-200 dark:bg-blue-900"
-  if (mastery < 0.6) return "bg-blue-400 dark:bg-blue-700"
-  if (mastery < 0.8) return "bg-green-400 dark:bg-green-700"
-  return "bg-green-600 dark:bg-green-500"
+  if (mastery === null) return NO_CARDS_CLS
+  return MASTERY_SCALE.find((s) => mastery < s.below)!.cls
 }
