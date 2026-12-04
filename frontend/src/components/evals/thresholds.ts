@@ -21,11 +21,23 @@ export const THRESHOLDS = {
   citation_coverage: 0.6,
 } as const
 
+export type GateTone = "positive" | "caution" | "negative"
+
+/** At the gate, within a quarter of it, or below: the one reading every eval view colours by. */
+export function gateTone(v: number | null | undefined, threshold: number): GateTone | null {
+  if (v == null) return null
+  if (v >= threshold) return "positive"
+  if (v >= threshold * 0.75) return "caution"
+  return "negative"
+}
+
+/** Table cells mute a miss rather than redden it: a column of red reads as an outage. */
 export function metricColor(v: number | null | undefined, threshold: number): string {
-  if (v == null) return ""
-  if (v >= threshold) return "font-semibold text-green-700 dark:text-green-400"
-  if (v >= threshold * 0.75) return "font-semibold text-amber-600 dark:text-amber-400"
-  return "text-muted-foreground"
+  const tone = gateTone(v, threshold)
+  if (tone === null) return ""
+  if (tone === "positive") return "font-semibold text-positive-fg"
+  if (tone === "caution") return "font-semibold text-caution-fg"
+  return "text-ink-2"
 }
 
 export function timeAgo(iso: string, now: number = Date.now()): string {

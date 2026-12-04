@@ -22,6 +22,10 @@ import type {
 } from "@/components/evals/types"
 
 type AnyRun = EvalRunSummary | EvalRunFull
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { EmptyState } from "@/components/ui/empty-state"
+import { Notice } from "@/components/ui/notice"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
 import { apiDelete, apiGet, apiPatch, apiPost, detailFromError } from "@/lib/apiClient"
@@ -338,31 +342,31 @@ export default function Quality() {
     : undefined
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-background">
+    <div className="flex h-full flex-col overflow-hidden bg-canvas">
       {evalRunning && (
-        <div className="flex shrink-0 items-center justify-between border-b border-amber-200 bg-amber-50 px-6 py-2 text-xs text-amber-800">
-          <div className="flex items-center gap-2">
-            <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-amber-500" />
-            Eval running in background — results will appear in the Runs tab when complete
-          </div>
-          <button
-            type="button"
-            className="text-amber-600 underline hover:text-amber-800"
-            onClick={() => setEvalRunning(false)}
-          >
-            Dismiss
-          </button>
-        </div>
+        <Notice
+          tone="caution"
+          className="shrink-0 rounded-none border-x-0 border-t-0 px-4 sm:px-6"
+          action={
+            <Button variant="ghost" onClick={() => setEvalRunning(false)} className="text-caution-fg hover:text-caution-fg">
+              Dismiss
+            </Button>
+          }
+        >
+          <span className="flex items-center gap-2">
+            <span className="inline-block size-2 shrink-0 animate-pulse rounded-full bg-caution" />
+            Eval running in the background. Results appear in Runs when it finishes.
+          </span>
+        </Notice>
       )}
-      <header className="flex shrink-0 items-center justify-between border-b px-6 py-4">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-hairline px-4 py-4 sm:px-6">
         <div>
-          <h1 className="text-2xl font-semibold text-foreground">Quality</h1>
-          <p className="text-sm text-muted-foreground">Evaluate and track quality across datasets.</p>
+          <h1 className="text-h2 font-semibold text-ink-1">Quality</h1>
+          <p className="text-ui text-ink-2">Evaluate and track quality across datasets.</p>
         </div>
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            className="inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm font-medium hover:bg-accent"
+          <Button
+            size="md"
             onClick={() => {
               void qc.invalidateQueries({ queryKey: ["eval-datasets"] })
               void qc.invalidateQueries({ queryKey: ["eval-runs"] })
@@ -372,22 +376,18 @@ export default function Quality() {
               void qc.invalidateQueries({ queryKey: ["golden-info"] })
             }}
           >
-            <RefreshCw className="h-4 w-4" />
+            <RefreshCw aria-hidden />
             Refresh
-          </button>
-          <button
-            type="button"
-            className="inline-flex h-9 items-center gap-2 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground"
-            onClick={() => setGenerateOpen(true)}
-          >
-            <Plus className="h-4 w-4" />
-            Generate Dataset
-          </button>
+          </Button>
+          <Button variant="primary" size="md" onClick={() => setGenerateOpen(true)}>
+            <Plus aria-hidden />
+            Generate dataset
+          </Button>
         </div>
       </header>
 
       {/* Run console — the primary action */}
-      <div className="shrink-0 px-6 pt-4">
+      <div className="shrink-0 px-4 pt-4 sm:px-6">
         <RunConsole
           datasets={datasetsQuery.data ?? []}
           value={consoleSel}
@@ -401,18 +401,20 @@ export default function Quality() {
         />
       </div>
 
-      {/* Tab navigation */}
-      <div className="flex shrink-0 items-center gap-1 border-b px-6 pt-4">
+      {/* Six tabs do not fit a phone: the bar scrolls sideways instead of wrapping. */}
+      <div role="tablist" aria-label="Quality view" className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-hairline px-4 pt-4 sm:px-6">
         {TABS.map((tab) => (
           <button
             key={tab.id}
             type="button"
+            role="tab"
+            aria-selected={activeTab === tab.id}
             onClick={() => handleTabChange(tab.id)}
             className={cn(
-              "inline-flex h-10 items-center border-b-2 px-3 text-sm font-medium transition-colors",
+              "inline-flex h-10 shrink-0 items-center border-b-2 px-3 text-ui font-medium transition-colors",
               activeTab === tab.id
-                ? "border-primary text-foreground"
-                : "border-transparent text-muted-foreground hover:text-foreground",
+                ? "border-action text-ink-1"
+                : "border-transparent text-ink-2 hover:text-ink-1",
             )}
           >
             {tab.label}
@@ -420,7 +422,7 @@ export default function Quality() {
         ))}
       </div>
 
-      <main className="min-h-0 flex-1 overflow-auto p-6">
+      <main className="min-h-0 flex-1 overflow-auto p-4 sm:p-6">
         {/* Datasets tab */}
         {activeTab === "datasets" && (
           <>
@@ -431,36 +433,34 @@ export default function Quality() {
                 ))}
               </div>
             ) : datasetsQuery.isError ? (
-              <div className="rounded-md border border-destructive/30 p-4 text-sm text-destructive">
-                Datasets unavailable.
-              </div>
+              <Notice tone="negative">Datasets unavailable.</Notice>
             ) : allDatasets.length === 0 ? (
-              <div className="flex min-h-96 flex-col items-center justify-center gap-3 rounded-md border border-dashed text-center">
-                <BarChart3 className="h-8 w-8 text-muted-foreground" />
-                <div className="text-sm font-medium">No evaluation datasets yet</div>
-                <button
-                  type="button"
-                  className="inline-flex h-9 items-center gap-2 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground"
-                  onClick={() => setGenerateOpen(true)}
-                >
-                  <Plus className="h-4 w-4" />
-                  Generate Dataset
-                </button>
-              </div>
+              <EmptyState
+                icon={BarChart3}
+                title="No evaluation datasets yet"
+                className="min-h-96 justify-center rounded-lg border border-dashed border-hairline"
+                action={
+                  <Button variant="primary" size="md" onClick={() => setGenerateOpen(true)}>
+                    <Plus aria-hidden />
+                    Generate dataset
+                  </Button>
+                }
+              />
             ) : (
-              <div className="overflow-x-auto rounded-md border">
-                <table className="w-full text-xs">
+              <div className="overflow-x-auto rounded-lg border border-hairline">
+                <table className="w-full text-ui">
                   <thead>
-                    <tr className="border-b bg-muted/40 text-left text-muted-foreground">
-                      <th className="py-2 pl-3 pr-3 font-medium">Name</th>
-                      <th className="py-2 pr-3 font-medium">Source</th>
-                      <th className="py-2 pr-3 font-medium">Questions</th>
-                      <th className="py-2 pr-3 font-medium">Generated</th>
-                      <th className="py-2 pr-3 font-medium">Last Run</th>
-                      <th className="py-2 pr-3 text-right font-medium" title="Hit rate in top-5, within the source document">HR@5</th>
-                      <th className="py-2 pr-3 text-right font-medium" title="Mean reciprocal rank over the top-5 retrieved chunks">MRR@5</th>
-                      <th className="py-2 pr-3 text-right font-medium" title="NLI faithfulness (HHEM) over generated answers; needs a Generation run — no judge required">Faith</th>
-                      <th className="py-2 pr-3 text-right font-medium" title="Answer relevance — judge-gated; blank unless a Generation run used a judge model">Rel.</th>
+                    {/* Source, generated date and last run are desk detail; a phone keeps the name and scores. */}
+                    <tr className="lum-eyebrow border-b border-hairline bg-sunken text-left">
+                      <th className="py-2 pl-3 pr-3 font-bold">Name</th>
+                      <th className="hidden py-2 pr-3 font-bold sm:table-cell">Source</th>
+                      <th className="py-2 pr-3 font-bold">Questions</th>
+                      <th className="hidden py-2 pr-3 font-bold sm:table-cell">Generated</th>
+                      <th className="hidden py-2 pr-3 font-bold sm:table-cell">Last run</th>
+                      <th className="py-2 pr-3 text-right font-bold" title="Hit rate in top-5, within the source document">HR@5</th>
+                      <th className="py-2 pr-3 text-right font-bold" title="Mean reciprocal rank over the top-5 retrieved chunks">MRR@5</th>
+                      <th className="py-2 pr-3 text-right font-bold" title="NLI faithfulness (HHEM) over generated answers; needs a Generation run — no judge required">Faith</th>
+                      <th className="py-2 pr-3 text-right font-bold" title="Answer relevance — judge-gated; blank unless a Generation run used a judge model">Rel.</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -486,50 +486,49 @@ export default function Quality() {
                             }
                           }}
                           className={cn(
-                            "cursor-pointer border-b last:border-0 hover:bg-accent/50",
-                            isSelected && "bg-primary/5",
+                            "cursor-pointer border-b border-hairline last:border-0 hover:bg-hover",
+                            isSelected && "bg-sunken",
                           )}
                         >
                           <td className="py-2.5 pl-3 pr-3">
-                            <span className="font-medium text-foreground">{dataset.name}</span>
+                            <span className="font-medium text-ink-1">{dataset.name}</span>
                             {dataset.status === "generating" || dataset.status === "pending" ? (
-                              <span className="ml-2 text-muted-foreground">
+                              <span className="ml-2 tabular-nums text-ink-2">
                                 {dataset.generated_count}/{dataset.target_count}
                               </span>
                             ) : null}
                             {dataset.missing_document_ids?.length ? (
-                              <>
-                                <span
-                                  className="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-medium text-red-700"
+                              <span className="ml-2 inline-flex items-center gap-1.5">
+                                <Badge
+                                  variant="negative"
                                   title="The document this dataset was generated from was deleted — runs score 0% until it is re-linked"
                                 >
                                   source deleted
-                                </span>
-                                <button
-                                  type="button"
-                                  className="ml-1.5 rounded border px-1.5 py-0.5 text-[10px] font-medium hover:bg-accent"
+                                </Badge>
+                                <Button
+                                  className="h-6 px-2 text-caption"
                                   onClick={(e) => {
                                     e.stopPropagation()
                                     setRelinkTarget(dataset)
                                   }}
                                 >
                                   Re-link
-                                </button>
-                              </>
+                                </Button>
+                              </span>
                             ) : null}
                           </td>
-                          <td className="py-2.5 pr-3 text-muted-foreground">
+                          <td className="hidden py-2.5 pr-3 text-ink-2 sm:table-cell">
                             {dataset.source === "file" ? "file" : "generated"}
                           </td>
-                          <td className="py-2.5 pr-3 text-muted-foreground">
+                          <td className="py-2.5 pr-3 tabular-nums text-ink-2">
                             {dataset.source === "file" ? "—" : dataset.generated_count}
                           </td>
-                          <td className="py-2.5 pr-3 text-muted-foreground">
+                          <td className="hidden py-2.5 pr-3 text-ink-2 sm:table-cell">
                             {dataset.created_at
                               ? new Date(dataset.created_at).toLocaleDateString()
                               : "—"}
                           </td>
-                          <td className="py-2.5 pr-3 text-muted-foreground">
+                          <td className="hidden py-2.5 pr-3 text-ink-2 sm:table-cell">
                             {lr?.run_at ? new Date(lr.run_at).toLocaleString() : "never"}
                           </td>
                           <td className={cn("py-2.5 pr-3 text-right", metricColor(lr?.hit_rate_5, THRESHOLDS.hit_rate_5))}>
@@ -540,12 +539,12 @@ export default function Quality() {
                           </td>
                           <td className={cn("py-2.5 pr-3 text-right", metricColor(lr?.faithfulness, THRESHOLDS.faithfulness))}>
                             {lr?.faithfulness != null ? pct(lr.faithfulness) : (
-                              <span className="text-muted-foreground/50" title="Run in Generation mode to compute faithfulness">—</span>
+                              <span className="text-ink-3" title="Run in Generation mode to compute faithfulness">—</span>
                             )}
                           </td>
                           <td className={cn("py-2.5 pr-3 text-right", metricColor(lr?.answer_relevance, THRESHOLDS.answer_relevance))}>
                             {lr?.answer_relevance != null ? pct(lr.answer_relevance) : (
-                              <span className="text-muted-foreground/50" title="Run in Generation mode with a judge model to compute answer relevance">—</span>
+                              <span className="text-ink-3" title="Run in Generation mode with a judge model to compute answer relevance">—</span>
                             )}
                           </td>
                         </tr>
