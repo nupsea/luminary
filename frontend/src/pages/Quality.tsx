@@ -342,7 +342,9 @@ export default function Quality() {
     : undefined
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-canvas">
+    // Below `sm` the whole page scrolls: pinning the header, console and tabs there left the
+    // results a window about 100px tall above the phone nav.
+    <div className="flex h-full flex-col overflow-y-auto bg-canvas sm:overflow-hidden">
       {evalRunning && (
         <Notice
           tone="caution"
@@ -422,7 +424,7 @@ export default function Quality() {
         ))}
       </div>
 
-      <main className="min-h-0 flex-1 overflow-auto p-4 sm:p-6">
+      <main className="p-4 sm:min-h-0 sm:flex-1 sm:overflow-auto sm:p-6">
         {/* Datasets tab */}
         {activeTab === "datasets" && (
           <>
