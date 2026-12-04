@@ -8,6 +8,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { stripMarkdown } from "@/lib/utils"
 import { QuestionList } from "./QuestionList"
@@ -31,16 +32,14 @@ interface DatasetDetailProps {
 
 function FileQuestionList({ questions }: { questions: FileQuestion[] }) {
   if (questions.length === 0) {
-    return <div className="text-sm text-muted-foreground">No questions in this dataset.</div>
+    return <div className="text-ui text-ink-2">No questions in this dataset.</div>
   }
   return (
-    <ul className="divide-y text-sm">
+    <ul className="divide-y divide-hairline text-ui">
       {questions.map((q, i) => (
         <li key={i} className="py-2">
-          <div className="font-medium">{stripMarkdown(q.q)}</div>
-          {q.context_hint && (
-            <div className="mt-0.5 text-xs text-muted-foreground">{stripMarkdown(q.context_hint)}</div>
-          )}
+          <div className="font-medium text-ink-1">{stripMarkdown(q.q)}</div>
+          {q.context_hint && <div className="mt-0.5 text-caption text-ink-2">{stripMarkdown(q.context_hint)}</div>}
         </li>
       ))}
     </ul>
@@ -94,31 +93,34 @@ export function DatasetDetail({
                   <Badge variant="brand">{detail.source_document_ids.length} docs</Badge>
                 )}
               </div>
-              {!isFile && (
-                <button
-                  type="button"
-                  className="inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50"
-                  disabled={deleting}
-                  onClick={() => (armed ? onDelete() : setArmed(true))}
-                  onBlur={() => setArmed(false)}
+              <div className="flex flex-wrap items-center gap-2">
+                {!isFile && (
+                  <Button
+                    variant={armed ? "danger" : "ghost"}
+                    size="md"
+                    className={armed ? undefined : "text-negative-fg hover:text-negative-fg"}
+                    disabled={deleting}
+                    onClick={() => (armed ? onDelete() : setArmed(true))}
+                    onBlur={() => setArmed(false)}
+                  >
+                    <Trash2 aria-hidden />
+                    {armed ? "Click again to delete" : "Delete"}
+                  </Button>
+                )}
+                <Button
+                  variant="primary"
+                  size="md"
+                  disabled={!isFile && detail.status !== "complete"}
+                  onClick={onRun}
                 >
-                  <Trash2 className="h-4 w-4" />
-                  {armed ? "Click again to delete" : "Delete"}
-                </button>
-              )}
-              <button
-                type="button"
-                className="inline-flex h-9 items-center gap-2 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground disabled:opacity-50"
-                disabled={!isFile && detail.status !== "complete"}
-                onClick={onRun}
-              >
-                <Play className="h-4 w-4" />
-                Run Eval
-              </button>
+                  <Play aria-hidden />
+                  Run eval
+                </Button>
+              </div>
             </div>
 
             <section className="grid gap-2">
-              <h2 className="text-sm font-semibold">Questions</h2>
+              <h2 className="text-ui font-semibold text-ink-1">Questions</h2>
               {isFile ? (
                 loadingFile ? (
                   <Skeleton className="h-32 w-full" />
@@ -131,7 +133,7 @@ export function DatasetDetail({
             </section>
 
             <section className="grid gap-2">
-              <h2 className="text-sm font-semibold">Past Runs</h2>
+              <h2 className="text-ui font-semibold text-ink-1">Past runs</h2>
               <ScoresTable runs={runs} />
             </section>
           </div>

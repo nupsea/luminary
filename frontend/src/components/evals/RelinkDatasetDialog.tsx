@@ -8,6 +8,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { Button } from "@/components/ui/button"
+import { Select } from "@/components/ui/input"
+import { EvalEmpty } from "./EvalStates"
 import type { DocumentOption, GoldenDataset } from "./types"
 
 interface RelinkDatasetDialogProps {
@@ -37,7 +40,7 @@ export function RelinkDatasetDialog({
         <DialogHeader>
           <DialogTitle>
             <span className="inline-flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 text-amber-600" />
+              <AlertTriangle aria-hidden className="size-4 text-caution-fg" />
               Re-link {dataset.name}
             </span>
           </DialogTitle>
@@ -49,43 +52,33 @@ export function RelinkDatasetDialog({
         </DialogHeader>
 
         {documents.length === 0 ? (
-          <div className="rounded-md border border-dashed p-3 text-xs text-muted-foreground">
-            No completed documents in the library — ingest the document again, then re-link.
-          </div>
+          <EvalEmpty>No completed documents in the library — ingest the document again, then re-link.</EvalEmpty>
         ) : (
-          <label className="grid gap-1 text-sm">
-            <span className="font-medium">Live document</span>
-            <select
-              className="h-9 rounded-md border bg-background px-2 text-sm"
-              value={documentId}
-              onChange={(e) => setDocumentId(e.target.value)}
-            >
+          <label className="grid min-w-0 gap-1.5">
+            <span className="text-ui font-medium text-ink-1">Live document</span>
+            <Select value={documentId} onChange={(e) => setDocumentId(e.target.value)}>
               <option value="">Select a document…</option>
               {documents.map((doc) => (
                 <option key={doc.id} value={doc.id}>
                   {doc.title}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
         )}
 
         <DialogFooter>
-          <button
-            type="button"
-            className="h-9 rounded-md border px-3 text-sm hover:bg-accent"
-            onClick={() => onOpenChange(false)}
-          >
+          <Button size="md" onClick={() => onOpenChange(false)}>
             Cancel
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="primary"
+            size="md"
             disabled={!documentId || submitting}
-            className="h-9 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground disabled:opacity-50"
             onClick={() => onSubmit({ document_id: documentId })}
           >
             Re-link
-          </button>
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

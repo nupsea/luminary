@@ -1,7 +1,13 @@
 import { Fragment, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
+import { ChevronRight } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Input, Select } from "@/components/ui/input"
+import { Notice } from "@/components/ui/notice"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
+import { EvalEmpty } from "./EvalStates"
 import { metricColor, shippedAblationArm, THRESHOLDS } from "./thresholds"
 import type { AblationArm, EvalRunFull } from "./types"
 import { apiGet } from "@/lib/apiClient"
@@ -175,32 +181,32 @@ function AblationDetail({ run }: { run: EvalRunFull }) {
     : []
 
   if (!armKeys.length && !depths.length) {
-    return <div className="p-3 text-xs text-muted-foreground">No ablation metrics recorded.</div>
+    return <div className="p-3 text-caption text-ink-2">No ablation metrics recorded.</div>
   }
   return (
     <div className="overflow-x-auto p-3">
-      <table className="text-xs">
+      <table className="text-caption">
         <thead>
-          <tr className="text-left text-muted-foreground">
-            <th className="py-1 pr-6 font-medium">Retrieval arm</th>
-            <th className="py-1 pr-6 font-medium">HR@5</th>
-            <th className="py-1 pr-6 font-medium">MRR@5</th>
-            <th className="py-1 pr-6 font-medium">nDCG@10</th>
+          <tr className="lum-eyebrow text-left">
+            <th className="py-1 pr-6 font-bold">Retrieval arm</th>
+            <th className="py-1 pr-6 font-bold">HR@5</th>
+            <th className="py-1 pr-6 font-bold">MRR@5</th>
+            <th className="py-1 pr-6 font-bold">nDCG@10</th>
           </tr>
         </thead>
         <tbody>
           {armKeys.map((k) => (
-            <tr key={k} className="border-t border-border/50">
-              <td className="py-1 pr-6">{ARM_LABEL[k] ?? k}</td>
-              <td className="py-1 pr-6">{pct(arms[k].hit_rate_5)}</td>
-              <td className="py-1 pr-6">{pct(arms[k].mrr)}</td>
-              <td className="py-1 pr-6">{pct(arms[k].ndcg_10)}</td>
+            <tr key={k} className="border-t border-hairline">
+              <td className="py-1 pr-6 text-ink-1">{ARM_LABEL[k] ?? k}</td>
+              <td className="py-1 pr-6 tabular-nums">{pct(arms[k].hit_rate_5)}</td>
+              <td className="py-1 pr-6 tabular-nums">{pct(arms[k].mrr)}</td>
+              <td className="py-1 pr-6 tabular-nums">{pct(arms[k].ndcg_10)}</td>
             </tr>
           ))}
           {depths.length > 0 && (
-            <tr className="border-t border-border/50">
-              <td className="py-1 pr-6 text-muted-foreground">L1 pool recall (raw RRF)</td>
-              <td className="py-1 pr-6 text-muted-foreground" colSpan={3}>
+            <tr className="border-t border-hairline">
+              <td className="py-1 pr-6 text-ink-2">L1 pool recall (raw RRF)</td>
+              <td className="py-1 pr-6 tabular-nums text-ink-2" colSpan={3}>
                 {depths.map((d) => `@${d} ${pct(pool?.[`recall_${d}`])}`).join("  ·  ")}
               </td>
             </tr>
@@ -234,21 +240,24 @@ export function RunsTab({ polling = false }: { polling?: boolean }) {
   return (
     <div className="grid gap-4">
       {polling && (
-        <div className="flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-          <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-amber-500" />
-          Eval running in background — polling for results every 6s
-        </div>
+        <Notice tone="caution">
+          <span className="flex items-center gap-2">
+            <span className="inline-block size-2 shrink-0 animate-pulse rounded-full bg-caution" />
+            Eval running in the background. Checking for results every 6s.
+          </span>
+        </Notice>
       )}
       <div className="flex flex-wrap gap-2">
-        <input
-          type="text"
+        <Input
           placeholder="Filter by dataset..."
-          className="h-8 rounded-md border bg-background px-2 text-xs"
+          aria-label="Filter by dataset"
+          className="h-8 w-44 text-ui"
           value={datasetFilter}
           onChange={(e) => setDatasetFilter(e.target.value)}
         />
-        <select
-          className="h-8 rounded-md border bg-background px-2 text-xs"
+        <Select
+          aria-label="Kind"
+          className="w-40 [&_select]:h-8 [&_select]:text-ui"
           value={kindFilter}
           onChange={(e) => setKindFilter(e.target.value)}
         >
@@ -260,23 +269,24 @@ export function RunsTab({ polling = false }: { polling?: boolean }) {
           <option value="ablation">ablation</option>
           <option value="faithfulness">faithfulness</option>
           <option value="generation">generation</option>
-        </select>
-        <input
-          type="text"
+        </Select>
+        <Input
           placeholder="Filter by model..."
-          className="h-8 rounded-md border bg-background px-2 text-xs"
+          aria-label="Filter by model"
+          className="h-8 w-44 text-ui"
           value={modelFilter}
           onChange={(e) => setModelFilter(e.target.value)}
         />
-        <select
-          className="h-8 rounded-md border bg-background px-2 text-xs"
+        <Select
+          aria-label="Runs to show"
+          className="w-20 [&_select]:h-8 [&_select]:text-ui"
           value={limit}
           onChange={(e) => setLimit(Number(e.target.value))}
         >
           <option value={25}>25</option>
           <option value={50}>50</option>
           <option value={100}>100</option>
-        </select>
+        </Select>
       </div>
 
       {query.isLoading ? (
@@ -286,29 +296,28 @@ export function RunsTab({ polling = false }: { polling?: boolean }) {
           ))}
         </div>
       ) : query.isError ? (
-        <div className="rounded-md border border-destructive/30 p-3 text-sm text-destructive">
-          Failed to load eval runs.
-        </div>
+        <Notice tone="negative">Failed to load eval runs.</Notice>
       ) : !query.data || query.data.length === 0 ? (
-        <div className="flex min-h-40 flex-col items-center justify-center gap-2 rounded-md border border-dashed text-center">
-          <div className="text-sm font-medium">No eval runs yet</div>
-          <div className="text-xs text-muted-foreground">Run an eval to populate this view.</div>
-        </div>
+        <EvalEmpty>
+          <span className="block font-medium text-ink-1">No eval runs yet</span>
+          Run an eval to populate this view.
+        </EvalEmpty>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs">
+        <div className="overflow-x-auto rounded-lg border border-hairline">
+          <table className="w-full text-ui">
             <thead>
-              <tr className="border-b text-left text-muted-foreground">
-                <th className="py-2 pr-3 font-medium">Dataset</th>
-                <th className="py-2 pr-3 font-medium">Kind</th>
-                <th className="py-2 pr-3 font-medium">Config</th>
-                <th className="py-2 pr-3 font-medium">Model</th>
-                <th className="py-2 pr-3 font-medium">Run At</th>
-                <th className="py-2 pr-3 font-medium" title="Hit rate in top-5, within the source document">HR@5</th>
-                <th className="py-2 pr-3 font-medium" title="Mean reciprocal rank over the top-5 retrieved chunks">MRR@5</th>
-                <th className="py-2 pr-3 font-medium" title="NLI faithfulness (HHEM) over live /qa answers — grounded in retrieved context">Faith</th>
-                <th className="py-2 pr-3 font-medium" title="Answer relevance — judge-gated; blank unless a judge model ran">Rel.</th>
-                <th className="py-2 pr-3 font-medium">Details</th>
+              {/* Config, model, time and details are desk detail; a phone keeps the scores. */}
+              <tr className="lum-eyebrow border-b border-hairline bg-sunken text-left">
+                <th className="py-2 pl-3 pr-3 font-bold">Dataset</th>
+                <th className="py-2 pr-3 font-bold">Kind</th>
+                <th className="hidden py-2 pr-3 font-bold sm:table-cell">Config</th>
+                <th className="hidden py-2 pr-3 font-bold sm:table-cell">Model</th>
+                <th className="hidden py-2 pr-3 font-bold sm:table-cell">Run at</th>
+                <th className="py-2 pr-3 font-bold" title="Hit rate in top-5, within the source document">HR@5</th>
+                <th className="py-2 pr-3 font-bold" title="Mean reciprocal rank over the top-5 retrieved chunks">MRR@5</th>
+                <th className="py-2 pr-3 font-bold" title="NLI faithfulness (HHEM) over live /qa answers — grounded in retrieved context">Faith</th>
+                <th className="py-2 pr-3 font-bold" title="Answer relevance — judge-gated; blank unless a judge model ran">Rel.</th>
+                <th className="hidden py-2 pr-3 font-bold sm:table-cell">Details</th>
               </tr>
             </thead>
             <tbody>
@@ -316,34 +325,37 @@ export function RunsTab({ polling = false }: { polling?: boolean }) {
                 const view = rowView(run)
                 const expandable = run.eval_kind === "ablation" && run.ablation_metrics != null
                 const expanded = expandedId === run.id
+                const label = run.dataset_label ?? run.dataset_name
                 return (
                   <Fragment key={run.id}>
-                  <tr
-                    className={cn(
-                      "border-b last:border-0",
-                      expandable && "cursor-pointer hover:bg-muted/40",
-                    )}
-                    onClick={expandable ? () => setExpandedId(expanded ? null : run.id) : undefined}
-                  >
+                  <tr className="border-b border-hairline last:border-0">
                     {/* dataset names are plain slugs — stripMarkdown would eat their underscores.
                         Generated-dataset runs store the dataset id in dataset_name; the
                         backend-resolved label keeps the table human-readable. */}
-                    <td className="py-2 pr-3">
-                      {expandable && <span className="mr-1 inline-block w-3 text-muted-foreground">{expanded ? "▾" : "▸"}</span>}
-                      {run.dataset_label ?? run.dataset_name}
-                    </td>
-                    <td className="py-2 pr-3 text-muted-foreground">
-                      {run.status === "failed" ? (
-                        <span className="rounded-full bg-red-100 px-2 py-0.5 font-medium text-red-700 dark:bg-red-950 dark:text-red-400">
-                          failed
-                        </span>
+                    <td className="py-2 pl-3 pr-3 text-ink-1">
+                      {expandable ? (
+                        <Button
+                          variant="ghost"
+                          aria-expanded={expanded}
+                          onClick={() => setExpandedId(expanded ? null : run.id)}
+                          className="-ml-1.5 h-7 gap-1 px-1.5 text-ui font-normal text-ink-1"
+                        >
+                          <ChevronRight
+                            aria-hidden
+                            className={cn("text-ink-3 transition-transform", expanded && "rotate-90")}
+                          />
+                          {label}
+                        </Button>
                       ) : (
-                        (run.eval_kind ?? "—")
+                        label
                       )}
                     </td>
-                    <td className="py-2 pr-3 text-muted-foreground">{view.config}</td>
-                    <td className="py-2 pr-3 text-muted-foreground">{run.model_used}</td>
-                    <td className="py-2 pr-3 text-muted-foreground">{fmtDate(run.run_at)}</td>
+                    <td className="py-2 pr-3 text-ink-2">
+                      {run.status === "failed" ? <Badge variant="negative">failed</Badge> : (run.eval_kind ?? "—")}
+                    </td>
+                    <td className="hidden py-2 pr-3 text-ink-2 sm:table-cell">{view.config}</td>
+                    <td className="hidden py-2 pr-3 text-ink-2 sm:table-cell">{run.model_used}</td>
+                    <td className="hidden py-2 pr-3 text-ink-2 sm:table-cell">{fmtDate(run.run_at)}</td>
                     <td className={cn("py-2 pr-3", metricColor(view.hr5, THRESHOLDS.hit_rate_5))}>
                       {pct(view.hr5)}
                     </td>
@@ -368,18 +380,17 @@ export function RunsTab({ polling = false }: { polling?: boolean }) {
                     </td>
                     <td
                       className={cn(
-                        "max-w-72 py-2 pr-3",
-                        run.status === "failed"
-                          ? "text-red-600 dark:text-red-400"
-                          : "text-muted-foreground",
+                        "hidden max-w-72 py-2 pr-3 sm:table-cell",
+                        run.status === "failed" ? "text-negative-fg" : "text-ink-2",
                       )}
                     >
                       {view.details}
                     </td>
                   </tr>
                   {expandable && expanded && (
-                    <tr className="border-b bg-muted/20 last:border-0">
-                      <td colSpan={9} className="p-0">
+                    <tr className="border-b border-hairline bg-sunken last:border-0">
+                      {/* Spans every column; it said 9 against 10 and left the last one empty. */}
+                      <td colSpan={10} className="p-0">
                         <AblationDetail run={run} />
                       </td>
                     </tr>
