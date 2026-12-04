@@ -27,7 +27,8 @@ BEFORE = "ac7d219e984f"
 async def client(memory_db):
     devices._active_code = None
     devices._attempts.clear()
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1") as c:
+    # The phone arrives through tailscale serve: TLS, relayed from loopback (#535).
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="https://127.0.0.1") as c:
         yield c
 
 

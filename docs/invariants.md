@@ -426,6 +426,16 @@ schedule change (creation, a bulk release of held cards, an archive) is logged b
 never logged twice. A second writer of `last_review` would silence the trigger for its changes.
 `tests/test_card_state_log.py` fires on a duplicate row and on a missing review row.
 
+**I-87. A request from another machine is served only if it arrived over TLS, and only a relay on 127.0.0.1 may say so.**
+A bearer token or pairing code sent over plain HTTP has crossed the network in clear before any
+check runs, so `RequestAuthMiddleware` refuses a remote request (relayed, or from beyond loopback
+with `LUMINARY_ALLOWED_HOSTS` set) whose scheme is not `https`/`wss`, with 403 and before it reads
+either. TLS ends at `tailscale serve`, which relays from 127.0.0.1 with `X-Forwarded-Proto: https`;
+uvicorn turns that into the scheme only for `FORWARDED_ALLOW_IPS`, 127.0.0.1 by default. Widening
+it lets any admitted address claim HTTPS with a header. `tests/test_device_auth.py` fires on a
+token and a pairing over plain HTTP, and on a forged header from another address through
+uvicorn's own proxy-header middleware.
+
 ## Cross-platform
 
 **I-54. `os.kill` is not a liveness probe on Windows: every signal but a console event terminates the target.**

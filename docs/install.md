@@ -122,11 +122,20 @@ in plain text. Pass it in `.env` beside the compose file instead.
 
 ### Reaching it from another machine
 
-Compose binds `127.0.0.1`, and the server answers only to loopback names. To serve other machines,
-set `LUMINARY_ALLOWED_HOSTS` to the names they will use (`luminary.lan,192.168.1.20`) and publish
-the port beyond loopback. Every API request from another machine then needs a paired device's
-token, whatever its headers say. Mint a code from inside the container, which is the only place
-allowed to:
+**Only over HTTPS, through Tailscale (#535).** A request from another machine that arrived over
+plain HTTP is refused with 403 before its token or pairing code is read: either would already
+have crossed the network in clear. Run `tailscale serve` on the machine that runs the backend;
+it terminates TLS with the machine's `ts.net` certificate and relays from 127.0.0.1 with
+`X-Forwarded-Proto: https`, which uvicorn believes only from 127.0.0.1. Add the `ts.net` name to
+`LUMINARY_ALLOWED_HOSTS`. Never set `FORWARDED_ALLOW_IPS` wider than 127.0.0.1: any client it
+admits can then claim HTTPS with a header.
+
+**Compose cannot be reached from another machine yet.** Inside the container, a relay on the
+host arrives from Docker's gateway, not 127.0.0.1, so its HTTPS claim is not believed and the
+request is refused. The Tailscale sidecar that fixes this is #608.
+
+Every API request from another machine needs a paired device's token, whatever its headers say.
+Mint a code from inside the container, which is the only place allowed to:
 
 ```bash
 docker exec <container> python -m app.scripts.pairing_code

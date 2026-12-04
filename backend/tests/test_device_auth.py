@@ -7,6 +7,7 @@ An unpaired origin or a revoked device is refused. Every test here that sends a 
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select, text
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 import app.services.devices as devices
 from app.main import app
@@ -204,7 +205,7 @@ async def remote(memory_db):
         remote_needs_token=True,
     )
     transport = ASGITransport(app=served, client=REMOTE_CLIENT)
-    async with AsyncClient(transport=transport, base_url="http://luminary.lan:7820") as c:
+    async with AsyncClient(transport=transport, base_url="https://luminary.lan:7820") as c:
         yield c
 
 
@@ -258,7 +259,7 @@ async def proxied(memory_db):
         remote_needs_token=True,
     )
     transport = ASGITransport(app=served, client=("127.0.0.1", 51000))
-    async with AsyncClient(transport=transport, base_url=OWN) as c:
+    async with AsyncClient(transport=transport, base_url="https://127.0.0.1:7820") as c:
         yield c
 
 
@@ -283,3 +284,81 @@ async def test_a_request_through_a_proxy_here_needs_a_token(proxied, memory_db, 
 async def test_the_server_itself_needs_no_token_with_remote_serving_on(proxied):
     assert (await proxied.get("/devices")).status_code == 200
     assert (await proxied.get("/devices", headers={"Host": "localhost:7820"})).status_code == 200
+
+
+# Beyond loopback only over TLS (#535): a token or code sent in clear has already leaked.
+def _served(remote_needs_token: bool = True) -> RequestAuthMiddleware:
+    return RequestAuthMiddleware(
+        app,
+        api_prefix="",
+        app_origins=frozenset(),
+        pair_path="/devices/pair",
+        remote_needs_token=remote_needs_token,
+    )
+
+
+def _assert_cleartext_refusal(resp) -> None:
+    assert resp.status_code == 403, resp.text
+    assert "www-authenticate" not in resp.headers
+    assert "HTTPS" in resp.json()["detail"]
+
+
+async def test_a_token_over_plain_http_from_beyond_loopback_is_refused(client):
+    _, token = await _pair(client)
+    transport = ASGITransport(app=_served(), client=REMOTE_CLIENT)
+    async with AsyncClient(transport=transport, base_url="http://luminary.lan:7820") as c:
+        resp = await c.get("/notes", headers={"Authorization": f"Bearer {token}"})
+    _assert_cleartext_refusal(resp)
+
+
+async def test_pairing_over_plain_http_from_beyond_loopback_is_refused_and_costs_nothing(client):
+    code = (await client.post("/devices/pairing-code")).json()["code"]
+    transport = ASGITransport(app=_served(), client=REMOTE_CLIENT)
+    async with AsyncClient(transport=transport, base_url="http://luminary.lan:7820") as c:
+        for _ in range(5):
+            resp = await c.post("/devices/pair", json={"code": code, "name": "x"})
+            _assert_cleartext_refusal(resp)
+    # Neither consumed nor counted as a guess: the code still pairs over TLS.
+    assert (await client.post("/devices/pair", json={"code": code, "name": "x"})).status_code == 201
+
+
+async def test_a_relayed_request_over_plain_http_is_refused_even_without_remote_serving(client):
+    _, token = await _pair(client)
+    transport = ASGITransport(app=_served(remote_needs_token=False), client=("127.0.0.1", 51000))
+    async with AsyncClient(transport=transport, base_url=OWN) as c:
+        resp = await c.get(
+            "/notes",
+            headers={"Authorization": f"Bearer {token}", "X-Forwarded-For": "203.0.113.7"},
+        )
+    _assert_cleartext_refusal(resp)
+
+
+async def test_the_app_on_this_computer_still_uses_plain_http(client):
+    transport = ASGITransport(app=_served(), client=("127.0.0.1", 51000))
+    async with AsyncClient(transport=transport, base_url=OWN) as c:
+        assert (await c.get("/devices")).status_code == 200
+
+
+async def _through_uvicorn(client_address: tuple[str, int], token: str) -> int:
+    """uvicorn's own proxy-header handling, as it runs in front of the app by default."""
+    chain = ProxyHeadersMiddleware(_served(), trusted_hosts="127.0.0.1")
+    transport = ASGITransport(app=chain, client=client_address)
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "X-Forwarded-Proto": "https",
+        "X-Forwarded-For": "100.64.0.9",
+        "Host": "luminary.tailnet.ts.net",
+    }
+    async with AsyncClient(transport=transport, base_url="http://luminary.tailnet.ts.net") as c:
+        return (await c.get("/notes", headers=headers)).status_code
+
+
+async def test_tailscale_serve_on_this_computer_is_admitted(client):
+    # tailscale serve terminates TLS and relays from loopback with X-Forwarded-Proto: https.
+    _, token = await _pair(client)
+    assert await _through_uvicorn(("127.0.0.1", 51000), token) == 200
+
+
+async def test_a_client_elsewhere_cannot_claim_https_with_a_header(client):
+    _, token = await _pair(client)
+    assert await _through_uvicorn(("192.168.1.20", 51000), token) == 403

@@ -34,7 +34,8 @@ async def client(memory_db):
     async with memory_db.factory() as session:
         session.add(make_document(id=DOC))
         await session.commit()
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1") as c:
+    # The phone arrives through tailscale serve: TLS, relayed from loopback (#535).
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="https://127.0.0.1") as c:
         yield c
 
 
