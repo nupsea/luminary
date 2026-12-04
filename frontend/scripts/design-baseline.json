@@ -59,7 +59,6 @@
     "lib/libraryLook.ts": 24,
     "lib/recallFeedback.ts": 54,
     "lib/studyApi.ts": 12,
-    "pages/Admin.tsx": 41,
     "pages/CollectionWorkspace.tsx": 2,
     "pages/Quality.tsx": 8,
     "pages/Study.tsx": 8,
@@ -81,7 +80,6 @@
     "components/evals/ResultsDashboard.tsx": 3,
     "lib/noteGraphUtils.ts": 1,
     "lib/tagGraphUtils.ts": 12,
-    "pages/Admin.tsx": 6,
     "pages/Study/utils.ts": 3,
     "pages/Viz/constants.ts": 28,
     "pages/Viz/utils.ts": 4
@@ -141,7 +139,6 @@
     "components/blog/BlogPreview.tsx": 1,
     "components/notes/MarkdownCodeEditor.tsx": 1,
     "components/study/CollectionStudyDashboard.tsx": 8,
-    "pages/Admin.tsx": 1,
     "pages/CollectionWorkspace.tsx": 1,
     "pages/Study/FlashcardManager.tsx": 5,
     "pages/Study/StudyBrowser.tsx": 1
@@ -211,7 +208,6 @@
     "components/study/SessionHistory.tsx": 3,
     "components/study/SessionHistoryRow.tsx": 6,
     "mobile/MobileApp.tsx": 1,
-    "pages/Admin.tsx": 4,
     "pages/Chat/DocumentScopeCombobox.tsx": 2,
     "pages/Chat/SuggestionPills.tsx": 1,
     "pages/CollectionWorkspace.tsx": 5,

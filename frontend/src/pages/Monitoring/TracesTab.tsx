@@ -11,18 +11,10 @@ import { SectionHeading } from "@/components/ui/heading"
 import { Skeleton } from "@/components/ui/skeleton"
 
 import { TracesCard } from "./Charts"
-import {
-  EmptyState,
-  KindChip,
-  SectionErrorCard,
-  SectionSkeleton,
-  StatusBadge,
-  TraceDetailPanel,
-} from "./SharedUI"
+import { EmptyState, SectionErrorCard, SectionSkeleton, SpanTable, TraceDetailPanel } from "./SharedUI"
 import { fetchPhoenixUrl, fetchTraces } from "./api"
 import type { PhoenixUrl, TraceItem, TracesResponse } from "./types"
 import { useSection } from "./useSection"
-import { formatDuration } from "./utils"
 
 export function TracesTab() {
   const phoenix = useSection<PhoenixUrl | null>("Phoenix URL", fetchPhoenixUrl, null, 30_000)
@@ -61,48 +53,7 @@ export function TracesTab() {
             {traces.data.traces.length === 0 ? (
               <EmptyState message="No spans yet. Ask a question or ingest a document to generate traces." />
             ) : (
-              <div className="overflow-auto rounded-lg border border-hairline">
-                <table className="w-full text-ui">
-                  <thead>
-                    <tr className="border-b border-hairline bg-sunken">
-                      <th className="lum-eyebrow px-3 py-2 text-left sm:px-4">Time</th>
-                      <th className="lum-eyebrow px-3 py-2 text-left sm:px-4">Operation</th>
-                      {/* The kind is in the detail sheet; a phone needs the width for the name. */}
-                      <th className="lum-eyebrow hidden px-4 py-2 text-left sm:table-cell">Kind</th>
-                      <th className="lum-eyebrow px-3 py-2 text-right sm:px-4">Duration</th>
-                      <th className="lum-eyebrow px-3 py-2 text-center sm:px-4">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {traces.data.traces.map((t) => (
-                      <tr
-                        key={t.span_id || `${t.trace_id}-${t.start_time}`}
-                        onClick={() => setSelectedTrace(t)}
-                        className="cursor-pointer border-b border-hairline last:border-0 hover:bg-hover"
-                      >
-                        <td
-                          className="whitespace-nowrap px-3 py-2 text-caption tabular-nums text-ink-2 sm:px-4"
-                          title={t.start_time ? new Date(t.start_time).toLocaleString() : undefined}
-                        >
-                          {t.start_time ? new Date(t.start_time).toLocaleTimeString() : "—"}
-                        </td>
-                        <td className="px-3 py-2 font-medium text-ink-1 sm:px-4">
-                          <span className={t.parent_id ? "pl-4 text-ink-2" : ""}>{t.operation_name}</span>
-                        </td>
-                        <td className="hidden px-4 py-2 sm:table-cell">
-                          <KindChip kind={t.span_kind ?? "UNKNOWN"} />
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-ink-2 sm:px-4">
-                          {formatDuration(t.duration_ms)}
-                        </td>
-                        <td className="px-3 py-2 text-center sm:px-4">
-                          <StatusBadge status={t.status} />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <SpanTable traces={traces.data.traces} onSelect={setSelectedTrace} />
             )}
           </>
         )}

@@ -4,18 +4,19 @@
 // ingestion queue. Model configuration lives in Settings; per-model call
 // counts live on the Admin page -- neither is repeated here.
 
-import { Badge } from "@/components/ui/badge"
 import { SectionHeading } from "@/components/ui/heading"
 
 import { QAActivityChart } from "./Charts"
 import {
   EmptyState,
+  IngestionList,
   KindChip,
   MetricCardSkeleton,
   SectionErrorCard,
   SectionSkeleton,
   StatCard,
   StatusPill,
+  phoenixPill,
 } from "./SharedUI"
 import { fetchDocuments, fetchLLMSettings, fetchMetrics, fetchOverview } from "./api"
 import type { Document, LLMSettings, MonitoringMetrics, MonitoringOverview } from "./types"
@@ -36,11 +37,7 @@ export function OverviewTab() {
       : (llm.data.ollama_reachable ?? llm.data.processing_mode === "local")
         ? "online"
         : "offline"
-  const phoenixState = !overview.data?.phoenix_configured
-    ? "disabled"
-    : overview.data.phoenix_running
-      ? "online"
-      : "offline"
+  const phoenixState = phoenixPill(overview.data)
   const langfuseState = overview.data?.langfuse_configured ? "online" : "disabled"
   const ingestingDocs = docs.data.filter((d) => d.stage !== "complete")
   const m = metrics.data
@@ -148,17 +145,8 @@ export function OverviewTab() {
           <SectionSkeleton rows={2} />
         ) : docs.error ? (
           <SectionErrorCard name="Ingestion Queue" />
-        ) : ingestingDocs.length === 0 ? (
-          <EmptyState message="No documents currently ingesting." />
         ) : (
-          <ul className="divide-y divide-hairline rounded-lg border border-hairline">
-            {ingestingDocs.map((doc) => (
-              <li key={doc.id} className="flex items-center justify-between gap-3 px-4 py-2">
-                <span className="min-w-0 truncate text-ui font-medium text-ink-1">{doc.title}</span>
-                <Badge variant="caution" className="shrink-0">{doc.stage}</Badge>
-              </li>
-            ))}
-          </ul>
+          <IngestionList docs={ingestingDocs} />
         )}
       </section>
     </div>

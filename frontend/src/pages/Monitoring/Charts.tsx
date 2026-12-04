@@ -66,15 +66,12 @@ export function TracesCard({ phoenix }: { phoenix: PhoenixUrl | null }) {
           <span className="text-caption text-ink-2">{hint}</span>
         </div>
       </div>
-      <Button
-        variant="primary"
-        disabled={!enabled}
-        onClick={() => window.open(url, "_blank")}
-        title={enabled ? "Open Phoenix UI" : hint}
-        className="self-start sm:self-auto"
-      >
-        Open Phoenix
-      </Button>
+      {/* Only when there is something to open: the hint already says how to turn it on. */}
+      {enabled && (
+        <Button variant="primary" onClick={() => window.open(url, "_blank")} className="self-start sm:self-auto">
+          Open Phoenix
+        </Button>
+      )}
     </div>
   )
 }
