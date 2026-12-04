@@ -4,7 +4,6 @@
     "components/CollectionHealthPanel.tsx": 27,
     "components/DocumentTopics.tsx": 7,
     "components/GapDetectDialog.tsx": 29,
-    "components/GenerateFlashcardsDialog.tsx": 24,
     "components/MarkdownRenderer.tsx": 12,
     "components/NormalizationDrawer.tsx": 21,
     "components/NoteDiagramDialog.tsx": 1,
@@ -15,8 +14,6 @@
     "components/StudySession.tsx": 41,
     "components/TagGraph.tsx": 7,
     "components/TagTree.tsx": 15,
-    "components/Teachback/ExpandableResultRow.tsx": 6,
-    "components/Teachback/InlineTeachbackFeedback.tsx": 13,
     "components/Teachback/ProgressBar.tsx": 1,
     "components/Teachback/SessionComplete.tsx": 13,
     "components/Teachback/TeachbackPanel.tsx": 63,
@@ -43,19 +40,7 @@
     "lib/citation/markup.ts": 5,
     "lib/libraryLook.ts": 24,
     "lib/recallFeedback.ts": 54,
-    "lib/studyApi.ts": 12,
-    "pages/CollectionWorkspace.tsx": 2,
-    "pages/Study.tsx": 8,
-    "pages/Study/DeckHealthPanel.tsx": 11,
-    "pages/Study/FlashcardCard.tsx": 25,
-    "pages/Study/FlashcardManager.tsx": 29,
-    "pages/Study/GenerateButton.tsx": 1,
-    "pages/Study/GroundingPanel.tsx": 17,
-    "pages/Study/HealthReportPanel.tsx": 46,
-    "pages/Study/StrugglingPanel.tsx": 10,
-    "pages/Study/StudyBrowser.tsx": 4,
-    "pages/Study/WeakAreasPanel.tsx": 4,
-    "pages/Study/utils.ts": 15
+    "pages/CollectionWorkspace.tsx": 2
   },
   "hex_color": {
     "components/CreateCollectionDialog.tsx": 8,
@@ -63,7 +48,6 @@
     "components/TagGraph.tsx": 1,
     "lib/noteGraphUtils.ts": 1,
     "lib/tagGraphUtils.ts": 12,
-    "pages/Study/utils.ts": 3,
     "pages/Viz/constants.ts": 28,
     "pages/Viz/utils.ts": 4
   },
@@ -76,7 +60,6 @@
     "components/StudySession.tsx": 8,
     "components/TagAutocomplete.tsx": 1,
     "components/TagTree.tsx": 1,
-    "components/Teachback/ExpandableResultRow.tsx": 1,
     "components/Teachback/SessionComplete.tsx": 1,
     "components/Teachback/TeachbackPanel.tsx": 4,
     "components/blog/BlogEditDialog.tsx": 1,
@@ -90,20 +73,17 @@
     "components/setup/ReportProblem.tsx": 1,
     "components/study/CollectionStudyDashboard.tsx": 9,
     "components/study/SessionHistoryRow.tsx": 12,
-    "pages/CollectionWorkspace.tsx": 4,
-    "pages/Study/StudyBrowser.tsx": 2
+    "pages/CollectionWorkspace.tsx": 4
   },
   "arbitrary_spacing": {
     "components/notes/NotePdfExport.tsx": 1
   },
   "off_scale_radius": {
     "components/study/CollectionStudyDashboard.tsx": 6,
-    "pages/CollectionWorkspace.tsx": 7,
-    "pages/Study/FlashcardManager.tsx": 1
+    "pages/CollectionWorkspace.tsx": 7
   },
   "surface_shadow": {
     "components/GapDetectDialog.tsx": 1,
-    "components/GenerateFlashcardsDialog.tsx": 1,
     "components/MarkdownRenderer.tsx": 3,
     "components/NotePreviewPanel.tsx": 1,
     "components/SessionManager.tsx": 1,
@@ -114,9 +94,7 @@
     "components/blog/BlogPreview.tsx": 1,
     "components/notes/MarkdownCodeEditor.tsx": 1,
     "components/study/CollectionStudyDashboard.tsx": 8,
-    "pages/CollectionWorkspace.tsx": 1,
-    "pages/Study/FlashcardManager.tsx": 5,
-    "pages/Study/StudyBrowser.tsx": 1
+    "pages/CollectionWorkspace.tsx": 1
   },
   "raw_button": {
     "components/ClozeCard.tsx": 2,
@@ -125,7 +103,6 @@
     "components/DocumentChapters.tsx": 2,
     "components/DocumentTopics.tsx": 3,
     "components/GapDetectDialog.tsx": 6,
-    "components/GenerateFlashcardsDialog.tsx": 10,
     "components/MarkdownRenderer.tsx": 4,
     "components/NormalizationDrawer.tsx": 3,
     "components/NoteConceptChips.tsx": 3,
@@ -177,17 +154,6 @@
     "pages/Chat/SuggestionPills.tsx": 1,
     "pages/CollectionWorkspace.tsx": 5,
     "pages/Quality.tsx": 1,
-    "pages/Study.tsx": 3,
-    "pages/Study/DeckHealthPanel.tsx": 4,
-    "pages/Study/FlashcardCard.tsx": 8,
-    "pages/Study/FlashcardManager.tsx": 14,
-    "pages/Study/GenerateButton.tsx": 3,
-    "pages/Study/GroundingPanel.tsx": 3,
-    "pages/Study/HealthReportPanel.tsx": 4,
-    "pages/Study/InsightsAccordion.tsx": 1,
-    "pages/Study/StrugglingPanel.tsx": 1,
-    "pages/Study/StudyBrowser.tsx": 4,
-    "pages/Study/WeakAreasPanel.tsx": 1,
     "pages/Viz/VizSidebar.tsx": 7
   }
 }

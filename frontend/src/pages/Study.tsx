@@ -9,6 +9,8 @@ import { ArrowLeft, Loader2 } from "lucide-react"
 import { useBackNavigation } from "@/hooks/useBackNavigation"
 import { toast } from "sonner"
 import { ModelSelector } from "@/components/ModelSelector"
+import { Button } from "@/components/ui/button"
+import { Notice } from "@/components/ui/notice"
 import { buildModelOptions, cloudOverrideAllowed, effectiveDefaultModel, shouldClearPrivateModeOverride } from "@/lib/chatSettingsUtils"
 import { fetchLLMSettings } from "@/lib/llmSettings"
 import { useAppStore } from "@/store"
@@ -429,23 +431,18 @@ export default function Study() {
       <div className="flex h-full flex-col items-center justify-center gap-3">
         <Loader2
           size={32}
-          className={
-            studyPhase.mode === "teachback"
-              ? "animate-spin text-violet-500"
-              : "animate-spin text-primary"
-          }
+          className={studyPhase.mode === "teachback" ? "animate-spin text-mode-explain" : "animate-spin text-mode-recall"}
         />
         {studyPhase.progress && (
           <>
-            <p className="text-sm text-muted-foreground">Preparing questions: {studyPhase.progress}</p>
-            <button
+            <p className="text-body text-ink-2">Preparing questions: {studyPhase.progress}</p>
+            <Button
               onClick={() => {
                 sweepStopped.current = true
               }}
-              className="rounded-md border border-border px-3 py-1.5 text-xs text-foreground hover:bg-accent"
             >
               Stop and study what's ready
-            </button>
+            </Button>
           </>
         )}
       </div>
@@ -489,23 +486,20 @@ export default function Study() {
 
   // ---- Main study dashboard -------------------------------------------------
   return (
-    <div className="flex h-full flex-col bg-background">
+    <div className="flex h-full flex-col bg-canvas">
       {/* Header. relative z-30 lifts this bar (and the StudyBrowser dropdown it
           contains) above the scrolling content below, so the popover isn't
           composited under the hero card. */}
-      <div className="relative z-30 flex items-center justify-between border-b border-border bg-card/30 px-8 py-3 backdrop-blur-md">
-        <div className="flex items-center gap-8">
+      <div className="relative z-30 flex flex-wrap items-center justify-between gap-x-8 gap-y-2 border-b border-hairline bg-canvas px-8 py-3 max-sm:px-4">
+        <div className="flex min-w-0 items-center gap-8 max-sm:gap-3">
           {canGoBack && (
-            <button
-              onClick={goBack}
-              className="flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            >
-              <ArrowLeft size={12} />
+            <Button variant="ghost" onClick={goBack}>
+              <ArrowLeft />
               {backLabel}
-            </button>
+            </Button>
           )}
           <h1
-            className="cursor-pointer text-xl font-bold tracking-tight text-foreground"
+            className="cursor-pointer text-h2 font-semibold text-ink-1"
             onClick={() => {
               setActiveCollectionId(null)
               setActiveDocument(null)
@@ -548,7 +542,7 @@ export default function Study() {
         />
       </div>
 
-      <div className="flex-1 overflow-auto p-8 lg:p-12">
+      <div className="flex-1 overflow-auto p-8 max-sm:p-4 lg:p-12">
         {activeCollectionId ? (
           <CollectionStudyDashboard
             collectionId={activeCollectionId}
@@ -565,18 +559,17 @@ export default function Study() {
               const ingestingTitle = docList.find(d => d.id === rawActiveId)?.title ?? "A recently selected document"
               const fallbackTitle = effectiveDoc?.title ?? "this document"
               return (
-                <div className="mb-4 flex items-center justify-between gap-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
-                  <span>
-                    <span className="font-medium">{ingestingTitle}</span> is still processing.
-                    {" "}Showing <span className="font-medium">{fallbackTitle}</span> in the meantime.
-                  </span>
-                  <button
-                    onClick={() => setActiveDocument(null)}
-                    className="shrink-0 text-xs underline underline-offset-2 hover:text-amber-900"
-                  >
-                    Clear selection
-                  </button>
-                </div>
+                <Notice
+                  className="mb-4"
+                  action={
+                    <Button size="sm" onClick={() => setActiveDocument(null)}>
+                      Clear selection
+                    </Button>
+                  }
+                >
+                  <span className="font-medium">{ingestingTitle}</span> is still processing.
+                  {" "}Showing <span className="font-medium">{fallbackTitle}</span> in the meantime.
+                </Notice>
               )
             })()}
             <BookView

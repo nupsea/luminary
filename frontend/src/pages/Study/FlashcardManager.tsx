@@ -15,11 +15,16 @@
 
 import { useEffect, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { AlertCircle, Loader2, MessageSquare, Zap } from "lucide-react"
+import { Loader2, MessageSquare, Zap } from "lucide-react"
 import { toast } from "sonner"
 
+import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
+import { EmptyState } from "@/components/ui/empty-state"
+import { Eyebrow, SectionHeading } from "@/components/ui/heading"
+import { Notice } from "@/components/ui/notice"
 import { Progress } from "@/components/ui/progress"
+import { Skeleton } from "@/components/ui/skeleton"
 import { SessionHistory } from "@/components/study/SessionHistory"
 import { fetchSessions } from "@/lib/studyApi"
 import { type StudyFilters } from "@/lib/studySessionService"
@@ -30,7 +35,6 @@ import {
   bulkDeleteFlashcards,
   deleteAllFlashcardsForDocument,
   deleteFlashcard,
-  fetchDocList,
   fetchDocumentSections,
   fetchFlashcardSearch,
   fetchStudyStats,
@@ -44,8 +48,17 @@ import {
 import { FlashcardCard } from "./FlashcardCard"
 import { GenerateButton } from "./GenerateButton"
 import { InsightsAccordion } from "./InsightsAccordion"
-import type { DocListItem, DocumentSections, FlashcardSearchResponse } from "./types"
+import type { DocumentSections, FlashcardSearchResponse } from "./types"
 import { WeakAreasPanel } from "./WeakAreasPanel"
+
+function HeroStat({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="flex flex-col gap-1 rounded-lg border border-hairline bg-sunken px-4 py-2">
+      <Eyebrow>{label}</Eyebrow>
+      <span className="text-h3 font-semibold tabular-nums text-ink-1">{value}</span>
+    </div>
+  )
+}
 
 interface FlashcardManagerProps {
   documentId: string
@@ -83,10 +96,6 @@ export function FlashcardManager({
     // run only when the store value transitions to non-null
   }, [studySectionFilter, setStudySectionFilter])
   const qc = useQueryClient()
-  const { data: docList = [] } = useQuery<DocListItem[]>({
-    queryKey: ["study-doc-list"],
-    queryFn: fetchDocList,
-  })
 
   const { data: stats } = useQuery({
     queryKey: ["study-stats", documentId],
@@ -355,11 +364,6 @@ export function FlashcardManager({
 
   const dueOrNew = (stats?.due_today ?? 0) > 0 || (stats?.new_today ?? 0) > 0
   const showHero = !!stats || totalCards > 0
-  const heroAccent = dueOrNew
-    ? "from-primary/20 to-secondary/10"
-    : totalCards > 0
-      ? "from-emerald-500/15 to-emerald-500/5"
-      : "from-muted to-muted/40"
 
   return (
     <div className="flex flex-col gap-8">
@@ -367,92 +371,66 @@ export function FlashcardManager({
           via "Study" on a Chapter Goal. Dismissing clears the filter and
           restores the unfiltered deck. */}
       {activeSectionFilter && (
-        <div className="flex items-center gap-3 rounded-md border border-primary/30 bg-primary/5 px-4 py-2.5 text-sm">
-          <span className="text-foreground">
-            Showing cards from{" "}
-            <span className="font-semibold">{activeSectionHeading ?? "this section"}</span>
-            {" — Bloom level ≥ "}
-            {activeSectionFilter.bloomLevelMin}
-          </span>
-          <button
-            onClick={() => {
-              setActiveSectionFilter(null)
-              setPage(1)
-            }}
-            className="ml-auto rounded border border-border px-2 py-0.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
-          >
-            Clear filter
-          </button>
-        </div>
+        <Notice
+          tone="info"
+          action={
+            <Button
+              size="sm"
+              onClick={() => {
+                setActiveSectionFilter(null)
+                setPage(1)
+              }}
+            >
+              Clear filter
+            </Button>
+          }
+        >
+          Showing cards from <span className="font-semibold">{activeSectionHeading ?? "this section"}</span>
+          {" — Bloom level ≥ "}
+          {activeSectionFilter.bloomLevelMin}
+        </Notice>
       )}
       {/* Ready to Study hero — always visible when we have stats or cards */}
       {showHero && (
-         <Card className={`relative overflow-hidden border-none bg-gradient-to-br ${heroAccent} p-8 shadow-2xl transition-all`}>
-            <div className="flex flex-col gap-6">
-              <div className="flex items-start justify-between">
-                <div>
-                  <h2 className="text-2xl font-bold text-foreground">
-                    {dueOrNew ? "Ready to Study" : totalCards > 0 ? "All Caught Up" : "No Cards Yet"}
-                  </h2>
-                  <p className="text-muted-foreground">{heroSubtitle()}</p>
+        <Card className="flex flex-col gap-5 p-6 max-sm:p-4">
+          <div>
+            <h2 className="text-h2 font-semibold text-ink-1">
+              {dueOrNew ? "Ready to Study" : totalCards > 0 ? "All Caught Up" : "No Cards Yet"}
+            </h2>
+            <p className="text-body text-ink-2">{heroSubtitle()}</p>
+          </div>
+
+          {stats && (
+            <div className="flex gap-3">
+              <HeroStat label="New" value={stats.new_today ?? 0} />
+              <HeroStat label="Review" value={stats.due_today ?? 0} />
+              <div className="flex flex-1 flex-col justify-center gap-2 rounded-lg border border-hairline bg-sunken px-4 py-2">
+                <div className="flex justify-between">
+                  <Eyebrow>Mastery</Eyebrow>
+                  <span className="text-caption font-semibold tabular-nums text-ink-1">{stats.mastery_pct ?? 0}%</span>
                 </div>
-                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/20 text-primary">
-                  <Zap size={24} />
-                </div>
+                <Progress value={stats.mastery_pct ?? 0} label="Mastery" className="h-1.5" />
               </div>
-
-              {stats && (
-                <div className="flex gap-4">
-                  <div className="rounded-xl bg-background/50 px-4 py-2 border border-border/50">
-                    <p className="text-xs text-muted-foreground uppercase">New</p>
-                    <p className="text-lg font-bold text-foreground">{stats.new_today ?? 0}</p>
-                  </div>
-                  <div className="rounded-xl bg-background/50 px-4 py-2 border border-border/50">
-                    <p className="text-xs text-muted-foreground uppercase">Review</p>
-                    <p className="text-lg font-bold text-foreground">{stats.due_today ?? 0}</p>
-                  </div>
-                  <div className="flex-1 rounded-xl bg-background/50 px-4 py-2 border border-border/50">
-                    <div className="flex justify-between mb-1">
-                      <p className="text-xs text-muted-foreground uppercase">Mastery</p>
-                      <p className="text-xs font-bold text-foreground">{stats.mastery_pct ?? 0}%</p>
-                    </div>
-                    <Progress value={stats.mastery_pct ?? 0} className="h-1.5" />
-                  </div>
-                </div>
-              )}
-
-              {totalCards > 0 && (
-                <div className="flex gap-3">
-                  <button
-                    onClick={() => onStartStudy()}
-                    disabled={!dueOrNew}
-                    className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-blue-600 py-4 text-sm font-semibold text-white shadow-lg shadow-blue-600/20 transition-all hover:bg-blue-700 hover:shadow-xl active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none"
-                  >
-                    <Zap size={18} />
-                    {dueOrNew ? "Flashcard Review" : "Nothing Due"}
-                  </button>
-                  <button
-                    onClick={() => onStartTeachback()}
-                    className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-violet-600 py-4 text-sm font-semibold text-white shadow-lg shadow-violet-600/20 transition-all hover:bg-violet-700 hover:shadow-xl active:scale-[0.98]"
-                  >
-                    <MessageSquare size={18} />
-                    Teach-back Session
-                  </button>
-                </div>
-              )}
             </div>
-            {/* Subtle glow effect */}
-            <div className="absolute -right-20 -top-20 h-64 w-64 rounded-full bg-primary/10 blur-[100px]" />
-         </Card>
+          )}
+
+          {totalCards > 0 && (
+            <div className="flex gap-3 max-sm:flex-col">
+              <Button variant="primary" size="md" onClick={() => onStartStudy()} disabled={!dueOrNew} className="flex-1">
+                <Zap />
+                {dueOrNew ? "Flashcard Review" : "Nothing Due"}
+              </Button>
+              <Button size="md" onClick={() => onStartTeachback()} className="flex-1">
+                <MessageSquare />
+                Teach-back Session
+              </Button>
+            </div>
+          )}
+        </Card>
       )}
 
       <div className="flex flex-wrap items-start justify-between gap-6">
-        <div className="flex flex-col gap-1">
-          <h2 className="text-2xl font-bold tracking-tight text-foreground">
-            {docList.find(d => d.id === documentId)?.title || "Source Grounding"}
-          </h2>
-          <p className="text-sm text-muted-foreground">Managing {totalCards} flashcards for this document</p>
-        </div>
+        <SectionHeading title="Cards" count={totalCards} />
 
         <GenerateButton
           documentId={documentId}
@@ -477,68 +455,46 @@ export function FlashcardManager({
 
       {/* Bulk selection toolbar */}
       {totalCards > 0 && (
-        <div className="flex flex-wrap items-center gap-3 rounded-md border border-border bg-muted/30 px-4 py-2 text-sm">
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-hairline bg-sunken px-3 py-2">
           {!selectionMode ? (
-            <button
-              onClick={() => setSelectionMode(true)}
-              className="rounded border border-border bg-background px-3 py-1 text-xs font-medium text-foreground hover:bg-accent"
-            >
-              Select cards
-            </button>
+            <Button onClick={() => setSelectionMode(true)}>Select cards</Button>
           ) : (
             <>
-              <span className="text-xs font-medium text-muted-foreground">
-                {selectedIds.size} selected
-              </span>
-              <button
-                onClick={selectAllOnPage}
-                className="rounded border border-border bg-background px-3 py-1 text-xs font-medium text-foreground hover:bg-accent"
-              >
-                Select all on page
-              </button>
-              <button
-                onClick={clearSelection}
-                className="rounded border border-border bg-background px-3 py-1 text-xs font-medium text-foreground hover:bg-accent"
-              >
-                Clear
-              </button>
-              <button
+              <span className="text-caption font-medium text-ink-2">{selectedIds.size} selected</span>
+              <Button onClick={selectAllOnPage}>Select all on page</Button>
+              <Button onClick={clearSelection}>Clear</Button>
+              <Button
+                variant="danger"
                 onClick={() => setConfirmBulkDelete("selected")}
                 disabled={selectedIds.size === 0 || bulkDeleteMutation.isPending}
-                className="rounded bg-red-600 px-3 py-1 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
               >
                 Delete selected ({selectedIds.size})
-              </button>
-              <button
+              </Button>
+              <Button
                 onClick={() => {
                   setSelectionMode(false)
                   clearSelection()
                 }}
-                className="ml-auto rounded border border-border bg-background px-3 py-1 text-xs font-medium text-foreground hover:bg-accent"
               >
                 Done
-              </button>
+              </Button>
             </>
           )}
-          <button
+          <Button
             onClick={() => setConfirmBulkDelete("replace")}
             disabled={replaceMutation.isPending}
-            className="ml-auto flex items-center gap-1 rounded border border-primary/40 bg-primary/10 px-3 py-1 text-xs font-medium text-primary hover:bg-primary/20 disabled:opacity-50"
+            className="ml-auto"
           >
-            {replaceMutation.isPending ? (
-              <Loader2 size={11} className="animate-spin" />
-            ) : (
-              <Zap size={11} />
-            )}
+            {replaceMutation.isPending ? <Loader2 className="animate-spin" /> : <Zap />}
             Regenerate (replace)
-          </button>
-          <button
+          </Button>
+          <Button
             onClick={() => setConfirmBulkDelete("all")}
             disabled={deleteAllMutation.isPending}
-            className="rounded border border-red-300 bg-red-50 px-3 py-1 text-xs font-medium text-red-700 hover:bg-red-100 disabled:opacity-50 dark:border-red-900 dark:bg-red-950/30 dark:text-red-400"
+            className="text-negative-fg"
           >
             Delete all ({totalCards})
-          </button>
+          </Button>
         </div>
       )}
 
@@ -547,13 +503,10 @@ export function FlashcardManager({
         const isReplace = confirmBulkDelete === "replace"
         const busy =
           bulkDeleteMutation.isPending || deleteAllMutation.isPending || replaceMutation.isPending
-        const tone = isReplace
-          ? "border-primary/30 bg-primary/5 text-foreground"
-          : "border-red-200 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950/30 dark:text-red-200"
         return (
-          <div className={`flex items-center gap-3 rounded-md border px-4 py-3 text-sm ${tone}`}>
-            <AlertCircle size={16} />
-            <span className="flex-1">
+          <Notice tone={isReplace ? "caution" : "negative"}>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="min-w-0 flex-1 basis-64">
               {confirmBulkDelete === "selected"
                 ? `Permanently delete ${selectedIds.size} selected flashcard${selectedIds.size === 1 ? "" : "s"}? Any practice run left with no card to practise goes too; your progress record is kept. This cannot be undone.`
                 : isReplace
@@ -567,44 +520,41 @@ export function FlashcardManager({
                         ? "any run built on them"
                         : `the ${runCount} practice run${runCount === 1 ? "" : "s"} below`
                     }? Your progress record (streak, reviews, accuracy) is kept. This cannot be undone.`}
-            </span>
-            <button
-              onClick={() => {
-                if (confirmBulkDelete === "selected") {
-                  bulkDeleteMutation.mutate(Array.from(selectedIds))
-                } else if (isReplace) {
-                  replaceMutation.mutate()
-                } else {
-                  deleteAllMutation.mutate()
-                }
-              }}
-              disabled={busy}
-              className={`flex items-center gap-1 rounded px-3 py-1 text-xs font-semibold text-white disabled:opacity-50 ${
-                isReplace ? "bg-primary hover:bg-primary/90" : "bg-red-600 hover:bg-red-700"
-              }`}
-            >
-              {busy && <Loader2 size={12} className="animate-spin" />}
-              {isReplace ? "Replace" : "Confirm delete"}
-            </button>
-            <button
-              onClick={() => setConfirmBulkDelete(null)}
-              className="rounded border border-border px-3 py-1 text-xs font-medium hover:bg-accent"
-            >
-              Cancel
-            </button>
-          </div>
+              </span>
+              <div className="flex gap-2">
+                <Button
+                  variant="danger"
+                  onClick={() => {
+                    if (confirmBulkDelete === "selected") {
+                      bulkDeleteMutation.mutate(Array.from(selectedIds))
+                    } else if (isReplace) {
+                      replaceMutation.mutate()
+                    } else {
+                      deleteAllMutation.mutate()
+                    }
+                  }}
+                  disabled={busy}
+                >
+                  {busy && <Loader2 className="animate-spin" />}
+                  {isReplace ? "Replace" : "Confirm delete"}
+                </Button>
+                <Button onClick={() => setConfirmBulkDelete(null)}>Cancel</Button>
+              </div>
+            </div>
+          </Notice>
         )
       })()}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2 flex flex-col gap-4">
           {cardsLoading ? (
-            <div className="flex py-10 justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
-          ) : cards.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-4 rounded-xl border border-dashed border-border py-20 bg-card/10">
-              <Zap size={32} className="text-muted-foreground opacity-30" />
-              <p className="text-muted-foreground italic">No cards found. Generate some to get started.</p>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2" aria-label="Loading cards">
+              {[0, 1, 2, 3].map((i) => (
+                <Skeleton key={i} className="h-40" />
+              ))}
             </div>
+          ) : cards.length === 0 ? (
+            <EmptyState icon={Zap} title="No cards found" hint="Generate some to get started." />
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {cards.map(c => (
@@ -624,10 +574,10 @@ export function FlashcardManager({
           )}
 
           {totalPages > 1 && (
-            <div className="flex justify-center gap-2 mt-4">
-              <button onClick={() => setPage(p => Math.max(1, p-1))} className="text-xs uppercase font-bold text-primary px-3 py-1 bg-secondary rounded-full hover:bg-secondary/80">Prev</button>
-              <span className="text-xs font-bold flex items-center">{page} / {totalPages}</span>
-              <button onClick={() => setPage(p => Math.min(totalPages, p+1))} className="text-xs uppercase font-bold text-primary px-3 py-1 bg-secondary rounded-full hover:bg-secondary/80">Next</button>
+            <div className="mt-4 flex items-center justify-center gap-2">
+              <Button onClick={() => setPage(p => Math.max(1, p-1))} disabled={page <= 1}>Prev</Button>
+              <span className="text-caption font-medium tabular-nums text-ink-2">{page} / {totalPages}</span>
+              <Button onClick={() => setPage(p => Math.min(totalPages, p+1))} disabled={page >= totalPages}>Next</Button>
             </div>
           )}
         </div>

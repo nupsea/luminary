@@ -2,8 +2,10 @@
 // and inside ExpandableResultRow on the results panel.
 
 import { AlertTriangle, Check, X as XIcon } from "lucide-react"
+import type { LucideIcon } from "lucide-react"
 
-import { type TeachbackResultItem, scoreBadgeClass } from "@/lib/studyApi"
+import { Badge } from "@/components/ui/badge"
+import { type TeachbackResultItem, scoreTone } from "@/lib/studyApi"
 
 import { PASS_MARK, completenessNote } from "./latestAttempts"
 
@@ -13,22 +15,18 @@ export function InlineTeachbackFeedback({ result }: { result: TeachbackResultIte
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-3">
-        <span className={`rounded-full px-3 py-0.5 text-xs font-bold ${scoreBadgeClass(score)}`}>
+        <Badge variant={scoreTone(score)} className="tabular-nums">
           {score}/100
-        </span>
-        <span className={`text-sm font-medium ${passed ? "text-green-700 dark:text-green-400" : "text-amber-700 dark:text-amber-400"}`}>
+        </Badge>
+        <span className={`text-body font-medium ${passed ? "text-positive-fg" : "text-caution-fg"}`}>
           {passed ? "Good explanation!" : "Needs improvement"}
         </span>
       </div>
 
-      {/* Why the score is what it is. Only clarity's evidence used to be shown,
-          so the two dimensions that actually move the score -- accuracy and
-          completeness -- were fetched, stored and then dropped on the floor. */}
+      {/* Accuracy and completeness move the score; both are shown, with their evidence. */}
       {result.rubric ? (
-        <div className="flex flex-col gap-2 rounded-md bg-muted/40 p-3 text-xs">
-          <p className="font-semibold uppercase tracking-wider text-muted-foreground/70">
-            Why this score
-          </p>
+        <div className="flex flex-col gap-2 rounded-md bg-sunken p-3 text-caption">
+          <p className="lum-eyebrow">Why this score</p>
           <Dimension
             label="Accuracy"
             score={result.rubric.accuracy.score}
@@ -51,46 +49,29 @@ export function InlineTeachbackFeedback({ result }: { result: TeachbackResultIte
         // Accuracy or completeness came back missing or out of range, so there is
         // no breakdown to print. Saying so beats an absence the reader reads as
         // "no notes".
-        <p className="rounded-md bg-muted/40 p-3 text-xs text-muted-foreground">
+        <p className="rounded-md bg-sunken p-3 text-caption text-ink-2">
           No breakdown came back for this attempt -- the score above stands on its own.
         </p>
       )}
 
-      {result.correct_points.length > 0 && (
-        <div className="flex flex-col gap-0.5">
-          <p className="text-xs font-semibold text-green-700 dark:text-green-400">Correct</p>
-          {result.correct_points.map((p, i) => (
-            <div key={i} className="flex items-start gap-1.5 text-xs text-foreground">
-              <Check size={12} className="mt-0.5 shrink-0 text-green-600" />
-              {p}
-            </div>
-          ))}
-        </div>
-      )}
+      <PointList title="Correct" items={result.correct_points} icon={Check} ink="text-positive-fg" />
+      <PointList title="Missing" items={result.missing_points} icon={AlertTriangle} ink="text-caution-fg" />
+      <PointList title="Misconceptions" items={result.misconceptions} icon={XIcon} ink="text-negative-fg" />
+    </div>
+  )
+}
 
-      {result.missing_points.length > 0 && (
-        <div className="flex flex-col gap-0.5">
-          <p className="text-xs font-semibold text-amber-700 dark:text-amber-400">Missing</p>
-          {result.missing_points.map((p, i) => (
-            <div key={i} className="flex items-start gap-1.5 text-xs text-foreground">
-              <AlertTriangle size={12} className="mt-0.5 shrink-0 text-amber-500" />
-              {p}
-            </div>
-          ))}
+function PointList({ title, items, icon: Icon, ink }: { title: string; items: string[]; icon: LucideIcon; ink: string }) {
+  if (items.length === 0) return null
+  return (
+    <div className="flex flex-col gap-0.5">
+      <p className={`text-caption font-semibold ${ink}`}>{title}</p>
+      {items.map((p, i) => (
+        <div key={i} className="flex items-start gap-1.5 text-caption text-ink-1">
+          <Icon size={12} className={`mt-0.5 shrink-0 ${ink}`} />
+          {p}
         </div>
-      )}
-
-      {result.misconceptions.length > 0 && (
-        <div className="flex flex-col gap-0.5">
-          <p className="text-xs font-semibold text-red-700 dark:text-red-400">Misconceptions</p>
-          {result.misconceptions.map((p, i) => (
-            <div key={i} className="flex items-start gap-1.5 text-xs text-foreground">
-              <XIcon size={12} className="mt-0.5 shrink-0 text-red-500" />
-              {p}
-            </div>
-          ))}
-        </div>
-      )}
+      ))}
     </div>
   )
 }
@@ -100,10 +81,10 @@ function Dimension({ label, score, body }: { label: string; score: number; body:
     <div className="flex gap-2">
       {/* 0-100 per dimension, the scale _TEACHBACK_USER_TMPL asks the model for
           -- not the 0-5 a rubric is usually assumed to use. */}
-      <span className="w-28 shrink-0 font-semibold text-foreground">
+      <span className="w-28 shrink-0 font-semibold text-ink-1">
         {label} {score}/100
       </span>
-      <span className="flex-1 text-muted-foreground">{body}</span>
+      <span className="flex-1 text-ink-2">{body}</span>
     </div>
   )
 }
