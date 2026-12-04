@@ -32,9 +32,10 @@ import {
   type TeachbackResultItem,
   fetchSessionCards,
   fetchSessionTeachbackResults,
-  scoreBadgeClass,
+  scoreTone,
   sessionLabel,
 } from "@/lib/studyApi"
+import { Badge } from "@/components/ui/badge"
 
 function formatStarted(iso: string): string {
   return new Date(iso).toLocaleString(undefined, {
@@ -328,11 +329,9 @@ function TeachbackResultCard({ result: r }: TeachbackResultCardProps) {
 
       <div className="flex shrink-0 flex-col items-end gap-2">
         {r.score != null && (
-          <span
-            className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${scoreBadgeClass(r.score)}`}
-          >
+          <Badge variant={scoreTone(r.score)} className="tabular-nums">
             {r.score}/100
-          </span>
+          </Badge>
         )}
         <button
           type="button"

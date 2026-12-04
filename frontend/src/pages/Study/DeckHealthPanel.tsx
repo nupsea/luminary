@@ -7,15 +7,21 @@
 
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { AlertCircle, ChevronDown, ChevronUp, Loader2 } from "lucide-react"
+import { ChevronDown, Loader2 } from "lucide-react"
 import { Bar, BarChart, Cell, ResponsiveContainer, XAxis, YAxis } from "recharts"
 import { toast } from "sonner"
 
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { CHART_TICK, ChartTooltip } from "@/components/ui/chart-tooltip"
+import { Notice } from "@/components/ui/notice"
+import { Skeleton } from "@/components/ui/skeleton"
 import { apiGet, apiPost } from "@/lib/apiClient"
+import { cn } from "@/lib/utils"
 
+import { Disclosure } from "./Disclosure"
 import type { CoverageReport } from "./types"
-import { bloomBarFill, coverageBadgeClass } from "./utils"
-import { ChartTooltip } from "@/components/ui/chart-tooltip"
+import { bloomBarFill, coverageTone } from "./utils"
 
 const fetchAudit = (documentId: string): Promise<CoverageReport> =>
   apiGet<CoverageReport>(`/flashcards/audit/${documentId}`)
@@ -59,120 +65,98 @@ export function DeckHealthPanel({ documentId }: DeckHealthPanelProps) {
     : []
 
   return (
-    <section className="flex flex-col gap-2 rounded-md border border-border bg-card p-4">
-      <button
-        className="flex items-center justify-between text-left"
-        onClick={() => setIsOpen((v) => !v)}
-      >
-        <span className="text-base font-semibold text-foreground">Deck Health</span>
-        {isOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-      </button>
-
-      {isOpen && (
-        <div className="flex flex-col gap-4 pt-2">
-          {isLoading && (
-            <div className="flex flex-col gap-2" aria-label="Loading deck health">
-              {[40, 70, 55, 30, 20, 15].map((w, i) => (
-                <div
-                  key={i}
-                  className="h-5 animate-pulse rounded bg-muted"
-                  style={{ width: `${w}%` }}
-                />
-              ))}
-            </div>
-          )}
-
-          {isError && (
-            <div className="flex items-center gap-3 rounded border border-red-300 bg-red-50 p-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-300">
-              <AlertCircle size={16} />
-              <span>Could not load deck health</span>
-              <button
-                onClick={() => refetch()}
-                className="ml-auto rounded border border-red-400 px-2 py-0.5 text-xs hover:bg-red-100 dark:hover:bg-red-900"
-              >
-                Retry
-              </button>
-            </div>
-          )}
-
-          {!isLoading && !isError && report && report.total_cards === 0 && (
-            <p className="text-sm text-muted-foreground">
-              No flashcards yet -- generate some to see Bloom distribution.
-            </p>
-          )}
-
-          {!isLoading && !isError && report && report.total_cards > 0 && (
-            <>
-              <div className="flex items-center gap-3">
-                <span className="text-sm text-muted-foreground">Coverage score</span>
-                <span
-                  className={`rounded px-2 py-0.5 text-xs font-semibold ${coverageBadgeClass(report.coverage_score)}`}
-                >
-                  {Math.round(report.coverage_score * 100)}%
-                </span>
-              </div>
-
-              {/* Bloom level bar chart */}
-              <div className="h-40 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={chartData} margin={{ top: 4, right: 8, bottom: 4, left: 0 }}>
-                    <XAxis dataKey="name" tick={{ fontSize: 12 }} />
-                    <YAxis tick={{ fontSize: 11 }} allowDecimals={false} />
-                    <ChartTooltip formatter={(value) => [value ?? 0, "Cards"]} />
-                    <Bar dataKey="count" radius={[3, 3, 0, 0]}>
-                      {chartData.map((entry, index) => (
-                        <Cell key={`bar-${index}`} fill={entry.fill} />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-
-              {/* Fill Gaps button */}
-              {report.gaps.length > 0 && (
-                <button
-                  onClick={() => fillMutation.mutate()}
-                  disabled={fillMutation.isPending}
-                  className="flex items-center gap-2 self-start rounded bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-60"
-                >
-                  {fillMutation.isPending && <Loader2 size={14} className="animate-spin" />}
-                  Fill Bloom Gaps
-                </button>
-              )}
-
-              {/* Per-section gap list */}
-              {report.gaps.length > 0 && (
-                <div className="flex flex-col gap-1">
-                  <button
-                    className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-                    onClick={() => setGapsOpen((v) => !v)}
-                  >
-                    {gapsOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-                    {report.gaps.length} section{report.gaps.length > 1 ? "s" : ""} missing L3+ cards
-                  </button>
-                  {gapsOpen && (
-                    <ul className="ml-4 flex flex-col gap-1">
-                      {report.gaps.map((gap) => (
-                        <li key={gap.section_id} className="text-xs text-muted-foreground">
-                          <span className="font-medium text-foreground">{gap.section_heading}</span>
-                          {" — missing L"}
-                          {gap.missing_bloom_levels.join(", L")}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              )}
-
-              {report.gaps.length === 0 && (
-                <p className="text-xs text-green-700 dark:text-green-400">
-                  All sections have L3+ cards -- good coverage!
-                </p>
-              )}
-            </>
-          )}
+    <Disclosure title="Deck Health" open={isOpen} onToggle={() => setIsOpen((v) => !v)}>
+      {isLoading && (
+        <div className="flex flex-col gap-2" aria-label="Loading deck health">
+          {[40, 70, 55, 30, 20, 15].map((w, i) => (
+            <Skeleton key={i} className="h-5" style={{ width: `${w}%` }} />
+          ))}
         </div>
       )}
-    </section>
+
+      {isError && (
+        <Notice
+          tone="negative"
+          action={
+            <Button size="sm" onClick={() => refetch()}>
+              Retry
+            </Button>
+          }
+        >
+          Could not load deck health
+        </Notice>
+      )}
+
+      {!isLoading && !isError && report && report.total_cards === 0 && (
+        <p className="text-body text-ink-2">No flashcards yet -- generate some to see Bloom distribution.</p>
+      )}
+
+      {!isLoading && !isError && report && report.total_cards > 0 && (
+        <>
+          <div className="flex items-center gap-3">
+            <span className="text-body text-ink-2">Coverage score</span>
+            <Badge variant={coverageTone(report.coverage_score)} className="tabular-nums">
+              {Math.round(report.coverage_score * 100)}%
+            </Badge>
+          </div>
+
+          <div className="h-40 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={chartData} margin={{ top: 4, right: 8, bottom: 4, left: 0 }}>
+                <XAxis dataKey="name" tick={CHART_TICK} />
+                <YAxis tick={CHART_TICK} allowDecimals={false} />
+                <ChartTooltip formatter={(value) => [value ?? 0, "Cards"]} />
+                <Bar dataKey="count" radius={[3, 3, 0, 0]}>
+                  {chartData.map((entry, index) => (
+                    <Cell key={`bar-${index}`} fill={entry.fill} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+
+          {report.gaps.length > 0 && (
+            <Button
+              variant="primary"
+              onClick={() => fillMutation.mutate()}
+              disabled={fillMutation.isPending}
+              className="self-start"
+            >
+              {fillMutation.isPending && <Loader2 className="animate-spin" />}
+              Fill Bloom Gaps
+            </Button>
+          )}
+
+          {report.gaps.length > 0 && (
+            <div className="flex flex-col gap-1">
+              <Button
+                variant="ghost"
+                aria-expanded={gapsOpen}
+                onClick={() => setGapsOpen((v) => !v)}
+                className="h-auto self-start px-0 py-0 text-caption hover:bg-transparent"
+              >
+                <ChevronDown className={cn("transition-transform", gapsOpen && "rotate-180")} />
+                {report.gaps.length} section{report.gaps.length > 1 ? "s" : ""} missing L3+ cards
+              </Button>
+              {gapsOpen && (
+                <ul className="ml-4 flex flex-col gap-1">
+                  {report.gaps.map((gap) => (
+                    <li key={gap.section_id} className="text-caption text-ink-2">
+                      <span className="font-medium text-ink-1">{gap.section_heading}</span>
+                      {" — missing L"}
+                      {gap.missing_bloom_levels.join(", L")}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+
+          {report.gaps.length === 0 && (
+            <p className="text-caption text-positive-fg">All sections have L3+ cards -- good coverage!</p>
+          )}
+        </>
+      )}
+    </Disclosure>
   )
 }

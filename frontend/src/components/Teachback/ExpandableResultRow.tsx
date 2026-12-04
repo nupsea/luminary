@@ -8,7 +8,8 @@
 
 import { ChevronDown, ChevronUp } from "lucide-react"
 
-import { type TeachbackResultItem, scoreBadgeClass } from "@/lib/studyApi"
+import { Badge } from "@/components/ui/badge"
+import { type TeachbackResultItem, scoreTone } from "@/lib/studyApi"
 
 import { InlineTeachbackFeedback } from "./InlineTeachbackFeedback"
 
@@ -30,32 +31,30 @@ export function ExpandableResultRow({
   return (
     <div
       data-testid="result-row"
-      className="rounded-lg border border-border bg-card p-4 cursor-pointer transition-colors hover:bg-accent/30"
+      className="cursor-pointer rounded-lg border border-hairline bg-raised p-4 transition-colors hover:bg-hover"
       onClick={onToggle}
     >
-      <div className="flex items-center justify-between">
-        <p className="flex-1 text-sm font-medium text-foreground">
+      <div className="flex items-center justify-between gap-3">
+        <p className="flex-1 text-body font-medium text-ink-1">
           {result.question || fallbackQuestion}
         </p>
-        <div className="flex items-center gap-2">
-          <span
-            className={`rounded-full px-3 py-0.5 text-xs font-bold ${scoreBadgeClass(result.score ?? 0)}`}
-          >
+        <div className="flex items-center gap-2 text-ink-2">
+          <Badge variant={scoreTone(result.score ?? 0)} className="tabular-nums">
             {result.score}/100
-          </span>
+          </Badge>
           {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
         </div>
       </div>
 
       {isExpanded && (
         <div
-          className="mt-3 border-t border-border pt-3"
+          className="mt-3 border-t border-hairline pt-3"
           onClick={(e) => e.stopPropagation()}
         >
           {result.user_explanation && (
             <div className="mb-3">
-              <p className="text-xs font-medium text-muted-foreground">Your explanation:</p>
-              <blockquote className="mt-1 border-l-2 border-border pl-3 text-xs text-foreground/80 italic">
+              <p className="text-caption font-medium text-ink-2">Your explanation:</p>
+              <blockquote className="mt-1 border-l-2 border-hairline pl-3 text-caption italic text-ink-1">
                 {result.user_explanation}
               </blockquote>
             </div>
@@ -63,12 +62,10 @@ export function ExpandableResultRow({
 
           <div
             data-testid="expected-answer"
-            className="mb-3 rounded-md border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-900/40 dark:bg-emerald-950/20"
+            className="mb-3 rounded-md border border-positive/40 bg-positive-soft p-3"
           >
-            <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-              What the card says
-            </div>
-            <p className="whitespace-pre-wrap text-xs text-foreground">
+            <div className="lum-eyebrow mb-1 text-positive-fg">What the card says</div>
+            <p className="whitespace-pre-wrap text-caption text-ink-1">
               {expected || "No reference answer available for this card."}
             </p>
           </div>

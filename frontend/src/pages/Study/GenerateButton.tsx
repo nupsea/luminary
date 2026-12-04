@@ -5,9 +5,12 @@
 // the learner's mastery via buildSmartGenerateParams.
 
 import { useState } from "react"
-import { ChevronDown, ChevronUp, Loader2, Zap } from "lucide-react"
+import { ChevronDown, Loader2, Zap } from "lucide-react"
 
+import { Button, IconButton } from "@/components/ui/button"
+import { Select } from "@/components/ui/input"
 import { buildSmartGenerateParams, computeMasteryPct, selectSmartMode } from "@/lib/studyUtils"
+import { cn } from "@/lib/utils"
 
 import type { Flashcard, SectionItem } from "./types"
 
@@ -106,141 +109,123 @@ export function GenerateButton({
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-center gap-1">
-        <button
+      <div className="flex items-center gap-px">
+        <Button
+          variant="primary"
+          size="md"
           onClick={handleSmartGenerate}
           disabled={isAnyGenerating || !documentId}
-          className="flex items-center gap-2 rounded-l bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+          className="rounded-r-none"
         >
-          {isAnyGenerating ? (
-            <Loader2 size={14} className="animate-spin" />
-          ) : (
-            <Zap size={14} />
-          )}
+          {isAnyGenerating ? <Loader2 className="animate-spin" /> : <Zap />}
           Generate Cards
-        </button>
-        <button
+        </Button>
+        <IconButton
+          label="Generate options"
+          variant="primary"
+          size="md"
+          aria-expanded={optionsOpen}
           onClick={() => setOptionsOpen((v) => !v)}
           disabled={!documentId}
-          className="flex items-center rounded-r border-l border-primary-foreground/20 bg-primary px-2 py-2 text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-          aria-label="Toggle generate options"
+          className="rounded-l-none"
         >
-          {optionsOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-        </button>
+          <ChevronDown className={cn("transition-transform", optionsOpen && "rotate-180")} />
+        </IconButton>
       </div>
-      {!isAnyGenerating && (
-        <span className="text-xs text-muted-foreground">
-          Adaptive: {SMART_MODE_LABEL[selectSmartMode(masteryPct)] ?? "basic cards"}
-        </span>
-      )}
-      {isAnyGenerating && (
-        <span className="text-xs text-muted-foreground">
-          Generating {SMART_MODE_LABEL[selectSmartMode(masteryPct)]}...
-        </span>
-      )}
+      <span className="text-caption text-ink-2">
+        {isAnyGenerating
+          ? `Generating ${SMART_MODE_LABEL[selectSmartMode(masteryPct)]}...`
+          : `Adaptive: ${SMART_MODE_LABEL[selectSmartMode(masteryPct)] ?? "basic cards"}`}
+      </span>
 
-      {/* Disclosure panel: advanced options */}
       {optionsOpen && (
-        <div className="flex flex-col gap-3 rounded-md border border-border bg-muted/30 p-3 mt-1">
-          <div className="flex flex-wrap items-end gap-3">
-            {/* Mode */}
-            <div className="flex flex-col gap-1">
-              <label className="text-xs font-medium text-muted-foreground">Mode</label>
-              <select
-                value={mode}
-                onChange={(e) => setMode(e.target.value as typeof mode)}
-                className="rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+        <div className="mt-1 flex flex-wrap items-end gap-3 rounded-lg border border-hairline bg-sunken p-3">
+          <Field label="Mode">
+            <Select value={mode} onChange={(e) => setMode(e.target.value as typeof mode)}>
+              {GENERATE_MODE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>{opt.label}</option>
+              ))}
+            </Select>
+          </Field>
+
+          {mode === "basic" && (
+            <Field label="Scope">
+              <Select
+                value={scope}
+                onChange={(e) => {
+                  const v = e.target.value as "full" | "section"
+                  setScope(v)
+                  if (v === "full") setSectionHeading(null)
+                }}
               >
-                {GENERATE_MODE_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>{opt.label}</option>
-                ))}
-              </select>
-            </div>
+                <option value="full">Full document</option>
+                <option value="section">By section</option>
+              </Select>
+            </Field>
+          )}
 
-            {/* Scope (only for basic mode) */}
-            {mode === "basic" && (
-              <div className="flex flex-col gap-1">
-                <label className="text-xs font-medium text-muted-foreground">Scope</label>
-                <select
-                  value={scope}
-                  onChange={(e) => {
-                    const v = e.target.value as "full" | "section"
-                    setScope(v)
-                    if (v === "full") setSectionHeading(null)
-                  }}
-                  className="rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                >
-                  <option value="full">Full document</option>
-                  <option value="section">By section</option>
-                </select>
-              </div>
-            )}
-
-            {/* Section picker for basic + section scope */}
-            {mode === "basic" && scope === "section" && sections.length > 0 && (
-              <div className="flex flex-col gap-1">
-                <label className="text-xs font-medium text-muted-foreground">Section</label>
-                <select
-                  value={sectionHeading ?? ""}
-                  onChange={(e) => setSectionHeading(e.target.value || null)}
-                  className="max-w-[240px] rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                >
-                  <option value="">Select section...</option>
-                  {sections.map((s) => (
-                    <option key={s.id} value={s.heading}>{s.heading}</option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {/* Section picker for cloze mode (required) */}
-            {mode === "cloze" && (
-              <div className="flex flex-col gap-1">
-                <label className="text-xs font-medium text-muted-foreground">
-                  Section <span className="text-red-500">*</span>
-                </label>
-                <select
-                  value={clozeSectionId ?? ""}
-                  onChange={(e) => setClozeSectionId(e.target.value || null)}
-                  className="max-w-[240px] rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                >
-                  <option value="">Select a section...</option>
-                  {sections.map((s) => (
-                    <option key={s.id} value={s.id}>{s.heading}</option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {/* Count */}
-            <div className="flex flex-col gap-1">
-              <label className="text-xs font-medium text-muted-foreground">Count</label>
-              <select
-                value={count}
-                onChange={(e) => setCount(Number(e.target.value))}
-                className="rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+          {mode === "basic" && scope === "section" && sections.length > 0 && (
+            <Field label="Section">
+              <Select
+                value={sectionHeading ?? ""}
+                onChange={(e) => setSectionHeading(e.target.value || null)}
+                className="max-w-60"
               >
-                {COUNT_OPTIONS.map((n) => (
-                  <option key={n} value={n}>{n} cards</option>
+                <option value="">Select section...</option>
+                {sections.map((s) => (
+                  <option key={s.id} value={s.heading}>{s.heading}</option>
                 ))}
-              </select>
-            </div>
+              </Select>
+            </Field>
+          )}
 
-            <button
-              onClick={handleAdvancedGenerate}
-              disabled={
-                isAnyGenerating ||
-                (mode === "basic" && scope === "section" && !sectionHeading) ||
-                (mode === "cloze" && !clozeSectionId)
-              }
-              className="flex items-center gap-2 rounded bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-            >
-              {isAnyGenerating && <Loader2 size={14} className="animate-spin" />}
-              Generate
-            </button>
-          </div>
+          {mode === "cloze" && (
+            <Field label="Section (required)">
+              <Select
+                value={clozeSectionId ?? ""}
+                onChange={(e) => setClozeSectionId(e.target.value || null)}
+                className="max-w-60"
+                required
+              >
+                <option value="">Select a section...</option>
+                {sections.map((s) => (
+                  <option key={s.id} value={s.id}>{s.heading}</option>
+                ))}
+              </Select>
+            </Field>
+          )}
+
+          <Field label="Count">
+            <Select value={count} onChange={(e) => setCount(Number(e.target.value))}>
+              {COUNT_OPTIONS.map((n) => (
+                <option key={n} value={n}>{n} cards</option>
+              ))}
+            </Select>
+          </Field>
+
+          <Button
+            variant="primary"
+            onClick={handleAdvancedGenerate}
+            disabled={
+              isAnyGenerating ||
+              (mode === "basic" && scope === "section" && !sectionHeading) ||
+              (mode === "cloze" && !clozeSectionId)
+            }
+          >
+            {isAnyGenerating && <Loader2 className="animate-spin" />}
+            Generate
+          </Button>
         </div>
       )}
     </div>
+  )
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label className="flex flex-col gap-1 text-caption font-medium text-ink-2">
+      {label}
+      {children}
+    </label>
   )
 }
