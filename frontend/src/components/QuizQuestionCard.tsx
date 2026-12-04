@@ -1,5 +1,8 @@
 import { useState } from "react"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Textarea } from "@/components/ui/input"
+import { Notice } from "@/components/ui/notice"
 
 interface QuizQuestionCardProps {
   question: string
@@ -18,13 +21,7 @@ export function QuizQuestionCard({
   const [answer, setAnswer] = useState("")
   const [submitted, setSubmitted] = useState(false)
 
-  if (error) {
-    return (
-      <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
-        {error}
-      </div>
-    )
-  }
+  if (error) return <Notice tone="caution">{error}</Notice>
 
   function handleSubmit() {
     if (!answer.trim() || submitted) return
@@ -33,21 +30,20 @@ export function QuizQuestionCard({
   }
 
   return (
-    <div className="border-l-4 border-blue-500 pl-3 flex flex-col gap-2">
-      <div className="flex items-center gap-2">
-        <Badge variant="info" className="text-xs">
-          Quiz
-        </Badge>
-      </div>
-      <p className="text-sm font-semibold">{question}</p>
+    <div className="flex flex-col gap-2 border-l-2 border-info pl-3">
+      <Badge variant="info" className="self-start">
+        Quiz
+      </Badge>
+      <p className="text-ui font-semibold text-ink-1">{question}</p>
       {!submitted ? (
         <>
-          <textarea
+          <Textarea
             value={answer}
             onChange={(e) => setAnswer(e.target.value)}
             placeholder="Type your answer..."
+            aria-label="Your answer"
             rows={2}
-            className="w-full resize-none rounded-md border border-border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="min-h-0 resize-none"
             onKeyDown={(e) => {
               if (e.key === "Enter" && e.ctrlKey) {
                 e.preventDefault()
@@ -55,24 +51,14 @@ export function QuizQuestionCard({
               }
             }}
           />
-          <button
-            onClick={handleSubmit}
-            disabled={!answer.trim()}
-            className="w-full rounded-md bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Submit Answer
-          </button>
+          <Button variant="primary" onClick={handleSubmit} disabled={!answer.trim()} className="w-full">
+            Submit answer
+          </Button>
         </>
       ) : (
         <div className="flex flex-col gap-1">
-          <p className="text-xs text-muted-foreground">
-            Answer submitted.
-          </p>
-          {contextHint && (
-            <p className="text-xs text-slate-600 border-l-2 border-slate-300 pl-2">
-              {contextHint}
-            </p>
-          )}
+          <p className="text-caption text-ink-2">Answer submitted.</p>
+          {contextHint && <p className="border-l-2 border-hairline pl-2 text-caption text-ink-2">{contextHint}</p>}
         </div>
       )}
     </div>

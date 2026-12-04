@@ -62,12 +62,12 @@ export function VoiceRecordButton({
           title="Dictation needs speech to text"
           aria-label="Dictation needs speech to text"
           className={cn(
-            "inline-flex items-center justify-center gap-1.5 rounded-md border border-dashed border-border/80 bg-background/80 font-medium text-muted-foreground/70 transition-all hover:bg-accent hover:text-foreground",
+            "inline-flex items-center justify-center gap-1.5 rounded-md border border-dashed border-line-strong bg-raised font-medium text-ink-3 transition-colors hover:bg-hover hover:text-ink-1",
             sizing,
             className,
           )}
         >
-          <Mic size={isSmall ? 13 : 15} className="shrink-0" />
+          <Mic aria-hidden size={isSmall ? 13 : 15} className="shrink-0" />
           {!isIcon && label && <span>{label}</span>}
         </button>
         <Dialog open={offering} onOpenChange={setOffering}>
@@ -101,52 +101,53 @@ export function VoiceRecordButton({
       title={isRecording ? "Stop recording" : title}
       aria-label={isRecording ? "Stop recording" : title}
       className={cn(
-        "group relative inline-flex items-center justify-center gap-1.5 rounded-md font-medium transition-all focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary disabled:pointer-events-none disabled:opacity-50",
+        "group relative inline-flex items-center justify-center gap-1.5 rounded-md border font-medium transition-colors disabled:pointer-events-none disabled:opacity-50",
         sizing,
         isRecording
-          ? "border border-rose-500/40 bg-rose-500/10 text-rose-600 shadow-[0_0_12px_rgba(244,63,94,0.12)] hover:bg-rose-500/20 dark:border-rose-500/40 dark:bg-rose-950/40 dark:text-rose-400 dark:hover:bg-rose-950/60"
+          ? "border-negative/40 bg-negative-soft text-negative-fg hover:border-negative"
           : isTranscribing
-          ? "border border-primary/30 bg-primary/10 text-primary"
-          : "border border-border/80 bg-background/80 text-muted-foreground hover:border-border hover:bg-accent hover:text-foreground shadow-xs",
+            ? "border-hairline bg-sunken text-ink-1"
+            : "border-hairline bg-raised text-ink-2 hover:border-line-strong hover:bg-hover hover:text-ink-1",
         className,
       )}
     >
       {isTranscribing ? (
         <>
-          <Loader2 size={isSmall ? 12 : 14} className="animate-spin text-primary shrink-0" />
-          {!isIcon && <span className="text-xs font-medium text-primary">Transcribing...</span>}
+          <Loader2 aria-hidden size={isSmall ? 12 : 14} className="shrink-0 animate-spin" />
+          {!isIcon && <span className="text-caption font-medium">Transcribing...</span>}
         </>
       ) : isRecording ? (
         isIcon ? (
           <>
-            <span className="flex h-3.5 items-center justify-center gap-[2px] px-0.5 group-hover:hidden" aria-hidden="true">
-              <span className="w-[2px] rounded-full bg-rose-500 dark:bg-rose-400 lum-voice-bar-1" />
-              <span className="w-[2px] rounded-full bg-rose-500 dark:bg-rose-400 lum-voice-bar-2" />
-              <span className="w-[2px] rounded-full bg-rose-500 dark:bg-rose-400 lum-voice-bar-3" />
-              <span className="w-[2px] rounded-full bg-rose-500 dark:bg-rose-400 lum-voice-bar-4" />
-            </span>
-            <Square size={isSmall ? 10 : 11} className="hidden group-hover:block fill-current text-rose-600 dark:text-rose-400" />
+            <LevelBars className="group-hover:hidden" />
+            <Square aria-hidden size={isSmall ? 10 : 11} className="hidden fill-current group-hover:block" />
           </>
         ) : (
           <span className="flex items-center gap-1.5 font-medium tracking-tight">
-            <span className="flex h-3.5 items-center gap-[2px] px-0.5" aria-hidden="true">
-              <span className="w-[2px] rounded-full bg-rose-500 dark:bg-rose-400 lum-voice-bar-1" />
-              <span className="w-[2px] rounded-full bg-rose-500 dark:bg-rose-400 lum-voice-bar-2" />
-              <span className="w-[2px] rounded-full bg-rose-500 dark:bg-rose-400 lum-voice-bar-3" />
-              <span className="w-[2px] rounded-full bg-rose-500 dark:bg-rose-400 lum-voice-bar-4" />
-            </span>
-            <span className="text-xs">{recordingLabel}</span>
-            <span className="flex items-center justify-center rounded-sm bg-rose-500/20 p-0.5 text-rose-600 dark:text-rose-400 group-hover:bg-rose-500/30">
-              <Square size={isSmall ? 8 : 9} className="fill-current" />
+            <LevelBars />
+            <span className="text-caption">{recordingLabel}</span>
+            <span className="flex items-center justify-center rounded-sm bg-negative/20 p-0.5 group-hover:bg-negative/30">
+              <Square aria-hidden size={isSmall ? 8 : 9} className="fill-current" />
             </span>
           </span>
         )
       ) : (
         <>
-          <Mic size={isSmall ? 13 : 15} className="shrink-0" />
+          <Mic aria-hidden size={isSmall ? 13 : 15} className="shrink-0" />
           {!isIcon && label && <span>{label}</span>}
         </>
       )}
     </button>
+  )
+}
+
+/** The four animated level bars shown while recording (heights come from lum-voice-bar-* in index.css). */
+function LevelBars({ className }: { className?: string }) {
+  return (
+    <span className={cn("flex h-3.5 items-center justify-center gap-0.5 px-0.5", className)} aria-hidden="true">
+      {[1, 2, 3, 4].map((n) => (
+        <span key={n} className={`w-0.5 rounded-full bg-negative lum-voice-bar-${n}`} />
+      ))}
+    </span>
   )
 }
