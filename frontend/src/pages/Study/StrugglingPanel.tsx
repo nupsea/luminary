@@ -3,9 +3,13 @@
 // jump back to the originating section in the document reader.
 
 import { useQuery } from "@tanstack/react-query"
-import { AlertCircle, BookOpen } from "lucide-react"
+import { BookOpen } from "lucide-react"
 import { useNavigate } from "react-router-dom"
 
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Notice } from "@/components/ui/notice"
+import { Skeleton } from "@/components/ui/skeleton"
 import { apiGet } from "@/lib/apiClient"
 import { useAppStore } from "@/store"
 
@@ -42,44 +46,36 @@ export function StrugglingPanel({ documentId }: StrugglingPanelProps) {
 
   return (
     <section className="flex flex-col gap-4">
-      <h2 className="text-lg font-semibold text-foreground">Struggling cards</h2>
+      <h2 className="text-h3 font-semibold text-ink-1">Struggling cards</h2>
 
       {isLoading ? (
         <div className="flex flex-col gap-2">
           {[0, 1].map((i) => (
-            <div key={i} className="h-16 animate-pulse rounded-md bg-muted" />
+            <Skeleton key={i} className="h-16" />
           ))}
         </div>
       ) : isError ? (
-        <div className="flex items-center gap-2 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
-          <AlertCircle size={14} />
-          Failed to load struggling cards. Please try refreshing.
-        </div>
+        <Notice tone="negative">Failed to load struggling cards. Please try refreshing.</Notice>
       ) : cards.length === 0 ? (
-        <p className="py-4 text-center text-sm text-muted-foreground">
-          No struggling cards in the last 14 days.
-        </p>
+        <p className="py-4 text-center text-body text-ink-2">No struggling cards in the last 14 days.</p>
       ) : (
         <div className="flex flex-col gap-2">
           {cards.map((card) => (
             <div
               key={card.flashcard_id}
-              className="flex items-start justify-between gap-3 rounded-md border border-border bg-card px-4 py-3"
+              className="flex items-start justify-between gap-3 rounded-lg border border-hairline bg-raised px-4 py-3"
             >
-              <div className="flex flex-col gap-1 flex-1 min-w-0">
-                <p className="truncate text-sm text-foreground">{card.question}</p>
-                <span className="inline-flex w-fit items-center gap-1 rounded bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700 dark:bg-red-950/40 dark:text-red-300">
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <p className="truncate text-body text-ink-1">{card.question}</p>
+                <Badge variant="negative" className="w-fit">
                   {card.again_count}x Again
-                </span>
+                </Badge>
               </div>
               {card.source_section_id && (
-                <button
-                  onClick={() => handleReread(card)}
-                  className="flex-shrink-0 flex items-center gap-1.5 rounded border border-border px-3 py-1 text-xs text-foreground hover:bg-accent"
-                >
-                  <BookOpen size={12} />
+                <Button onClick={() => handleReread(card)}>
+                  <BookOpen />
                   Re-read source
-                </button>
+                </Button>
               )}
             </div>
           ))}

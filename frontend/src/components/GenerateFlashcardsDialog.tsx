@@ -21,6 +21,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { Badge } from "@/components/ui/badge"
+import { Button, IconButton } from "@/components/ui/button"
+import { Eyebrow } from "@/components/ui/heading"
+import { Input, Select } from "@/components/ui/input"
+import { Notice } from "@/components/ui/notice"
+import { SegmentedControl } from "@/components/ui/segmented-control"
+import { cn } from "@/lib/utils"
 import { useQuery } from "@tanstack/react-query"
 
 import { ApiError, apiGet, apiPost } from "@/lib/apiClient"
@@ -28,6 +35,10 @@ import { flattenCollectionTree } from "@/lib/collectionUtils"
 import type { CollectionTreeItem } from "@/lib/collectionUtils"
 import type { components } from "@/types/api"
 import { LOCAL_MODEL_DOWN } from "@/lib/engineModes"
+
+function StepLabel({ children }: { children: React.ReactNode }) {
+  return <span className="text-body font-semibold text-ink-1">{children}</span>
+}
 
 interface NoteStub {
   id: string
@@ -271,131 +282,102 @@ export function GenerateFlashcardsDialog({
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) handleClose() }}>
-      <DialogContent className="max-w-2xl max-h-[90vh] flex flex-col p-0 overflow-hidden">
+      <DialogContent className="flex max-h-[90vh] max-w-2xl flex-col gap-0 overflow-hidden p-0">
         <DialogHeader className="p-6 pb-2">
-          <DialogTitle className="text-xl">Generate Flashcards</DialogTitle>
-          <DialogDescription>
-            Create flashcards from your notes using AI.
-          </DialogDescription>
+          <DialogTitle>Generate Flashcards</DialogTitle>
+          <DialogDescription>Create flashcards from your notes using AI.</DialogDescription>
         </DialogHeader>
 
-        <div className="flex-1 overflow-y-auto px-6 py-4">
+        <div className="flex-1 overflow-y-auto px-6 py-4 max-sm:px-4">
           <div className="flex flex-col gap-6">
-            {/* Mode Switcher */}
             <div className="flex flex-col gap-2">
-              <label className="text-sm font-semibold text-foreground">1. Choose scope</label>
-              <div className="grid grid-cols-3 gap-2 rounded-lg bg-muted p-1">
-                <button
-                  onClick={() => setMode("tag")}
-                  className={`flex items-center justify-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-all ${
-                    mode === "tag" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  <TagIcon size={14} />
-                  By Tag
-                </button>
-                <button
-                  onClick={() => setMode("notes")}
-                  className={`flex items-center justify-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-all ${
-                    mode === "notes" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  <CreditCard size={14} />
-                  Specific Notes
-                </button>
-                <button
-                  onClick={() => setMode("collection")}
-                  className={`flex items-center justify-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-all ${
-                    mode === "collection" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  <Folder size={14} />
-                  By Collection
-                </button>
-              </div>
+              <StepLabel>1. Choose scope</StepLabel>
+              <SegmentedControl
+                label="Scope"
+                value={mode}
+                onChange={setMode}
+                className="w-full"
+                options={[
+                  { value: "tag", label: <><TagIcon className="max-sm:hidden" />By Tag</> },
+                  { value: "notes", label: <><CreditCard className="max-sm:hidden" />Notes</> },
+                  { value: "collection", label: <><Folder className="max-sm:hidden" />Collection</> },
+                ]}
+              />
             </div>
 
             {mode === "tag" ? (
-              <div className="flex flex-col gap-2 animate-in fade-in slide-in-from-left-2">
-                <label className="text-sm font-semibold text-foreground">2. Select a tag</label>
-                <select
-                  value={selectedTag}
-                  onChange={(e) => setSelectedTag(e.target.value)}
-                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
-                >
+              <label className="flex flex-col gap-2">
+                <StepLabel>2. Select a tag</StepLabel>
+                <Select value={selectedTag} onChange={(e) => setSelectedTag(e.target.value)} className="w-full">
                   <option value="">-- Choose a tag --</option>
                   {availableTags.map((t) => (
                     <option key={t} value={t}>{t}</option>
                   ))}
-                </select>
-                <p className="text-xs text-muted-foreground">All notes with this tag will be used.</p>
-              </div>
+                </Select>
+                <span className="text-caption text-ink-2">All notes with this tag will be used.</span>
+              </label>
             ) : mode === "notes" ? (
-              <div className="flex flex-col gap-2 animate-in fade-in slide-in-from-right-2">
+              <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between">
-                  <label className="text-sm font-semibold text-foreground">2. Select notes</label>
-                  <span className="text-xs text-muted-foreground font-medium">
-                    {selectedNoteIds.length} selected
-                  </span>
+                  <StepLabel>2. Select notes</StepLabel>
+                  <span className="text-caption font-medium text-ink-2">{selectedNoteIds.length} selected</span>
                 </div>
 
-                <div className="flex flex-col gap-2 rounded-lg border border-border bg-muted/30 p-3">
+                <div className="flex flex-col gap-2 rounded-lg border border-hairline bg-sunken p-3">
                   <div className="relative">
-                    <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                    <input
+                    <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-2" />
+                    <Input
                       type="text"
+                      aria-label="Search notes"
                       placeholder="Search notes..."
                       value={noteSearch}
                       onChange={(e) => setNoteSearch(e.target.value)}
-                      className="w-full rounded-md border border-input bg-background pl-9 pr-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                      className="w-full pl-9 pr-9"
                     />
                     {noteSearch && (
-                      <button
+                      <IconButton
+                        label="Clear search"
+                        tooltip={false}
                         onClick={() => setNoteSearch("")}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                        className="absolute right-0.5 top-1/2 -translate-y-1/2"
                       >
-                        <X size={14} />
-                      </button>
+                        <X />
+                      </IconButton>
                     )}
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <button
-                      onClick={handleSelectAll}
-                      className="flex items-center gap-1.5 rounded bg-background px-2 py-1 text-xs font-medium border border-border hover:bg-accent"
-                    >
-                      <CheckSquare size={12} />
+                    <Button onClick={handleSelectAll}>
+                      <CheckSquare />
                       Select {noteSearch ? "visible" : "all"}
-                    </button>
-                    <button
-                      onClick={handleClearAll}
-                      className="flex items-center gap-1.5 rounded bg-background px-2 py-1 text-xs font-medium border border-border hover:bg-accent"
-                    >
-                      <Square size={12} />
+                    </Button>
+                    <Button onClick={handleClearAll}>
+                      <Square />
                       Clear {noteSearch ? "visible" : "all"}
-                    </button>
+                    </Button>
                   </div>
 
-                  <div className="mt-1 max-h-60 overflow-y-auto rounded-md border border-border bg-background shadow-sm">
+                  <div className="mt-1 max-h-60 overflow-y-auto rounded-md border border-hairline bg-raised">
                     {filteredNotes.length > 0 ? (
                       filteredNotes.map((note) => (
                         <label
                           key={note.id}
-                          className={`flex cursor-pointer items-start gap-3 px-3 py-2.5 text-sm transition-colors hover:bg-accent/50 ${
-                            selectedNoteIds.includes(note.id) ? "bg-primary/5" : ""
-                          }`}
+                          className={cn(
+                            "flex cursor-pointer items-start gap-3 px-3 py-2.5 text-body transition-colors hover:bg-hover",
+                            selectedNoteIds.includes(note.id) && "bg-hover",
+                          )}
                         >
                           <input
                             type="checkbox"
                             checked={selectedNoteIds.includes(note.id)}
                             onChange={() => toggleNoteId(note.id)}
-                            className="mt-0.5 h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
+                            className="mt-0.5 h-4 w-4 accent-action"
                           />
-                          <span className="line-clamp-3 text-foreground leading-relaxed">{note.content}</span>
+                          <span className="line-clamp-3 leading-relaxed text-ink-1">{note.content}</span>
                         </label>
                       ))
                     ) : (
-                      <div className="py-8 text-center text-sm text-muted-foreground">
+                      <div className="py-8 text-center text-body text-ink-2">
                         {availableNotes.length === 0 ? "No notes found." : "No matching notes."}
                       </div>
                     )}
@@ -403,118 +385,105 @@ export function GenerateFlashcardsDialog({
                 </div>
               </div>
             ) : (
-              <div className="flex flex-col gap-2 animate-in fade-in slide-in-from-right-2">
-                <label className="text-sm font-semibold text-foreground">2. Select a collection</label>
-                <div className="max-h-48 overflow-y-auto rounded-md border border-border bg-background">
+              <div className="flex flex-col gap-2">
+                <StepLabel>2. Select a collection</StepLabel>
+                <div className="max-h-48 overflow-y-auto rounded-md border border-hairline bg-raised" role="radiogroup" aria-label="Collection">
                   {flatCollections.length > 0 ? (
                     flatCollections.map((coll) => (
-                      <button
+                      <Button
                         key={coll.id}
+                        variant="ghost"
+                        role="radio"
+                        aria-checked={selectedCollectionId === coll.id}
                         onClick={() => setSelectedCollectionId(coll.id)}
-                        className={`flex w-full items-center gap-2 px-3 py-2 text-sm text-left transition-colors hover:bg-accent/50 ${
-                          selectedCollectionId === coll.id ? "bg-primary/10 font-medium" : ""
-                        }`}
+                        className={cn(
+                          "h-auto w-full justify-start rounded-none px-3 py-2 text-left text-body font-normal text-ink-1",
+                          selectedCollectionId === coll.id && "bg-hover font-medium",
+                        )}
                       >
-                        <Folder size={14} className="shrink-0 text-muted-foreground" />
-                        <span>{coll.name}</span>
-                        <span className="ml-auto text-xs text-muted-foreground">{coll.note_count} notes</span>
-                      </button>
+                        <Folder className="text-ink-2" />
+                        <span className="truncate">{coll.name}</span>
+                        <span className="ml-auto text-caption text-ink-2">{coll.note_count} notes</span>
+                      </Button>
                     ))
                   ) : (
-                    <div className="py-8 text-center text-sm text-muted-foreground">No collections found.</div>
+                    <div className="py-8 text-center text-body text-ink-2">No collections found.</div>
                   )}
                 </div>
                 {selectedCollectionId && collectionPreview && (
-                  <p className="text-xs text-muted-foreground">
-                    {collectionPreview.total_notes} notes,{" "}
-                    {collectionPreview.already_covered} already covered
+                  <p className="text-caption text-ink-2">
+                    {collectionPreview.total_notes} notes, {collectionPreview.already_covered} already covered
                   </p>
                 )}
               </div>
             )}
 
-            {/* Count & Action */}
-            <div className="flex flex-col gap-4 border-t border-border pt-6">
-              <div className="flex items-center justify-between">
+            <div className="flex flex-col gap-4 border-t border-hairline pt-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-col gap-1">
-                  <label className="text-sm font-semibold text-foreground">3. Difficulty & Count</label>
-                  <p className="text-xs text-muted-foreground">Adjust generation settings.</p>
+                  <StepLabel>3. Difficulty & Count</StepLabel>
+                  <p className="text-caption text-ink-2">Adjust generation settings.</p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <select
+                  <Select
+                    aria-label="Difficulty"
                     value={difficulty}
                     onChange={(e) => setDifficulty(e.target.value as "easy" | "medium" | "hard")}
-                    className="w-28 rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                    className="w-28"
                   >
                     <option value="easy">Easy</option>
                     <option value="medium">Medium</option>
                     <option value="hard">Hard</option>
-                  </select>
-                  <input
+                  </Select>
+                  <Input
                     type="number"
+                    aria-label="Card count"
                     min={1}
                     max={20}
                     value={count}
                     onChange={(e) => setCount(Math.max(1, Math.min(20, Number(e.target.value))))}
-                    className="w-16 rounded-md border border-input bg-background px-3 py-2 text-sm text-center focus:outline-none focus:ring-2 focus:ring-ring"
+                    className="w-16 text-center"
                   />
                 </div>
               </div>
 
-              <div className="flex justify-center">
-                <button
-                  onClick={() => { void handleGenerate() }}
-                  disabled={!canGenerate || isGenerating}
-                  className="flex h-10 items-center gap-2 rounded-md bg-primary px-8 py-2 text-sm font-semibold text-primary-foreground shadow transition-colors hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {isGenerating ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Generating...
-                    </>
-                  ) : (
-                    "Generate Cards"
-                  )}
-                </button>
-              </div>
+              <Button
+                variant="primary"
+                size="md"
+                onClick={() => { void handleGenerate() }}
+                disabled={!canGenerate || isGenerating}
+                className="self-center px-8"
+              >
+                {isGenerating && <Loader2 className="animate-spin" />}
+                {isGenerating ? "Generating..." : "Generate Cards"}
+              </Button>
             </div>
 
-            {/* Error */}
-            {error && (
-              <div className="rounded-md border border-red-200 bg-red-50 p-4 dark:border-red-900 dark:bg-red-950/40">
-                <p className="text-sm font-medium text-red-800">{error}</p>
-              </div>
-            )}
+            {error && <Notice tone="negative">{error}</Notice>}
 
-            {/* Success Results -- collection mode */}
             {success && collectionResult && (
-              <div className="flex flex-col gap-2 rounded-md border border-green-200 bg-green-50 dark:border-green-900 dark:bg-green-950/40 p-4 animate-in fade-in slide-in-from-top-2">
-                <p className="text-sm font-semibold text-green-800">
-                  Deck &quot;{collectionResult.deck}&quot; updated
-                </p>
-                <p className="text-sm text-green-700">
+              <Notice tone="positive">
+                <p className="font-semibold">Deck &quot;{collectionResult.deck}&quot; updated</p>
+                <p>
                   {collectionResult.created} created, {collectionResult.skipped} skipped (already covered)
                 </p>
-              </div>
+              </Notice>
             )}
 
-            {/* Success Results -- tag/notes mode */}
             {success && generatedCards.length > 0 && (
-              <div className="flex flex-col gap-4 border-t border-border pt-6 animate-in fade-in slide-in-from-top-2">
+              <div className="flex flex-col gap-4 border-t border-hairline pt-6">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-lg font-bold text-foreground">Generated Flashcards</h3>
-                  <span className="rounded-full bg-green-100 px-3 py-1 text-xs font-bold text-green-700 dark:bg-green-950/40 dark:text-green-300">
-                    {generatedCards.length} Cards
-                  </span>
+                  <h3 className="text-h3 font-semibold text-ink-1">Generated Flashcards</h3>
+                  <Badge variant="positive">{generatedCards.length} Cards</Badge>
                 </div>
                 <div className="flex flex-col gap-3">
                   {generatedCards.map((card, idx) => (
-                    <div key={card.id || idx} className="rounded-lg border border-border bg-card p-4 shadow-sm">
-                      <p className="text-xs font-bold text-muted-foreground uppercase mb-2">Question</p>
-                      <p className="text-sm font-medium text-foreground mb-3">{card.question}</p>
-                      <div className="border-t border-border pt-3">
-                        <p className="text-xs font-bold text-muted-foreground uppercase mb-2">Answer</p>
-                        <p className="text-sm text-foreground/80">{card.answer}</p>
+                    <div key={card.id || idx} className="rounded-lg border border-hairline bg-raised p-4">
+                      <Eyebrow className="mb-2">Question</Eyebrow>
+                      <p className="mb-3 text-body font-medium text-ink-1">{card.question}</p>
+                      <div className="border-t border-hairline pt-3">
+                        <Eyebrow className="mb-2">Answer</Eyebrow>
+                        <p className="text-body text-ink-1">{card.answer}</p>
                       </div>
                     </div>
                   ))}
@@ -527,31 +496,23 @@ export function GenerateFlashcardsDialog({
                 that varies run to run on identical input -- so retrying the
                 same scope is the action that works. */}
             {success && !collectionResult && generatedCards.length === 0 && (
-              <div className="rounded-md border border-amber-200 bg-amber-50 p-4 dark:border-amber-900 dark:bg-amber-950/40">
-                <p className="text-sm text-amber-800 dark:text-amber-300">
-                  The model didn&apos;t produce a card that quotes these notes. This varies between
-                  runs — generating again on the same notes usually works.
-                </p>
-                <button
-                  onClick={() => void handleGenerate()}
-                  disabled={isGenerating || !canGenerate}
-                  className="mt-3 inline-flex items-center gap-1.5 rounded-md border border-amber-300 bg-background px-3 py-1.5 text-sm font-medium hover:bg-accent disabled:opacity-50 dark:border-amber-800"
-                >
-                  {isGenerating ? <Loader2 size={14} className="animate-spin" /> : null}
-                  Try again
-                </button>
-              </div>
+              <Notice
+                action={
+                  <Button size="sm" onClick={() => void handleGenerate()} disabled={isGenerating || !canGenerate}>
+                    {isGenerating && <Loader2 className="animate-spin" />}
+                    Try again
+                  </Button>
+                }
+              >
+                The model didn&apos;t produce a card that quotes these notes. This varies between runs — generating
+                again on the same notes usually works.
+              </Notice>
             )}
           </div>
         </div>
 
-        <DialogFooter className="border-t border-border p-4 bg-muted/10">
-          <button
-            onClick={handleClose}
-            className="rounded-md border border-input bg-background px-4 py-2 text-sm font-medium hover:bg-accent transition-colors"
-          >
-            {success ? "Done" : "Cancel"}
-          </button>
+        <DialogFooter className="border-t border-hairline p-4">
+          <Button onClick={handleClose}>{success ? "Done" : "Cancel"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

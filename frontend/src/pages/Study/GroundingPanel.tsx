@@ -11,10 +11,16 @@
 
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { AlertCircle, ChevronDown, ChevronUp, Loader2 } from "lucide-react"
+import { Loader2 } from "lucide-react"
 import { toast } from "sonner"
 
+import { Badge, type BadgeVariant } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Notice } from "@/components/ui/notice"
+import { Skeleton } from "@/components/ui/skeleton"
 import { apiGet, apiPost } from "@/lib/apiClient"
+
+import { Disclosure } from "./Disclosure"
 
 interface GroundingReport {
   scanned: number
@@ -25,27 +31,11 @@ interface GroundingReport {
   unchecked: number
 }
 
-const STATES: { key: keyof GroundingReport; label: string; tone: string }[] = [
-  {
-    key: "verified",
-    label: "quote found in the document",
-    tone: "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200",
-  },
-  {
-    key: "unsupported",
-    label: "quote not in the document",
-    tone: "bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200",
-  },
-  {
-    key: "unverifiable",
-    label: "nothing to check against",
-    tone: "bg-muted text-muted-foreground",
-  },
-  {
-    key: "unchecked",
-    label: "not checked yet",
-    tone: "bg-muted text-muted-foreground",
-  },
+const STATES: { key: keyof GroundingReport; label: string; tone: BadgeVariant }[] = [
+  { key: "verified", label: "quote found in the document", tone: "positive" },
+  { key: "unsupported", label: "quote not in the document", tone: "caution" },
+  { key: "unverifiable", label: "nothing to check against", tone: "neutral" },
+  { key: "unchecked", label: "not checked yet", tone: "neutral" },
 ]
 
 export function GroundingPanel({ documentId }: { documentId: string }) {
@@ -54,17 +44,13 @@ export function GroundingPanel({ documentId }: { documentId: string }) {
 
   const { data, isLoading, isError, refetch } = useQuery<GroundingReport, Error>({
     queryKey: ["grounding", documentId],
-    queryFn: () =>
-      apiGet<GroundingReport>("/flashcards/grounding", { document_id: documentId }),
+    queryFn: () => apiGet<GroundingReport>("/flashcards/grounding", { document_id: documentId }),
     staleTime: 60_000,
     enabled: isOpen,
   })
 
   const audit = useMutation({
-    mutationFn: () =>
-      apiPost<GroundingReport>("/flashcards/grounding/audit", {
-        document_id: documentId,
-      }),
+    mutationFn: () => apiPost<GroundingReport>("/flashcards/grounding/audit", { document_id: documentId }),
     onSuccess: (report) => {
       qc.invalidateQueries({ queryKey: ["grounding", documentId] })
       qc.invalidateQueries({ queryKey: ["flashcards-search"] })
@@ -78,61 +64,46 @@ export function GroundingPanel({ documentId }: { documentId: string }) {
   })
 
   return (
-    <section className="flex flex-col gap-2 rounded-md border border-border bg-card p-4">
-      <button
-        className="flex items-center justify-between text-left"
-        onClick={() => setIsOpen((v) => !v)}
-      >
-        <span className="text-base font-semibold text-foreground">Source grounding</span>
-        {isOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-      </button>
+    <Disclosure title="Source grounding" open={isOpen} onToggle={() => setIsOpen((v) => !v)}>
+      {isLoading && <Skeleton className="h-8 w-2/3" />}
 
-      {isOpen && (
-        <div className="flex flex-col gap-3 pt-2">
-          {isLoading && <div className="h-8 w-2/3 animate-pulse rounded bg-muted" />}
-
-          {isError && (
-            <div className="flex items-center gap-3 rounded border border-red-300 bg-red-50 p-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-300">
-              <AlertCircle size={16} />
-              <span>Could not load source grounding</span>
-              <button
-                onClick={() => refetch()}
-                className="ml-auto rounded border border-red-400 px-2 py-0.5 text-xs hover:bg-red-100 dark:hover:bg-red-900"
-              >
-                Retry
-              </button>
-            </div>
-          )}
-
-          {!isLoading && !isError && data && (
-            <>
-              <div className="flex flex-wrap gap-2">
-                {STATES.map(({ key, label, tone }) => (
-                  <div
-                    key={key}
-                    className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${tone}`}
-                  >
-                    <span className="font-bold">{data[key]}</span>
-                    <span>{label}</span>
-                  </div>
-                ))}
-              </div>
-              <p className="text-xs text-muted-foreground">
-                A card quotes the passage it was written from. Checking looks for that
-                quote in this document -- no model is involved, and nothing is deleted.
-              </p>
-              <button
-                onClick={() => audit.mutate()}
-                disabled={audit.isPending || data.scanned === 0}
-                className="flex w-fit items-center gap-2 rounded border border-border px-3 py-1.5 text-xs font-medium hover:bg-accent disabled:opacity-50"
-              >
-                {audit.isPending && <Loader2 size={13} className="animate-spin" />}
-                {audit.isPending ? "Checking..." : "Check sources"}
-              </button>
-            </>
-          )}
-        </div>
+      {isError && (
+        <Notice
+          tone="negative"
+          action={
+            <Button size="sm" onClick={() => refetch()}>
+              Retry
+            </Button>
+          }
+        >
+          Could not load source grounding
+        </Notice>
       )}
-    </section>
+
+      {!isLoading && !isError && data && (
+        <>
+          <div className="flex flex-wrap gap-2">
+            {STATES.map(({ key, label, tone }) => (
+              <Badge key={key} variant={tone}>
+                <span className="font-semibold tabular-nums">{data[key]}</span>
+                {label}
+              </Badge>
+            ))}
+          </div>
+          <p className="text-caption text-ink-2">
+            A card quotes the passage it was written from. Checking looks for that quote in this document -- no
+            model is involved, and nothing is deleted.
+          </p>
+          <Button
+            onClick={() => audit.mutate()}
+            disabled={audit.isPending || data.scanned === 0}
+            className="self-start"
+          >
+            {audit.isPending && <Loader2 className="animate-spin" />}
+            {audit.isPending ? "Checking..." : "Check sources"}
+          </Button>
+        </>
+      )}
+    </Disclosure>
   )
 }
