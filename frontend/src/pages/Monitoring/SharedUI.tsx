@@ -14,7 +14,8 @@ import { Skeleton } from "@/components/ui/skeleton"
 
 import { logger } from "@/lib/logger"
 
-import type { TraceItem } from "./types"
+import type { MonitoringOverview, TraceItem } from "./types"
+import { formatDuration } from "./utils"
 
 // A rendering bug in one panel must degrade that panel, not unmount
 // the page (invariant I-10: no blank panels).
@@ -38,7 +39,7 @@ export class PanelErrorBoundary extends Component<
   }
 }
 
-export function StatusBadge({ status }: { status: string }) {
+function StatusBadge({ status }: { status: string }) {
   const variant = status === "error" ? "negative" : status === "ok" ? "positive" : "neutral"
   return <Badge variant={variant}>{status || "unset"}</Badge>
 }
@@ -54,6 +55,12 @@ const PILL: Record<PillState, { dot: string; text: string; caption: string }> = 
   online: { dot: "bg-positive", text: "text-positive-fg", caption: "Online" },
   offline: { dot: "bg-negative", text: "text-negative-fg", caption: "Offline" },
   disabled: { dot: "bg-ink-3", text: "text-ink-2", caption: "Disabled" },
+}
+
+/** A deliberately disabled tracer is neutral, not an alarming "Offline". */
+export function phoenixPill(overview: MonitoringOverview | null | undefined): PillState {
+  if (!overview?.phoenix_configured) return "disabled"
+  return overview.phoenix_running ? "online" : "offline"
 }
 
 export function StatusPill({ state, label, detail }: { state: PillState; label: string; detail?: string }) {
@@ -107,6 +114,69 @@ export function MetricCardSkeleton() {
         <Skeleton key={i} className="h-16 w-full rounded-lg" />
       ))}
     </div>
+  )
+}
+
+/** Recent spans, newest first; a row opens its detail sheet. */
+export function SpanTable({ traces, onSelect }: { traces: TraceItem[]; onSelect: (t: TraceItem) => void }) {
+  return (
+    <div className="overflow-auto rounded-lg border border-hairline">
+      <table className="w-full text-ui">
+        <thead>
+          <tr className="border-b border-hairline bg-sunken">
+            <th className="lum-eyebrow px-3 py-2 text-left sm:px-4">Time</th>
+            <th className="lum-eyebrow px-3 py-2 text-left sm:px-4">Operation</th>
+            {/* The kind is in the detail sheet; a phone needs the width for the name. */}
+            <th className="lum-eyebrow hidden px-4 py-2 text-left sm:table-cell">Kind</th>
+            <th className="lum-eyebrow px-3 py-2 text-right sm:px-4">Duration</th>
+            <th className="lum-eyebrow px-3 py-2 text-center sm:px-4">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {traces.map((t) => (
+            <tr
+              key={t.span_id || `${t.trace_id}-${t.start_time}`}
+              onClick={() => onSelect(t)}
+              className="cursor-pointer border-b border-hairline last:border-0 hover:bg-hover"
+            >
+              <td
+                className="whitespace-nowrap px-3 py-2 text-caption tabular-nums text-ink-2 sm:px-4"
+                title={t.start_time ? new Date(t.start_time).toLocaleString() : undefined}
+              >
+                {t.start_time ? new Date(t.start_time).toLocaleTimeString() : "—"}
+              </td>
+              <td className="px-3 py-2 font-medium text-ink-1 sm:px-4">
+                <span className={t.parent_id ? "pl-4 text-ink-2" : ""}>{t.operation_name}</span>
+              </td>
+              <td className="hidden px-4 py-2 sm:table-cell">
+                <KindChip kind={t.span_kind ?? "UNKNOWN"} />
+              </td>
+              <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-ink-2 sm:px-4">
+                {formatDuration(t.duration_ms)}
+              </td>
+              <td className="px-3 py-2 text-center sm:px-4">
+                <StatusBadge status={t.status} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+/** Documents still moving through ingestion, with their current stage. */
+export function IngestionList({ docs }: { docs: { id: string; title: string; stage: string }[] }) {
+  if (docs.length === 0) return <EmptyState message="No documents currently ingesting." />
+  return (
+    <ul className="divide-y divide-hairline rounded-lg border border-hairline">
+      {docs.map((doc) => (
+        <li key={doc.id} className="flex items-center justify-between gap-3 px-4 py-2">
+          <span className="min-w-0 truncate text-ui font-medium text-ink-1">{doc.title}</span>
+          <Badge variant="caution" className="shrink-0">{doc.stage}</Badge>
+        </li>
+      ))}
+    </ul>
   )
 }
 
