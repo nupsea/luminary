@@ -1,6 +1,7 @@
 import { cn } from "@/lib/utils"
 
 const TONE = {
+  positive: "border-positive/40 bg-positive-soft text-positive-fg",
   caution: "border-caution/40 bg-caution-soft text-caution-fg",
   negative: "border-negative/40 bg-negative-soft text-negative-fg",
   info: "border-info/40 bg-info-soft text-info-fg",

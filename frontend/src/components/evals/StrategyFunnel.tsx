@@ -1,5 +1,7 @@
 import { useState } from "react"
 import { ArrowDown, ArrowDownRight, ArrowRight, ArrowUp } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { SegmentedControl } from "@/components/ui/segmented-control"
 import { cn } from "@/lib/utils"
 import { THRESHOLDS } from "./thresholds"
 import type { AblationArm, EvalRunFull } from "./types"
@@ -84,27 +86,27 @@ function stageBest(
   return best
 }
 
+/** Within half a hundredth of a point either way reads as no change. */
+function deltaInk(delta: number): string {
+  if (delta > 0.0005) return "text-positive-fg"
+  if (delta < -0.0005) return "text-negative-fg"
+  return "text-ink-2"
+}
+
 function IncrementChip({ delta, label }: { delta: number | null; label: string }) {
   if (delta == null) return null
-  const positive = delta > 0.0005
-  const negative = delta < -0.0005
-  const Icon = positive ? ArrowUp : negative ? ArrowDown : ArrowRight
-  const tone = positive
-    ? "text-emerald-600 dark:text-emerald-400"
-    : negative
-      ? "text-red-600 dark:text-red-400"
-      : "text-muted-foreground"
+  const Icon = delta > 0.0005 ? ArrowUp : delta < -0.0005 ? ArrowDown : ArrowRight
   return (
-    <div className="flex items-center gap-2 py-2 pl-[184px]">
-      <ArrowDownRight className="h-3.5 w-3.5 text-muted-foreground/50" />
-      <span className="text-[11px] text-muted-foreground">{label}</span>
+    <div className="flex flex-wrap items-center gap-2 py-2 sm:pl-44">
+      <ArrowDownRight aria-hidden className="size-3.5 text-ink-3" />
+      <span className="text-caption text-ink-2">{label}</span>
       <span
         className={cn(
-          "inline-flex items-center gap-0.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold tabular-nums",
-          tone,
+          "inline-flex items-center gap-0.5 rounded-full border border-hairline px-2 py-0.5 text-caption font-semibold tabular-nums",
+          deltaInk(delta),
         )}
       >
-        <Icon className="h-3 w-3" />
+        <Icon aria-hidden className="size-3" />
         {pts(delta)} pts
       </span>
     </div>
@@ -129,69 +131,49 @@ function ArmBar({
   const width = value == null ? 0 : Math.max(0, Math.min(1, value)) * 100
   const gate = METRICS.find((m) => m.key === metric)?.threshold ?? 0
   const other = METRICS.filter((m) => m.key !== metric)
+  // Below `sm` the label sits above its bar: three fixed columns leave the bar no width at 390px.
   return (
-    <div className="flex items-center gap-3 py-1">
-      <div className="flex w-[184px] shrink-0 items-center gap-1.5">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1">
+      <div className="flex w-full shrink-0 items-center gap-1.5 sm:w-44">
         <span
-          className={cn(
-            "truncate text-xs",
-            shipped ? "font-semibold text-foreground" : "text-muted-foreground",
-          )}
+          className={cn("truncate text-ui", shipped ? "font-semibold text-ink-1" : "text-ink-2")}
           title={ARM_LABEL[armKey] ?? armKey}
         >
           {ARM_LABEL[armKey] ?? armKey}
         </span>
-        {shipped && (
-          <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-primary">
-            shipped
-          </span>
-        )}
-        {isBestSingle && !shipped && (
-          <span className="rounded-full bg-muted px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide text-muted-foreground">
-            best
-          </span>
-        )}
+        {shipped && <Badge variant="brand">shipped</Badge>}
+        {isBestSingle && !shipped && <Badge>best</Badge>}
       </div>
 
       <div
-        className="relative h-6 flex-1 overflow-hidden rounded bg-muted/50"
+        className="relative h-6 min-w-0 flex-1 overflow-hidden rounded-sm bg-sunken"
         title={`${ARM_LABEL[armKey] ?? armKey} — ${METRICS.find((m) => m.key === metric)?.label}: ${pct(value)}`}
       >
         <div
-          className={cn(
-            "absolute inset-y-0 left-0 rounded-r",
-            shipped
-              ? "bg-indigo-600 dark:bg-indigo-400"
-              : "bg-indigo-500/70 dark:bg-indigo-400/60",
-          )}
+          className={cn("absolute inset-y-0 left-0 rounded-r-sm bg-chart-1", !shipped && "opacity-60")}
           style={{ width: `${width}%` }}
         />
         {/* gate threshold — hairline, always shown */}
         <div
-          className="absolute inset-y-0 w-px bg-foreground/25"
+          className="absolute inset-y-0 w-px bg-ink-3"
           style={{ left: `${gate * 100}%` }}
           title={`gate ≥ ${(gate * 100).toFixed(0)}%`}
         />
         {/* L1 pool recall ceiling — only meaningful for HR@5 (a recall proxy) */}
         {metric === "hit_rate_5" && ceiling != null && (
           <div
-            className="absolute inset-y-0 w-px bg-amber-500/70"
+            className="absolute inset-y-0 w-px bg-chart-4"
             style={{ left: `${ceiling * 100}%` }}
             title={`L1 pool recall ceiling ${(ceiling * 100).toFixed(0)}%`}
           />
         )}
       </div>
 
-      <div className="flex w-[172px] shrink-0 items-baseline justify-end gap-2">
-        <span
-          className={cn(
-            "text-sm font-semibold tabular-nums",
-            value == null ? "text-muted-foreground" : "text-foreground",
-          )}
-        >
+      <div className="flex shrink-0 items-baseline justify-end gap-2 sm:w-44">
+        <span className={cn("text-ui font-semibold tabular-nums", value == null ? "text-ink-3" : "text-ink-1")}>
           {pct(value)}
         </span>
-        <span className="text-[10px] tabular-nums text-muted-foreground">
+        <span className="hidden text-caption tabular-nums text-ink-2 sm:inline">
           {other.map((m) => `${m.label} ${pct(metricOf(arm, m.key))}`).join(" · ")}
         </span>
       </div>
@@ -207,10 +189,10 @@ function PoolRecall({ pool }: { pool: AblationArm }) {
     .sort((a, b) => a - b)
   if (!depths.length) return null
   return (
-    <div className="mt-4 rounded-md border border-dashed p-3">
-      <div className="mb-2 flex items-center justify-between">
-        <span className="text-xs font-medium text-foreground">L1 candidate-pool recall</span>
-        <span className="text-[11px] text-muted-foreground">
+    <div className="mt-4 rounded-md border border-dashed border-hairline p-3">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <span className="text-ui font-medium text-ink-1">L1 candidate-pool recall</span>
+        <span className="text-caption text-ink-2">
           ceiling the reranker can reach — gold present in the raw RRF pool
         </span>
       </div>
@@ -220,16 +202,11 @@ function PoolRecall({ pool }: { pool: AblationArm }) {
           const width = typeof v === "number" ? Math.max(0, Math.min(1, v)) * 100 : 0
           return (
             <div key={d} className="flex items-center gap-3">
-              <span className="w-16 shrink-0 text-[11px] tabular-nums text-muted-foreground">
-                @{d}
-              </span>
-              <div className="relative h-3.5 flex-1 overflow-hidden rounded bg-muted/50">
-                <div
-                  className="absolute inset-y-0 left-0 rounded-r bg-amber-500/60"
-                  style={{ width: `${width}%` }}
-                />
+              <span className="w-12 shrink-0 text-caption tabular-nums text-ink-2">@{d}</span>
+              <div className="relative h-3.5 flex-1 overflow-hidden rounded-sm bg-sunken">
+                <div className="absolute inset-y-0 left-0 rounded-r-sm bg-chart-4 opacity-70" style={{ width: `${width}%` }} />
               </div>
-              <span className="w-12 shrink-0 text-right text-[11px] font-medium tabular-nums text-foreground">
+              <span className="w-12 shrink-0 text-right text-caption font-medium tabular-nums text-ink-1">
                 {pct(typeof v === "number" ? v : null)}
               </span>
             </div>
@@ -280,33 +257,20 @@ export function StrategyFunnel({ run }: { run: EvalRunFull }) {
       : null
 
   return (
-    <div className="rounded-lg border bg-card p-4">
+    <div className="rounded-lg border border-hairline bg-raised p-4">
       <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">Retrieval strategy funnel</h3>
-        <div className="flex items-center gap-2">
-          <div className="inline-flex overflow-hidden rounded-md border">
-            {METRICS.map((m) => (
-              <button
-                key={m.key}
-                type="button"
-                onClick={() => setMetric(m.key)}
-                className={cn(
-                  "px-2.5 py-1 text-[11px] font-medium transition-colors",
-                  metric === m.key
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-background text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
-          <span className="text-xs text-muted-foreground">
-            {new Date(run.run_at).toLocaleString()}
-          </span>
+        <h3 className="text-ui font-semibold text-ink-1">Retrieval strategy funnel</h3>
+        <div className="flex flex-wrap items-center gap-2">
+          <SegmentedControl
+            label="Funnel metric"
+            value={metric}
+            options={METRICS.map((m) => ({ value: m.key, label: m.label }))}
+            onChange={setMetric}
+          />
+          <span className="text-caption text-ink-2">{new Date(run.run_at).toLocaleString()}</span>
         </div>
       </div>
-      <p className="mb-4 text-[11px] text-muted-foreground">
+      <p className="mb-4 text-caption text-ink-2">
         Each bar is one retrieval strategy on the same golden set. Walk it top to bottom to see
         what each choice adds; the chips between stages are the increment on{" "}
         {METRICS.find((m) => m.key === metric)?.label}.
@@ -328,11 +292,9 @@ export function StrategyFunnel({ run }: { run: EvalRunFull }) {
           return (
             <div key={stage.id}>
               {i > 0 && inc && <IncrementChip delta={delta} label={inc.label} />}
-              <div className="mb-1 flex items-baseline gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wide text-foreground/70">
-                  {stage.label}
-                </span>
-                <span className="text-[10px] text-muted-foreground">{stage.hint}</span>
+              <div className="mb-1 flex flex-wrap items-baseline gap-x-2">
+                <span className="lum-eyebrow text-ink-1">{stage.label}</span>
+                <span className="text-caption text-ink-2">{stage.hint}</span>
               </div>
               {stageArms.map((key) => (
                 <ArmBar
@@ -350,40 +312,29 @@ export function StrategyFunnel({ run }: { run: EvalRunFull }) {
       </div>
 
       {blendGain != null && (
-        <p className="mt-3 text-[11px] text-muted-foreground">
+        <p className="mt-3 text-caption text-ink-2">
           Blending the RRF rank back into the cross-encoder score adds{" "}
-          <span
-            className={cn(
-              "font-semibold tabular-nums",
-              blendGain > 0.0005
-                ? "text-emerald-600 dark:text-emerald-400"
-                : blendGain < -0.0005
-                  ? "text-red-600 dark:text-red-400"
-                  : "text-muted-foreground",
-            )}
-          >
-            {pts(blendGain)} pts
-          </span>{" "}
+          <span className={cn("font-semibold tabular-nums", deltaInk(blendGain))}>{pts(blendGain)} pts</span>{" "}
           over the cross-encoder alone on {METRICS.find((m) => m.key === metric)?.label}.
         </p>
       )}
 
-      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] text-muted-foreground">
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-caption text-ink-2">
         <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block h-2.5 w-2.5 rounded-sm bg-indigo-600 dark:bg-indigo-400" />
+          <span className="inline-block size-2.5 rounded-sm bg-chart-1" />
           shipped arm
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block h-2.5 w-2.5 rounded-sm bg-indigo-500/70 dark:bg-indigo-400/60" />
+          <span className="inline-block size-2.5 rounded-sm bg-chart-1 opacity-60" />
           other arms
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block h-3 w-px bg-foreground/25" />
+          <span className="inline-block h-3 w-px bg-ink-3" />
           gate threshold
         </span>
         {metric === "hit_rate_5" && ceiling != null && (
           <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block h-3 w-px bg-amber-500/70" />
+            <span className="inline-block h-3 w-px bg-chart-4" />
             L1 pool ceiling
           </span>
         )}
