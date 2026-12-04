@@ -499,6 +499,18 @@ note otherwise pastes back as glyphs, or nothing. A paste restores only the shap
 `pasteMarkdown.test.ts` fails CI if a note with every format, rendered and stripped of annotations,
 does not paste back as its source.
 
+## Interface
+
+**I-86. A UI colour, size, radius or shadow comes from the token layer.**
+A raw palette class carries no dark-mode value unless its author added a `dark:` twin, and many
+did not: the chat's quiz and gap cards drew light-only colours on the dark canvas.
+A class with no mapping fails silently: `bg-destructive` generated no CSS, and a delete
+confirmation's Confirm button rendered white on nothing. Roles are defined once per theme in
+`index.css` and mapped in `tailwind.config.cjs` (`docs/design-system.md`). `check-design-tokens.mjs`
+fails CI on styling outside the layer beyond `design-baseline.json`, which only shrinks;
+`designTokens.test.ts` fails CI if a token pair loses contrast or right and wrong converge under
+colour blindness.
+
 ## Retired numbers
 
 Kept so existing references resolve.
