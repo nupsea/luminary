@@ -238,6 +238,18 @@ def _settings_from_this_tests_env():
 
 
 @pytest.fixture(autouse=True)
+def _fresh_pairing_state():
+    """Pairing state is module-level, and every test client pairs from the same address: pairings
+    in earlier files on one xdist worker used up the 4-per-300s window, so whichever pairing test
+    came fifth got a 429. Which test that is depends on how files land on workers."""
+    from app.services import devices
+
+    devices._active_code = None
+    devices._attempts.clear()
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _no_inherited_work():
     settle_inherited_work(Path(os.environ["DATA_DIR"]) / "luminary.db")
     yield
