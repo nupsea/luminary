@@ -5,6 +5,8 @@
 
 import { useEffect, useState } from "react"
 
+import { SegmentedControl } from "@/components/ui/segmented-control"
+
 import { MasteryPanel } from "./Monitoring/MasteryPanel"
 import { OverviewTab } from "./Monitoring/OverviewTab"
 import { PanelErrorBoundary } from "./Monitoring/SharedUI"
@@ -37,24 +39,17 @@ export default function Monitoring() {
   }, [activeTab])
 
   return (
-    <div className="flex flex-col gap-8 px-6 py-8">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold text-foreground">Monitoring</h1>
-        <div className="flex gap-1 rounded-lg border border-border bg-secondary p-1">
-          {TABS.map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={`rounded-md px-4 py-1.5 text-sm font-medium transition-colors ${
-                activeTab === tab.id
-                  ? "bg-background text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-5 sm:px-6 sm:py-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {/* The phone nav already names the page. */}
+        <h1 className="text-h2 font-semibold text-ink-1 max-sm:sr-only">Monitoring</h1>
+        <SegmentedControl
+          label="Monitoring view"
+          value={activeTab}
+          options={TABS.map((t) => ({ value: t.id, label: t.label }))}
+          onChange={setActiveTab}
+          className="max-sm:w-full"
+        />
       </div>
 
       {activeTab === "overview" && (

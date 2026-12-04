@@ -61,11 +61,6 @@
     "lib/studyApi.ts": 12,
     "pages/Admin.tsx": 41,
     "pages/CollectionWorkspace.tsx": 2,
-    "pages/Monitoring/Charts.tsx": 3,
-    "pages/Monitoring/MasteryPanel.tsx": 14,
-    "pages/Monitoring/OverviewTab.tsx": 4,
-    "pages/Monitoring/SharedUI.tsx": 48,
-    "pages/Monitoring/utils.ts": 10,
     "pages/Quality.tsx": 8,
     "pages/Study.tsx": 8,
     "pages/Study/DeckHealthPanel.tsx": 11,
@@ -87,7 +82,6 @@
     "lib/noteGraphUtils.ts": 1,
     "lib/tagGraphUtils.ts": 12,
     "pages/Admin.tsx": 6,
-    "pages/Monitoring/Charts.tsx": 1,
     "pages/Study/utils.ts": 3,
     "pages/Viz/constants.ts": 28,
     "pages/Viz/utils.ts": 4
@@ -121,15 +115,13 @@
     "components/study/CollectionStudyDashboard.tsx": 9,
     "components/study/SessionHistoryRow.tsx": 12,
     "pages/CollectionWorkspace.tsx": 4,
-    "pages/Monitoring/SharedUI.tsx": 1,
     "pages/Quality.tsx": 2,
     "pages/Study/StudyBrowser.tsx": 2
   },
   "arbitrary_spacing": {
     "components/VoiceRecordButton.tsx": 2,
     "components/evals/StrategyFunnel.tsx": 1,
-    "components/notes/NotePdfExport.tsx": 1,
-    "pages/Monitoring/Charts.tsx": 1
+    "components/notes/NotePdfExport.tsx": 1
   },
   "off_scale_radius": {
     "components/study/CollectionStudyDashboard.tsx": 6,
@@ -151,7 +143,6 @@
     "components/study/CollectionStudyDashboard.tsx": 8,
     "pages/Admin.tsx": 1,
     "pages/CollectionWorkspace.tsx": 1,
-    "pages/Monitoring/SharedUI.tsx": 1,
     "pages/Study/FlashcardManager.tsx": 5,
     "pages/Study/StudyBrowser.tsx": 1
   },
@@ -224,11 +215,6 @@
     "pages/Chat/DocumentScopeCombobox.tsx": 2,
     "pages/Chat/SuggestionPills.tsx": 1,
     "pages/CollectionWorkspace.tsx": 5,
-    "pages/Monitoring.tsx": 1,
-    "pages/Monitoring/Charts.tsx": 1,
-    "pages/Monitoring/MasteryPanel.tsx": 1,
-    "pages/Monitoring/SharedUI.tsx": 1,
-    "pages/Monitoring/TracesTab.tsx": 1,
     "pages/Quality.tsx": 6,
     "pages/Study.tsx": 3,
     "pages/Study/DeckHealthPanel.tsx": 4,

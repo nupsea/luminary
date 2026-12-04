@@ -4,7 +4,11 @@
 // documents remounts it with fresh loading state (no setState-in-effect).
 
 import { useState } from "react"
-import { toast } from "sonner"
+
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { SectionHeading } from "@/components/ui/heading"
+import { Select } from "@/components/ui/input"
 
 import { fetchMasteryConcepts, fetchMasteryHeatmap } from "./api"
 import {
@@ -18,7 +22,7 @@ import type {
   MasteryHeatmapResponse,
 } from "./types"
 import { useSection } from "./useSection"
-import { masteryColor } from "./utils"
+import { MASTERY_SCALE, NO_CARDS_CLS, masteryColor } from "./utils"
 
 export function MasteryPanel({ documents }: { documents: Document[] }) {
   const [selectedDocId, setSelectedDocId] = useState<string>("")
@@ -30,20 +34,16 @@ export function MasteryPanel({ documents }: { documents: Document[] }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center gap-3">
-        <label className="text-sm font-medium text-foreground">Document:</label>
-        <select
-          value={docId}
-          onChange={(e) => setSelectedDocId(e.target.value)}
-          className="rounded-md border border-border bg-background px-3 py-1.5 text-sm text-foreground"
-        >
+      <label className="flex flex-col gap-1.5 sm:max-w-md">
+        <span className="lum-eyebrow">Document</span>
+        <Select value={docId} onChange={(e) => setSelectedDocId(e.target.value)}>
           {documents.map((d) => (
             <option key={d.id} value={d.id}>
               {d.title}
             </option>
           ))}
-        </select>
-      </div>
+        </Select>
+      </label>
 
       {docId && <MasteryData key={docId} docId={docId} />}
     </div>
@@ -71,7 +71,7 @@ function MasteryData({ docId }: { docId: string }) {
     <>
       {/* Heatmap */}
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold text-foreground">Concept Mastery Heatmap</h2>
+        <SectionHeading title="Concept mastery" />
         {heatmapState.loading ? (
           <SectionSkeleton rows={4} />
         ) : heatmapState.error ? (
@@ -79,17 +79,17 @@ function MasteryData({ docId }: { docId: string }) {
         ) : !heatmap || heatmap.concepts.length === 0 ? (
           <EmptyState message="No entities found for this document. Ensure the document has been enriched." />
         ) : (
-          <div className="overflow-auto rounded-lg border border-border">
-            <table className="border-collapse text-xs">
+          <div className="overflow-auto rounded-lg border border-hairline">
+            <table className="border-collapse text-caption">
               <thead>
                 <tr>
-                  <th className="min-w-24 bg-secondary px-3 py-2 text-left text-muted-foreground">
+                  <th className="min-w-24 bg-sunken px-3 py-2 text-left font-medium text-ink-2">
                     Concept \ Chapter
                   </th>
                   {heatmap.chapters.map((ch) => (
                     <th
                       key={ch}
-                      className="min-w-20 bg-secondary px-2 py-2 text-center text-muted-foreground"
+                      className="min-w-20 bg-sunken px-2 py-2 text-center font-medium text-ink-2"
                       title={ch}
                     >
                       {ch.length > 14 ? ch.slice(0, 12) + "…" : ch}
@@ -99,8 +99,8 @@ function MasteryData({ docId }: { docId: string }) {
               </thead>
               <tbody>
                 {heatmap.concepts.map((concept) => (
-                  <tr key={concept} className="border-t border-border">
-                    <td className="px-3 py-1 font-medium text-foreground">{concept}</td>
+                  <tr key={concept} className="border-t border-hairline">
+                    <td className="px-3 py-1 font-medium text-ink-1">{concept}</td>
                     {heatmap.chapters.map((chapter) => {
                       const cell = heatmap.cells.find(
                         (c) => c.chapter === chapter && c.concept === concept,
@@ -124,21 +124,22 @@ function MasteryData({ docId }: { docId: string }) {
                 ))}
               </tbody>
             </table>
-            <div className="flex items-center gap-3 p-3 text-xs text-muted-foreground">
-              <span>Color:</span>
-              <span className="h-3 w-6 rounded bg-gray-100 dark:bg-gray-800 border" /> No cards
-              <span className="h-3 w-6 rounded bg-blue-200 dark:bg-blue-900" /> &lt;30%
-              <span className="h-3 w-6 rounded bg-blue-400 dark:bg-blue-700" /> 30-60%
-              <span className="h-3 w-6 rounded bg-green-400 dark:bg-green-700" /> 60-80%
-              <span className="h-3 w-6 rounded bg-green-600 dark:bg-green-500" /> &gt;80%
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 p-3 text-caption text-ink-2">
+              <span className="flex items-center gap-1.5">
+                <span className={`h-3 w-6 rounded-sm ${NO_CARDS_CLS}`} /> No cards
+              </span>
+              {MASTERY_SCALE.map((s) => (
+                <span key={s.label} className="flex items-center gap-1.5">
+                  <span className={`h-3 w-6 rounded-sm ${s.cls}`} /> {s.label}
+                </span>
+              ))}
             </div>
           </div>
         )}
       </section>
 
-      {/* Weak spots panel */}
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold text-foreground">Weak Spots</h2>
+        <SectionHeading title="Weak spots" />
         {conceptsState.loading ? (
           <SectionSkeleton rows={3} />
         ) : conceptsState.error ? (
@@ -147,48 +148,37 @@ function MasteryData({ docId }: { docId: string }) {
           <EmptyState message="No weak spots. Either mastery is solid or no flashcards exist yet." />
         ) : (
           <div className="flex flex-col gap-2">
-            {weakSpots.map((c) => (
-              <div
-                key={c.concept}
-                className="flex items-center justify-between rounded-lg border border-border bg-card px-4 py-3"
-              >
-                <span className="font-medium text-foreground">{c.concept}</span>
-                <div className="flex items-center gap-3 text-sm text-muted-foreground">
-                  <span>{(c.mastery * 100).toFixed(0)}% mastery</span>
-                  <span>{c.card_count} cards</span>
-                  {c.due_soon > 0 && (
-                    <span className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-700 dark:bg-amber-950/60 dark:text-amber-400">
-                      {c.due_soon} due soon
-                    </span>
-                  )}
-                </div>
-              </div>
-            ))}
-            <button
-              onClick={() => {
-                const names = weakSpots.map((c) => c.concept).join(", ")
-                toast.info(`Weak spots: ${names}. Go to the Study tab to review.`)
-              }}
-              className="mt-1 self-start rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+            <ul className="divide-y divide-hairline rounded-lg border border-hairline">
+              {weakSpots.map((c) => (
+                <li key={c.concept} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2.5">
+                  <span className="text-ui font-medium text-ink-1">{c.concept}</span>
+                  <span className="flex items-center gap-3 text-caption tabular-nums text-ink-2">
+                    <span>{(c.mastery * 100).toFixed(0)}% mastery</span>
+                    <span>{c.card_count} cards</span>
+                    {c.due_soon > 0 && <Badge variant="caution">{c.due_soon} due soon</Badge>}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <Button
+              variant="primary"
+              onClick={() =>
+                window.dispatchEvent(new CustomEvent("luminary:navigate", { detail: { tab: "study", documentId: docId } }))
+              }
+              className="self-start"
             >
-              Quick study weak spots
-            </button>
+              Study this document
+            </Button>
           </div>
         )}
       </section>
 
-      {/* No flashcards panel */}
       {noCards.length > 0 && (
         <section className="flex flex-col gap-3">
-          <h2 className="text-lg font-semibold text-foreground">No Flashcards Yet</h2>
+          <SectionHeading title="No flashcards yet" />
           <div className="flex flex-wrap gap-2">
             {noCards.map((c) => (
-              <span
-                key={c.concept}
-                className="rounded-full border border-border bg-secondary px-3 py-1 text-xs text-muted-foreground"
-              >
-                {c.concept}
-              </span>
+              <Badge key={c.concept}>{c.concept}</Badge>
             ))}
           </div>
         </section>

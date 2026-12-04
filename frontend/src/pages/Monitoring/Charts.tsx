@@ -13,7 +13,8 @@ import {
 
 import { EmptyState } from "./SharedUI"
 import type { PhoenixUrl, QADailyCount } from "./types"
-import { ChartTooltip } from "@/components/ui/chart-tooltip"
+import { Button } from "@/components/ui/button"
+import { CHART_GRID, CHART_TICK, ChartTooltip, chartColor } from "@/components/ui/chart-tooltip"
 
 export function QAActivityChart({ daily }: { daily: QADailyCount[] }) {
   if (daily.every((d) => d.count === 0)) {
@@ -23,18 +24,17 @@ export function QAActivityChart({ daily }: { daily: QADailyCount[] }) {
   return (
     <ResponsiveContainer width="100%" height={160}>
       <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-        <XAxis dataKey="label" tick={{ fontSize: 10 }} />
-        <YAxis allowDecimals={false} tick={{ fontSize: 10 }} width={30} />
+        <CartesianGrid {...CHART_GRID} vertical={false} />
+        <XAxis dataKey="label" tick={CHART_TICK} />
+        <YAxis allowDecimals={false} tick={CHART_TICK} width={30} />
         <ChartTooltip
-
           formatter={(v) => [v ?? 0, "QA calls"]}
           labelFormatter={(_, payload) => payload?.[0]?.payload?.date ?? ""}
         />
         <Bar
           dataKey="count"
           name="QA calls"
-          fill="#6366f1"
+          fill={chartColor(1)}
           radius={[4, 4, 0, 0]}
           maxBarSize={28}
           isAnimationActive={false}
@@ -54,34 +54,27 @@ export function TracesCard({ phoenix }: { phoenix: PhoenixUrl | null }) {
       ? "Phoenix is enabled but not responding yet. It starts with the backend; give it a few seconds or check backend logs."
       : "Collecting traces for every LLM call, retrieval, and ingestion run."
   return (
-    <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-card px-4 py-3">
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <div className="flex items-center gap-2">
-          <span
-            className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${
-              enabled ? "bg-green-500" : configured ? "bg-amber-500" : "bg-gray-400"
-            }`}
-          />
-          <span className="text-sm font-medium text-foreground">
-            Arize Phoenix — Distributed Tracing
-          </span>
+    <div className="flex flex-col gap-3 rounded-lg border border-hairline bg-raised px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex min-w-0 items-start gap-2">
+        <span
+          className={`mt-1.5 inline-block size-2 shrink-0 rounded-full ${
+            enabled ? "bg-positive" : configured ? "bg-caution" : "bg-ink-3"
+          }`}
+        />
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="text-ui font-medium text-ink-1">Arize Phoenix, distributed tracing</span>
+          <span className="text-caption text-ink-2">{hint}</span>
         </div>
-        <span className="truncate pl-[18px] text-xs text-muted-foreground" title={hint}>
-          {hint}
-        </span>
       </div>
-      <button
+      <Button
+        variant="primary"
         disabled={!enabled}
         onClick={() => window.open(url, "_blank")}
         title={enabled ? "Open Phoenix UI" : hint}
-        className={`shrink-0 rounded px-3 py-1 text-xs font-medium transition-colors ${
-          enabled
-            ? "bg-primary text-primary-foreground hover:bg-primary/90"
-            : "cursor-not-allowed bg-secondary text-muted-foreground"
-        }`}
+        className="self-start sm:self-auto"
       >
         Open Phoenix
-      </button>
+      </Button>
     </div>
   )
 }
