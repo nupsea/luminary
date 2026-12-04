@@ -10,6 +10,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { Button } from "@/components/ui/button"
+import { Input, Select } from "@/components/ui/input"
+import { Notice } from "@/components/ui/notice"
 import { apiGet, apiPost, detailFromError } from "@/lib/apiClient"
 
 interface Models {
@@ -39,11 +42,7 @@ function ModelSelect({
   allModels: string[]
 }) {
   return (
-    <select
-      className="h-9 rounded-md border bg-background px-2 text-sm"
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-    >
+    <Select value={value} onChange={(e) => onChange(e.target.value)}>
       {includeNone && <option value="">None</option>}
       {allModels.map((m) => (
         <option key={m} value={m}>
@@ -51,7 +50,7 @@ function ModelSelect({
         </option>
       ))}
       {value && !allModels.includes(value) && <option value={value}>{value}</option>}
-    </select>
+    </Select>
   )
 }
 
@@ -109,39 +108,30 @@ export function GenerateGoldenDialog({
         </DialogHeader>
 
         <div className="grid gap-3">
-          <label className="grid gap-1 text-xs">
-            <span className="font-medium text-muted-foreground">Dataset name</span>
-            <input
-              className="h-9 rounded-md border bg-background px-2 text-sm"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
+          <label className="grid min-w-0 gap-1.5">
+            <span className="lum-eyebrow">Dataset name</span>
+            <Input value={name} onChange={(e) => setName(e.target.value)} />
           </label>
-          <label className="grid gap-1 text-xs">
-            <span className="font-medium text-muted-foreground">Source file (repo-relative)</span>
-            <input
-              className="h-9 rounded-md border bg-background px-2 text-sm"
-              value={sourceFile}
-              onChange={(e) => setSourceFile(e.target.value)}
-              placeholder="DATA/books/…"
-            />
+          <label className="grid min-w-0 gap-1.5">
+            <span className="lum-eyebrow">Source file (repo-relative)</span>
+            <Input value={sourceFile} onChange={(e) => setSourceFile(e.target.value)} placeholder="DATA/books/…" />
           </label>
-          <label className="grid gap-1 text-xs">
-            <span className="font-medium text-muted-foreground">Generator model</span>
+          <label className="grid min-w-0 gap-1.5">
+            <span className="lum-eyebrow">Generator model</span>
             <ModelSelect value={generator} onChange={setGenerator} allModels={allModels} />
           </label>
-          <div className="grid grid-cols-2 gap-3">
-            <label className="grid gap-1 text-xs">
-              <span className="font-medium text-muted-foreground">Verifier 1</span>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label className="grid min-w-0 gap-1.5">
+              <span className="lum-eyebrow">Verifier 1</span>
               <ModelSelect value={verify1} onChange={setVerify1} includeNone allModels={allModels} />
             </label>
-            <label className="grid gap-1 text-xs">
-              <span className="font-medium text-muted-foreground">Verifier 2</span>
+            <label className="grid min-w-0 gap-1.5">
+              <span className="lum-eyebrow">Verifier 2</span>
               <ModelSelect value={verify2} onChange={setVerify2} includeNone allModels={allModels} />
             </label>
           </div>
-          <label className="grid gap-1 text-xs">
-            <span className="font-medium text-muted-foreground">Target questions: {target}</span>
+          <label className="grid min-w-0 gap-1.5">
+            <span className="lum-eyebrow">Target questions: {target}</span>
             <input
               type="range"
               min={10}
@@ -149,27 +139,30 @@ export function GenerateGoldenDialog({
               step={5}
               value={target}
               onChange={(e) => setTarget(Number(e.target.value))}
+              className="w-full accent-action"
             />
           </label>
           {localVerifyDown && (
-            <div className="flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">
-              <AlertTriangle className="h-4 w-4" />
-              No local models detected (Ollama down). A local verifier will reject everything —
-              start Ollama or pick a frontier verifier.
-            </div>
+            <Notice tone="caution">
+              <span className="flex items-center gap-2">
+                <AlertTriangle aria-hidden className="size-4 shrink-0" />
+                No local models detected (Ollama down). A local verifier will reject everything —
+                start Ollama or pick a frontier verifier.
+              </span>
+            </Notice>
           )}
         </div>
 
         <DialogFooter>
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            size="md"
             disabled={mut.isPending || !name || !sourceFile}
             onClick={() => mut.mutate()}
-            className="inline-flex h-9 items-center gap-2 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground disabled:opacity-50"
           >
-            <Sparkles className="h-4 w-4" />
+            <Sparkles aria-hidden />
             Generate
-          </button>
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

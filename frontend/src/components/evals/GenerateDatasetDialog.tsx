@@ -9,6 +9,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { Button } from "@/components/ui/button"
+import { Chip } from "@/components/ui/chip"
+import { Input, Select } from "@/components/ui/input"
+import { Notice } from "@/components/ui/notice"
 import { apiGet } from "@/lib/apiClient"
 import type { DatasetSize, DocumentOption } from "./types"
 
@@ -88,52 +92,34 @@ export function GenerateDatasetDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Generate Dataset</DialogTitle>
+          <DialogTitle>Generate dataset</DialogTitle>
           <DialogDescription>
             Create grounded golden Q&amp;A pairs from ingested documents for eval baselines.
           </DialogDescription>
         </DialogHeader>
 
         <div className="grid gap-4">
-          <label className="grid gap-1 text-sm">
-            <span className="font-medium">Name</span>
-            <input
-              className="h-9 rounded-md border bg-background px-3 text-sm"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="time-machine-baseline"
-            />
+          <label className="grid min-w-0 gap-1.5">
+            <span className="text-ui font-medium text-ink-1">Name</span>
+            <Input value={name} onChange={(event) => setName(event.target.value)} />
           </label>
 
-          <div className="grid gap-2">
-            <div className="text-sm font-medium">
-              Questions{" "}
-              <span className="font-normal text-muted-foreground">
-                — total across all selected documents
-              </span>
+          <div className="grid gap-1.5">
+            <div className="text-ui font-medium text-ink-1">
+              Questions <span className="font-normal text-ink-2">— total across all selected documents</span>
             </div>
-            <div className="flex items-center gap-2">
-              <div className="flex gap-1">
-                {PRESETS.map((p) => (
-                  <button
-                    key={p.count}
-                    type="button"
-                    className={`rounded border px-3 py-1 text-xs font-medium transition-colors ${
-                      questionCount === p.count
-                        ? "border-primary bg-primary/10 text-primary"
-                        : "hover:bg-accent"
-                    }`}
-                    onClick={() => setQuestionCount(p.count)}
-                  >
-                    {p.label}
-                  </button>
-                ))}
-              </div>
-              <input
+            <div className="flex flex-wrap items-center gap-2">
+              {PRESETS.map((p) => (
+                <Chip key={p.count} selected={questionCount === p.count} onClick={() => setQuestionCount(p.count)}>
+                  {p.label}
+                </Chip>
+              ))}
+              <Input
                 type="number"
                 min={1}
                 max={500}
-                className="h-8 w-20 rounded-md border bg-background px-2 text-sm"
+                aria-label="Question count"
+                className="h-8 w-20"
                 value={questionCount}
                 onChange={(event) => {
                   const v = parseInt(event.target.value, 10)
@@ -143,44 +129,41 @@ export function GenerateDatasetDialog({
             </div>
           </div>
 
-          <label className="grid gap-1 text-sm">
-            <span className="font-medium">Generator Model</span>
-            <select
-              className="h-9 rounded-md border bg-background px-3 text-sm"
-              value={effectiveModel}
-              onChange={(event) => setModel(event.target.value)}
-            >
+          <label className="grid min-w-0 gap-1.5">
+            <span className="text-ui font-medium text-ink-1">Generator model</span>
+            <Select value={effectiveModel} onChange={(event) => setModel(event.target.value)}>
               {modelOptions.map((option) => (
                 <option key={option} value={option}>
                   {option}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           {external && (
-            <div className="flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">
-              <AlertTriangle className="h-4 w-4" />
-              This will send document chunks to an external API.
-            </div>
+            <Notice tone="caution">
+              <span className="flex items-center gap-2">
+                <AlertTriangle aria-hidden className="size-4 shrink-0" />
+                This will send document chunks to an external API.
+              </span>
+            </Notice>
           )}
 
-          <div className="grid gap-2">
-            <div className="text-sm font-medium">Documents</div>
-            <div className="max-h-56 overflow-auto rounded-md border">
+          <div className="grid gap-1.5">
+            <div className="text-ui font-medium text-ink-1">Documents</div>
+            <div className="max-h-56 overflow-auto rounded-md border border-hairline">
               {loadingDocuments ? (
-                <div className="p-3 text-sm text-muted-foreground">Loading documents...</div>
+                <div className="p-3 text-ui text-ink-2">Loading documents...</div>
               ) : documents.length === 0 ? (
-                <div className="p-3 text-sm text-muted-foreground">
-                  No ingested documents yet. Ingest a document first.
-                </div>
+                <div className="p-3 text-ui text-ink-2">No ingested documents yet. Ingest a document first.</div>
               ) : (
                 documents.map((doc) => (
                   <label
                     key={doc.id}
-                    className="flex cursor-pointer items-center gap-2 border-b px-3 py-2 text-sm last:border-b-0 hover:bg-accent/40"
+                    className="flex cursor-pointer items-center gap-2 border-b border-hairline px-3 py-2 text-ui last:border-b-0 hover:bg-hover"
                   >
                     <input
                       type="checkbox"
+                      className="size-4 shrink-0 accent-action"
                       checked={documentIds.includes(doc.id)}
                       onChange={(event) => {
                         setDocumentIds((current) =>
@@ -190,14 +173,14 @@ export function GenerateDatasetDialog({
                         )
                       }}
                     />
-                    <span className="min-w-0 flex-1 truncate">{doc.title}</span>
-                    <span className="text-xs text-muted-foreground">{doc.kind}</span>
+                    <span className="min-w-0 flex-1 truncate text-ink-1">{doc.title}</span>
+                    <span className="text-caption text-ink-2">{doc.kind}</span>
                   </label>
                 ))
               )}
             </div>
             {documentIds.length > 0 && (
-              <div className="text-xs text-muted-foreground">
+              <div className="text-caption text-ink-2">
                 {documentIds.length} doc{documentIds.length !== 1 ? "s" : ""} selected — up to {questionCount} questions total will be generated
               </div>
             )}
@@ -205,15 +188,15 @@ export function GenerateDatasetDialog({
         </div>
 
         <DialogFooter>
-          <button
-            type="button"
-            className="inline-flex h-9 items-center gap-2 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground disabled:opacity-50"
+          <Button
+            variant="primary"
+            size="md"
             disabled={submitting || !name.trim() || documentIds.length === 0}
             onClick={handleSubmit}
           >
-            <Plus className="h-4 w-4" />
+            <Plus aria-hidden />
             Generate {questionCount} questions
-          </button>
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
