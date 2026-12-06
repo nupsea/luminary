@@ -1,4 +1,4 @@
-.PHONY: require-docker require-compose-release docker-stop docker-down docker-run-host-ollama dev ci backend frontend build start stop lint test test-full test-concurrent test-perf test-e2e test-book-e2e test-book-content test-books-all test-v2 eval eval-intent eval-ingest eval-gen eval-full eval-gen-full eval-cards-full eval-variance prompt-dump eval-models eval-matrix eval-summary eval-routing eval-chat-routing eval-false-premise eval-followups eval-refusal eval-notes eval-notes-paraphrase eval-flashcards golden-flashcards golden-flashcards-corpus eval-all eval-d2l eval-d2l-rerank eval-d2l-gen eval-topics golden-d2l golden-paper golden-legal golden-play golden-study golden-thoughts logs smoke smoke-clean docker-run-gpu measure-ttft verify-citation verify-dock verify-epub-place verify-reader-switch verify-note-nav luminary clean regen-api-types verify-router ui-snapshots install install-dev uninstall release docker-build docker-run stage stage-payload stage-python stage-ollama stage-notices verify-stage check-stage check-licences desktop-dev desktop-app desktop-adhoc desktop-installer desktop-test
+.PHONY: require-docker require-compose-release docker-stop docker-down docker-run-host-ollama docker-run-tailscale dev ci backend frontend build start stop lint test test-full test-concurrent test-perf test-e2e test-book-e2e test-book-content test-books-all test-v2 eval eval-intent eval-ingest eval-gen eval-full eval-gen-full eval-cards-full eval-variance prompt-dump eval-models eval-matrix eval-summary eval-routing eval-chat-routing eval-false-premise eval-followups eval-refusal eval-notes eval-notes-paraphrase eval-flashcards golden-flashcards golden-flashcards-corpus eval-all eval-d2l eval-d2l-rerank eval-d2l-gen eval-topics golden-d2l golden-paper golden-legal golden-play golden-study golden-thoughts logs smoke smoke-clean docker-run-gpu measure-ttft verify-citation verify-dock verify-epub-place verify-reader-switch verify-note-nav luminary clean regen-api-types verify-router ui-snapshots install install-dev uninstall release docker-build docker-run stage stage-payload stage-python stage-ollama stage-notices verify-stage check-stage check-licences desktop-dev desktop-app desktop-adhoc desktop-installer desktop-test
 
 # install.sh puts uv (and Node on Linux) in ~/.local/bin, which a shell opened
 # before the install does not have on PATH.
@@ -376,6 +376,19 @@ docker-run-host-ollama: require-compose-release
 	LUMINARY_HOST_SUPPORTED=1 \
 		docker compose --profile ai up --build --no-deps app
 
+# The stack on your tailnet (#608): docker-compose.tailscale.yml. Its `!reset` tag needs
+# Compose 2.24 or later. TS_TAILNET (env or .env) names the host the app accepts.
+TS_COMPOSE := -f docker-compose.yml -f docker-compose.tailscale.yml
+docker-run-tailscale: require-compose-release
+	@[ -n "$$TS_TAILNET" ] || grep -qs '^TS_TAILNET=.' .env \
+		|| { echo "Set TS_TAILNET in .env to your tailnet's DNS name, e.g. tail1234.ts.net"; \
+		     echo "(admin console -> DNS). TS_AUTHKEY there too, or log in from the tailscale log."; exit 1; }
+	OLLAMA_URL=http://ollama:11434 docker compose $(TS_COMPOSE) --profile ai up --build $(if $(DETACH),-d,)
+
+# Stop and down name the overlay only when its container exists, so an old Compose that
+# cannot parse `!reset` can still stop a stack that never used it.
+COMPOSE_FILES = $$(docker compose $(TS_COMPOSE) ps -a -q tailscale 2>/dev/null | grep -q . && echo "$(TS_COMPOSE)")
+
 # There was no way to bring the stack down. `make stop` frees the port -- and now
 # stops the container serving it -- but nothing removed the container and network
 # compose creates, so a re-run met a half-existing stack. Both use -t 30 for the
@@ -384,7 +397,7 @@ docker-run-host-ollama: require-compose-release
 # healthy shutdowns. -t is a ceiling, not a wait.
 docker-stop: require-docker
 	@echo "Stopping the Luminary compose stack (containers kept for a fast restart)..."
-	@docker compose --profile ai stop -t 90
+	@docker compose $(COMPOSE_FILES) --profile ai stop -t 90
 	@echo "Stopped. 'make docker-down' also removes the containers and network."
 
 # down removes containers and the network. It NEVER takes --volumes: that deletes
@@ -392,7 +405,7 @@ docker-stop: require-docker
 # allowed to do that silently. Do not add it.
 docker-down: require-docker
 	@echo "Stopping and removing Luminary containers and network..."
-	@docker compose --profile ai down -t 90
+	@docker compose $(COMPOSE_FILES) --profile ai down -t 90
 	@echo "Done. Your library volume is untouched:"
 	@docker volume ls --filter name=luminary --format '  {{.Name}}' 2>/dev/null || true
 
