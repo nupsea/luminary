@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Smoke test for S267: signed media links on the wire (#535, I-88).
+# Smoke test for S267: signed media links on the wire (#535, I-89).
 #
 # A page cannot send a token for <img>, <audio> or pdf.js, so a paired device signs the media
 # path and sends ?sig= instead.

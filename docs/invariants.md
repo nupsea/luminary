@@ -436,7 +436,7 @@ it lets any admitted address claim HTTPS with a header. `tests/test_device_auth.
 token and a pairing over plain HTTP, and on a forged header from another address through
 uvicorn's own proxy-header middleware.
 
-**I-88. A signed media link admits only a GET of the path it names, for its device, until it expires or the device is revoked.**
+**I-89. A signed media link admits only a GET of the path it names, for its device, until it expires or the device is revoked.**
 `<img>`, `<audio>` and pdf.js cannot send `Authorization`, so `POST /media-links` signs
 (device, expiry, path) and the device sends `?sig=` instead of its token. The HMAC key lives
 only in process memory and an expiry past ten minutes is refused, so a link outlives neither a

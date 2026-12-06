@@ -1,4 +1,4 @@
-"""Short-lived signed links for media a paired device loads without its token (#535, I-88).
+"""Short-lived signed links for media a paired device loads without its token (#535, I-89).
 
 `<img>`, `<audio>` and pdf.js cannot send `Authorization`, so the device asks for a
 signature over (device, expiry, path) and sends it as `?sig=`. The key lives only in this
