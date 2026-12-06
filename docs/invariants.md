@@ -357,6 +357,14 @@ fallback kept every comment and lost the heading text. `_prepare_html` calls
 `drop_comment_threads` on the whole page. `TestCommentThreads` in `tests/test_article_extractor.py`
 fails CI if a long thread survives or moves the import off the region.
 
+**I-88. HTML emphasis becomes Markdown only as a delimiter run CommonMark can open and close.**
+A marker that is not flanking stays literal text, and the browser that showed the page bold hid
+it: `<b>a</b><b>b</b>` became `**a****b**`, `<b>a </b>b` became `**a **b`, and `<b>"a"</b>b` became
+`**"a"**b`, each printed as asterisks in the reader. `flatten_emphasis` moves edge whitespace
+outside the markers, joins adjacent runs, moves edge punctuation out where a word abuts it, and
+drops the markers where no placement is valid. `TestEmphasisReachesTheReaderAsMarkup` in
+`tests/test_article_extractor.py` renders every shape through CommonMark on both serialisers.
+
 ## Quality gates
 
 **I-32. An eval metric that could not be computed is a failure, never a pass.**
