@@ -15,6 +15,7 @@ from app.config import get_settings
 from app.full_extras import require_extra
 from app.services.html_region import drop_comment_threads, region_is_plausible, select_region
 from app.services.html_to_markdown import to_markdown
+from app.services.markdown_emphasis import flatten_emphasis
 from app.storage import library_root
 from app.types import DOCUMENT_IMAGE_FORMATS, ParsedDocument, Section
 
@@ -235,13 +236,7 @@ def _wrap_tex(tex: str, display: bool) -> str:
     return f"$$\n{tex}\n$$" if display else f"${tex}$"
 
 
-_INLINE_MARKERS = {
-    "strong": "**",
-    "b": "**",
-    "em": "*",
-    "i": "*",
-    "code": "`",
-}
+_EMPHASIS_MARKERS = {"strong": "**", "b": "**", "em": "*", "i": "*"}
 
 
 # Separators sites put between a page title and the site name.
@@ -796,8 +791,12 @@ class ArticleExtractor:
         markup into the article body on sites whose main content is already
         marginal. Innermost-first so nested tags are rewritten before their parent.
         """
-        for tag in reversed(list(soup.find_all([*_INLINE_MARKERS, "a"]))):
+        openers: dict[int, NavigableString] = {}
+        for tag in reversed(list(soup.find_all([*_EMPHASIS_MARKERS, "code", "a"]))):
             if tag.find_parent("pre"):
+                continue
+            if tag.name in _EMPHASIS_MARKERS:
+                flatten_emphasis(tag, _EMPHASIS_MARKERS[tag.name], openers)
                 continue
             if tag.name == "a":
                 list_item = tag.find_parent("li")
@@ -810,8 +809,7 @@ class ArticleExtractor:
                 href = tag.get("href")
                 replacement = f"[{text}]({href})" if href else text
             else:
-                marker = _INLINE_MARKERS[tag.name]
-                replacement = f"{marker}{text}{marker}"
+                replacement = f"`{text}`"
             tag.replace_with(NavigableString(replacement))
 
     @staticmethod
