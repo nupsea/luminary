@@ -25,7 +25,9 @@ marks a request it received over TLS with `X-Forwarded-Proto: https`; uvicorn tu
 
 What an admitted device may then do is decided after routing (#532): a route is the app's
 alone unless it declares a device scope (`device_scope`), and `authorize_route`, an app-wide
-dependency, admits a device only to a route whose scope its token holds.
+dependency, admits a device only to a route whose scope its token holds. A device may also
+arrive by a signed media link in place of its token (`services/media_links.py`); that admits
+a GET of the signed path only, on a route that declares `media_link`.
 
 The request then runs in its principal's library (#388): a device's is the one it paired into,
 the app's is the active library (`services/libraries.py`). Devices are looked up in the
@@ -43,7 +45,7 @@ from urllib.parse import urlsplit
 from fastapi import Depends, Request
 from fastapi.params import Depends as DependsParam
 from fastapi.routing import APIRoute
-from starlette.datastructures import Headers
+from starlette.datastructures import Headers, QueryParams
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
@@ -52,8 +54,9 @@ from app.exceptions import Forbidden
 from app.library import use_library
 from app.repos.device_repo import DeviceRepo
 from app.runtime.library_work import serve_library
-from app.services.devices import resolve_token
+from app.services.devices import resolve_link, resolve_token
 from app.services.libraries import active_library
+from app.services.media_links import verified_device
 from app.types import DEFAULT_LIBRARY, LOCAL_PRINCIPAL, DeviceScope, Principal
 
 # Vite's dev server, and the port it falls back to when 5173 is taken (`make clean`).
@@ -65,6 +68,8 @@ _UNPAIRED = "This origin is not paired with Luminary. Pair it under Settings > D
 _NOT_ADMITTED = "This device is not paired, or its pairing was revoked."
 _REMOTE = "Requests from another machine need a paired device's token."
 _LOCAL_ONLY = "Only Luminary on this computer can do this; a paired device cannot."
+_LINK_REFUSED = "This media link has expired, or its device was revoked. Ask for a new one."
+_LINK_ONLY_MEDIA = "A media link only reads the media it was signed for."
 _CLEARTEXT = (
     "Luminary is reached from another machine only over HTTPS. "
     "Serve it with `tailscale serve` and use its https://<name>.ts.net address."
@@ -122,6 +127,26 @@ def device_scope(scope: DeviceScope) -> DependsParam:
     return Depends(_DeviceAccess(scope))
 
 
+class _LinkAccess:
+    """Marks a media route a signed link may read. Never called for its result."""
+
+    def __call__(self) -> None:
+        return None
+
+
+def media_link() -> DependsParam:
+    """Declare that a signed media link (`?sig=`) may GET this route, beside its read scope."""
+    return Depends(_LinkAccess())
+
+
+def accepts_link(route: APIRoute) -> bool:
+    return any(isinstance(dep.call, _LinkAccess) for dep in route.dependant.dependencies)
+
+
+def _link_reads(method: str, route: object) -> bool:
+    return method in ("GET", "HEAD") and isinstance(route, APIRoute) and accepts_link(route)
+
+
 def route_scopes(route: APIRoute) -> list[DeviceScope]:
     """Every device scope `route` declares; none means the app's alone."""
     return [
@@ -143,6 +168,8 @@ def authorize_route(request: Request) -> None:
     if principal is None or principal.kind == "local":
         return
     route = request.scope.get("route")
+    if principal.via_link and not _link_reads(request.method, route):
+        raise Forbidden(_LINK_ONLY_MEDIA)
     scopes = route_scopes(route) if isinstance(route, APIRoute) else []
     if not scopes:
         raise Forbidden(_LOCAL_ONLY)
@@ -202,10 +229,9 @@ class RequestAuthMiddleware:
     async def _principal(self, scope: Scope) -> tuple[Principal | None, str | None]:
         """Who the request acts for, or why it is refused. No principal only for pairing."""
         headers = Headers(scope=scope)
-        authorization = headers.get("authorization")
-        if authorization is not None:
-            principal = await self._device(authorization)
-            return (principal, None) if principal is not None else (None, _NOT_ADMITTED)
+        presented = await self._presented(scope, headers)
+        if presented is not None:
+            return presented
         if scope["path"] == self.pair_path:
             return None, None
         if self._remote(scope):
@@ -216,6 +242,20 @@ class RequestAuthMiddleware:
         ):
             return None, _UNPAIRED
         return LOCAL_PRINCIPAL, None
+
+    async def _presented(
+        self, scope: Scope, headers: Headers
+    ) -> tuple[Principal | None, str | None] | None:
+        """The device a token or a media link stands for, or why it is refused; None if neither."""
+        authorization = headers.get("authorization")
+        if authorization is not None:
+            principal = await self._device(authorization)
+            return (principal, None) if principal is not None else (None, _NOT_ADMITTED)
+        sig = QueryParams(scope.get("query_string", b"")).get("sig")
+        if sig is not None:
+            principal = await self._linked(sig, scope["path"])
+            return (principal, None) if principal is not None else (None, _LINK_REFUSED)
+        return None
 
     def _remote(self, scope: Scope) -> bool:
         """Whether the request is from another machine: relayed, or arrived from beyond loopback."""
@@ -234,6 +274,15 @@ class RequestAuthMiddleware:
         with use_library(DEFAULT_LIBRARY):
             async with get_session_factory()() as session:
                 return await resolve_token(DeviceRepo(session), token.strip())
+
+    @staticmethod
+    async def _linked(sig: str, path: str) -> Principal | None:
+        device_id = verified_device(sig, path)
+        if device_id is None:
+            return None
+        with use_library(DEFAULT_LIBRARY):
+            async with get_session_factory()() as session:
+                return await resolve_link(DeviceRepo(session), device_id)
 
     @staticmethod
     async def _refuse(

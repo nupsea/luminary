@@ -556,12 +556,14 @@ DEFAULT_DEVICE_SCOPES: tuple[DeviceScope, ...] = ("read", "notes:write", "review
 class Principal:
     """Who a request acts for, and the library its work runs in. `local` is the app's own
     origin on loopback and may do anything; `device` carries a paired device's token and
-    may do what its `scopes` allow."""
+    may do what its `scopes` allow. `via_link` is a device admitted by a signed media link,
+    not its token: it may only read the one path the link names (`services/media_links.py`)."""
 
     kind: Literal["local", "device"]
     device_id: str | None = None
     library: str = DEFAULT_LIBRARY
     scopes: frozenset[str] = frozenset()
+    via_link: bool = False
 
 
 LOCAL_PRINCIPAL = Principal(kind="local")

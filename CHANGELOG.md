@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 - **Another machine reaches Luminary only over HTTPS.** A request from beyond this computer that arrived over plain HTTP is refused before its token or pairing code is read; before, both crossed the network in clear. Serve it with `tailscale serve`. A server reached over plain HTTP on a LAN stops answering other machines (#535, I-87).
 - **Compose reaches your tailnet through a Tailscale container beside the app** (`make docker-run-tailscale`). The app shares its network, so the relay arrives from 127.0.0.1 and nothing is published or trusted more widely (#608).
+- **A paired device loads images, audio and files through ten-minute signed links** (`POST /media-links`), since a page cannot send its token for them. A link reads only its own path, and revoking the device voids it at once (#535, I-89).
 
 ### Fixed
 - **Bold text in a web article no longer shows as literal asterisks in the reader.** Adjacent bold runs, spaces inside a bold run, and quotes inside one against a word were written as Markdown that does not open emphasis; a page imported before keeps the old text until it is re-imported (#610, I-88).

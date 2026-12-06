@@ -1097,6 +1097,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/media-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Media Links */
+        post: operations["create_media_links_media_links_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chat/suggestions/{suggestion_id}/asked": {
         parameters: {
             query?: never;
@@ -10369,6 +10386,28 @@ export interface components {
             /** Cards Without Sources */
             cards_without_sources: number;
         };
+        /** MediaLink */
+        MediaLink: {
+            /** Path */
+            path: string;
+            /** Sig */
+            sig: string;
+        };
+        /** MediaLinksRequest */
+        MediaLinksRequest: {
+            /** Paths */
+            paths: string[];
+        };
+        /** MediaLinksResponse */
+        MediaLinksResponse: {
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Links */
+            links: components["schemas"]["MediaLink"][];
+        };
         /** MergeRequest */
         MergeRequest: {
             /** Source Id */
@@ -14998,6 +15037,39 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_media_links_media_links_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MediaLinksRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaLinksResponse"];
+                };
             };
             /** @description Validation Error */
             422: {

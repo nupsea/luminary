@@ -162,7 +162,10 @@ The device sends the code to `POST /api/devices/pair` and gets back the token to
 attempts in any five minutes. A token reads the library (documents, sections, notes, cards,
 study, search and Ask with the server's own model), writes notes and records card reviews, and
 nothing else: settings, setup, connectors, the blog, admin, deletes, spaces and devices answer
-only to Luminary on the server itself. A request carrying a forwarding header
+only to Luminary on the server itself. Images, audio, video and document files, which a page
+loads without headers, take a signed link instead: `POST /api/media-links` with the paths
+returns a `sig` per path, sent as `?sig=` and good for ten minutes, until the server restarts
+or the device is revoked (I-89). A request carrying a forwarding header
 (`Forwarded`, `X-Forwarded-For`, `X-Forwarded-Host`, `X-Real-IP`) always needs a token, and with
 `LUMINARY_ALLOWED_HOSTS` set so does one naming another host. A reverse proxy on the server
 (`tailscale serve`, Caddy) connects from loopback, so it must keep the client's `Host` or send

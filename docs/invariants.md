@@ -444,6 +444,16 @@ it lets any admitted address claim HTTPS with a header. `tests/test_device_auth.
 token and a pairing over plain HTTP, and on a forged header from another address through
 uvicorn's own proxy-header middleware.
 
+**I-89. A signed media link admits only a GET of the path it names, for its device, until it expires or the device is revoked.**
+`<img>`, `<audio>` and pdf.js cannot send `Authorization`, so `POST /media-links` signs
+(device, expiry, path) and the device sends `?sig=` instead of its token. The HMAC key lives
+only in process memory and an expiry past ten minutes is refused, so a link outlives neither a
+restart nor its window. `RequestAuthMiddleware` reads the device's row on every link, so a revoke
+voids its links at once, and `authorize_route` admits a link only to a GET or HEAD on a route
+declaring `media_link()`, never to a write or to more links. `tests/test_media_links.py` pins the
+set of routes that take a link and fires on a wrong path, an expired, forged or revoked link,
+a non-media route, and plain HTTP.
+
 ## Cross-platform
 
 **I-54. `os.kill` is not a liveness probe on Windows: every signal but a console event terminates the target.**

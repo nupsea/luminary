@@ -25,7 +25,7 @@ from app.models import DocumentModel, ImageModel
 from app.repos._helpers import get_or_404
 from app.repos.enrichment_repo import EnrichmentRepo
 from app.runtime.asset_response import UNTRUSTED_ASSET_HEADERS
-from app.runtime.request_auth import device_scope
+from app.runtime.request_auth import device_scope, media_link
 from app.storage import library_root
 
 logger = logging.getLogger(__name__)
@@ -213,7 +213,7 @@ async def get_document_images(
     )
 
 
-@router.get("/images/{image_id}/raw", dependencies=[device_scope("read")])
+@router.get("/images/{image_id}/raw", dependencies=[device_scope("read"), media_link()])
 async def serve_image_raw(image_id: str) -> FileResponse:
     """Serve the raw PNG file for an extracted image.
 
@@ -231,7 +231,7 @@ async def serve_image_raw(image_id: str) -> FileResponse:
     return FileResponse(str(abs_path), media_type="image/png", headers=UNTRUSTED_ASSET_HEADERS)
 
 
-@router.get("/images/local/{doc_id}/{filename}", dependencies=[device_scope("read")])
+@router.get("/images/local/{doc_id}/{filename}", dependencies=[device_scope("read"), media_link()])
 async def serve_local_article_image(doc_id: str, filename: str) -> FileResponse:
     """Serve a locally mirrored image for an article."""
     settings = get_settings()

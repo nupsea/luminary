@@ -36,7 +36,7 @@ from app.repos.document_list_repo import (
 from app.repos.document_repo import DocumentRepo
 from app.repos.summary_repo import SummaryRepo
 from app.runtime.asset_response import UNTRUSTED_ASSET_HEADERS
-from app.runtime.request_auth import device_scope
+from app.runtime.request_auth import device_scope, media_link
 from app.schemas.documents import (
     AssignCollectionsRequest,
     BulkDeleteRequest,
@@ -922,7 +922,7 @@ async def get_document_chunks(document_id: str) -> list[ChunkItem]:
     ]
 
 
-@router.get("/{document_id}/audio", dependencies=[device_scope("read")])
+@router.get("/{document_id}/audio", dependencies=[device_scope("read"), media_link()])
 async def serve_audio_file(document_id: str) -> FileResponse:
     """Stream the raw audio file for audio documents (used by the mini-player)."""
     async with get_session_factory()() as session:
@@ -938,7 +938,7 @@ async def serve_audio_file(document_id: str) -> FileResponse:
     return FileResponse(str(fp), media_type=mime)
 
 
-@router.get("/{document_id}/video", dependencies=[device_scope("read")])
+@router.get("/{document_id}/video", dependencies=[device_scope("read"), media_link()])
 async def serve_video_file(document_id: str) -> FileResponse:
     """Stream the raw video file for video documents (used by the HTML5 video player)."""
     async with get_session_factory()() as session:
@@ -951,7 +951,7 @@ async def serve_video_file(document_id: str) -> FileResponse:
     return FileResponse(str(fp), media_type="video/mp4")
 
 
-@router.get("/{document_id}/file", dependencies=[device_scope("read")])
+@router.get("/{document_id}/file", dependencies=[device_scope("read"), media_link()])
 async def serve_document_file(document_id: str) -> FileResponse:
     """Serve the raw uploaded file for a document.
 
@@ -1065,7 +1065,7 @@ def _opf_cover(zf: zipfile.ZipFile, namelist: list[str]) -> str | None:
     return None
 
 
-@router.get("/{document_id}/cover", dependencies=[device_scope("read")])
+@router.get("/{document_id}/cover", dependencies=[device_scope("read"), media_link()])
 async def get_document_cover(document_id: str) -> Response:
     """Serve or generate on-demand the cover / preview image for a document.
 
@@ -1292,13 +1292,15 @@ def _read_epub_image_sync(epub_path: str, clean_path: str) -> tuple[bytes, str] 
         return z.read(matched), mime
 
 
-@router.get("/{document_id}/asset/{asset_path:path}", dependencies=[device_scope("read")])
+@router.get(
+    "/{document_id}/asset/{asset_path:path}", dependencies=[device_scope("read"), media_link()]
+)
 # One route for both methods gave them one OpenAPI operation id, which the generated
 # client types declare twice.
 @router.head(
     "/{document_id}/asset/{asset_path:path}",
     include_in_schema=False,
-    dependencies=[device_scope("read")],
+    dependencies=[device_scope("read"), media_link()],
 )
 async def get_document_asset(document_id: str, asset_path: str) -> Response:
     """Serve an embedded image from a document (its EPUB archive or extracted images)."""

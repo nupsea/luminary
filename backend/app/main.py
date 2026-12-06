@@ -48,6 +48,7 @@ from app.routers.home import router as home_router
 from app.routers.images import router as images_router
 from app.routers.libraries import router as libraries_router
 from app.routers.mastery import router as mastery_router
+from app.routers.media_links import router as media_links_router
 from app.routers.model_lab import router as model_lab_router
 from app.routers.monitoring import router as monitoring_router
 from app.routers.notes import router as notes_router
@@ -436,6 +437,7 @@ ROUTER_REGISTRY = {
     "connectors": connectors_router,
     "changes": changes_router,
     "devices": devices_router,
+    "media_links": media_links_router,
     "chat_meta": chat_meta_router,
     "chat_sessions": chat_sessions_router,
     "documents": documents_router,
@@ -470,9 +472,10 @@ ROUTER_REGISTRY = {
 
 # settings and setup are always registered: the Settings drawer needs one, and
 # the other is what a user with an incomplete install has to reach. devices is
-# how any caller but the app gets in, and changes how it keeps its cache; libraries is which
-# library the app opens.
-_enabled = enabled_routers(_mode) | {"settings", "setup", "devices", "changes", "libraries"}
+# how any caller but the app gets in, media_links how it loads media, and changes how it
+# keeps its cache; libraries is which library the app opens.
+_ALWAYS = {"settings", "setup", "devices", "media_links", "changes", "libraries"}
+_enabled = enabled_routers(_mode) | _ALWAYS
 for _name, _router in ROUTER_REGISTRY.items():
     if _name in _enabled:
         app.include_router(_router, prefix=_API_PREFIX)
