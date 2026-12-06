@@ -13,7 +13,7 @@ import secrets
 import time
 from collections import deque
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 
 from app.exceptions import Forbidden, InvalidInput, TooManyRequests
@@ -136,7 +136,18 @@ async def pair(repo: DeviceRepo, code: str, name: str, client: str) -> tuple[Dev
 
 async def resolve_token(repo: DeviceRepo, token: str) -> Principal | None:
     """The principal a bearer token stands for, or None if it is unknown or revoked."""
-    device = await repo.by_token_hash(hash_secret(token))
+    return await _admit(repo, await repo.by_token_hash(hash_secret(token)))
+
+
+async def resolve_link(repo: DeviceRepo, device_id: str) -> Principal | None:
+    """The principal a verified media link stands for: its device, reading only."""
+    principal = await _admit(repo, await repo.get(device_id))
+    if principal is None:
+        return None
+    return replace(principal, scopes=principal.scopes & {"read"}, via_link=True)
+
+
+async def _admit(repo: DeviceRepo, device: DeviceModel | None) -> Principal | None:
     if device is None or device.revoked_at is not None:
         return None
     now = datetime.now(UTC)

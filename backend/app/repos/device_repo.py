@@ -57,6 +57,9 @@ class DeviceRepo:
         )
         return result.scalar_one_or_none()
 
+    async def get(self, device_id: str) -> DeviceModel | None:
+        return await self.session.get(DeviceModel, device_id)
+
     async def touch(self, device: DeviceModel, at: datetime) -> None:
         device.last_seen_at = at
         await self.session.commit()

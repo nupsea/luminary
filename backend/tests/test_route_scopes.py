@@ -118,6 +118,7 @@ DEVICE_ROUTES = {
     ("GET", "/study/teachback/results", "read"),
     ("GET", "/study/topics/{document_id}", "read"),
     ("HEAD", "/documents/{document_id}/asset/{asset_path:path}", "read"),
+    ("POST", "/media-links", "read"),
     ("POST", "/qa", "read"),
     # reviews:write
     ("POST", "/flashcards/{card_id}/review", "reviews:write"),
