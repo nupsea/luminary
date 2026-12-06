@@ -130,15 +130,31 @@ it terminates TLS with the machine's `ts.net` certificate and relays from 127.0.
 `LUMINARY_ALLOWED_HOSTS`. Never set `FORWARDED_ALLOW_IPS` wider than 127.0.0.1: any client it
 admits can then claim HTTPS with a header.
 
-**Compose cannot be reached from another machine yet.** Inside the container, a relay on the
-host arrives from Docker's gateway, not 127.0.0.1, so its HTTPS claim is not believed and the
-request is refused. The Tailscale sidecar that fixes this is #608.
+**Under compose, Tailscale runs in its own container beside the app.** `tailscale serve` on the
+host cannot reach it: the relay arrives from Docker's gateway, not 127.0.0.1, so its HTTPS claim
+is not believed. `docker-compose.tailscale.yml` puts the app in the Tailscale container's network
+namespace instead, so the relay connects from 127.0.0.1 there, and it publishes no port. In `.env`:
+
+| Variable | Value |
+|---|---|
+| `TS_TAILNET` | Required. Your tailnet's DNS name from the admin console's DNS page, e.g. `tail1234.ts.net`. Turn on HTTPS Certificates there too |
+| `TS_AUTHKEY` | An auth key for an unattended first start. Without one, `docker compose logs tailscale` prints a login link. The node's state is kept in the `tailscale-state` volume, so a one-off key is enough |
+| `TS_HOSTNAME` | The machine name on the tailnet, `luminary` by default |
+
+```bash
+make docker-run-tailscale                 # needs Compose 2.24+; DETACH=1 to run in the background
+scripts/compose_tailscale_check.sh        # plain HTTP from the compose network is refused
+```
+
+The app is then at `https://<TS_HOSTNAME>.<TS_TAILNET>` on your tailnet, and nowhere else: not
+even on the host's own loopback. A browser cannot pair yet, so to use the app's own pages, run
+the stack without the overlay.
 
 Every API request from another machine needs a paired device's token, whatever its headers say.
 Mint a code from inside the container, which is the only place allowed to:
 
 ```bash
-docker exec <container> python -m app.scripts.pairing_code
+docker compose exec app python -m app.scripts.pairing_code
 ```
 
 The device sends the code to `POST /api/devices/pair` and gets back the token to send as

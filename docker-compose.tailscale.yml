@@ -1,0 +1,44 @@
+# Reach the compose stack from your other devices over Tailscale (#608):
+#   make docker-run-tailscale
+# Needs TS_TAILNET in .env (your tailnet's DNS name, e.g. tail1234.ts.net) and, for an
+# unattended first start, TS_AUTHKEY. Without a key the tailscale log prints a login link.
+#
+# The app shares the tailscale container's network namespace, so `tailscale serve`
+# relays to it from 127.0.0.1: the only address uvicorn trusts to say a request
+# arrived over TLS (I-87). Never widen that with FORWARDED_ALLOW_IPS.
+services:
+  tailscale:
+    image: tailscale/tailscale:stable
+    hostname: ${TS_HOSTNAME:-luminary}
+    environment:
+      - TS_AUTHKEY=${TS_AUTHKEY:-}
+      - TS_HOSTNAME=${TS_HOSTNAME:-luminary}
+      - TS_STATE_DIR=/var/lib/tailscale
+      - TS_SERVE_CONFIG=/config/serve.json
+      - TS_USERSPACE=true
+    volumes:
+      - tailscale-state:/var/lib/tailscale
+      - ./docker/tailscale/serve.json:/config/serve.json:ro
+    # The app's network settings live here now: a container sharing a namespace
+    # can publish no port and add no host entry of its own.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+    profiles:
+      - ""
+      - ai
+
+  app:
+    network_mode: service:tailscale
+    # Nothing published: the tailnet address is the only way in. Pair a device with
+    #   docker compose exec app python -m app.scripts.pairing_code
+    ports: !reset []
+    extra_hosts: !reset []
+    depends_on:
+      tailscale:
+        condition: service_started
+    environment:
+      - LUMINARY_ALLOWED_HOSTS=${TS_HOSTNAME:-luminary}.${TS_TAILNET:-}
+
+volumes:
+  tailscale-state:
