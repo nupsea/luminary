@@ -2,10 +2,13 @@ import re
 from pathlib import Path
 
 import pytest
+from bs4 import BeautifulSoup
+from markdown_it import MarkdownIt
 
 trafilatura = pytest.importorskip("trafilatura")
 
 from app.services.article_extractor import ArticleExtractor  # noqa: E402
+from app.services.html_to_markdown import to_markdown  # noqa: E402
 
 PAD = "padding sentence for extractor density. " * 20
 
@@ -118,6 +121,77 @@ class TestInlineFormatting:
         extracted = _extract(html)
         assert "```" in extracted
         assert "value = compute(1)" in extracted
+
+
+def _rendered_both_ways(body: str) -> list[str]:
+    """The paragraph holding "One", through both serialisers, as CommonMark renders it.
+
+    CommonMark leaves an emphasis marker whose delimiter run is not flanking as
+    literal text, which is how `**` reached the reader (#610).
+    """
+    html = _wrap(body)
+    prepared = _prepared(html)
+    region = to_markdown(BeautifulSoup(prepared, "html.parser").article)
+    out = []
+    for markdown in (region, _extract(html)):
+        line = next(ln for ln in markdown.splitlines() if "One" in ln)
+        out.append(MarkdownIt("commonmark").renderInline(line))
+    return out
+
+
+class TestEmphasisReachesTheReaderAsMarkup:
+    @pytest.mark.parametrize(
+        ("body", "expected"),
+        [
+            ("<p>One <b>alpha</b> two.</p>", "One <strong>alpha</strong> two."),
+            ("<p>One <b>alpha</b><b>beta</b> two.</p>", "One <strong>alphabeta</strong> two."),
+            (
+                "<p>One <b>alpha</b><span><strong>beta</strong></span> two.</p>",
+                "One <strong>alphabeta</strong> two.",
+            ),
+            ("<p>One <i>alpha</i><i>beta</i> two.</p>", "One <em>alphabeta</em> two."),
+            ("<p>One <b>alpha </b>beta two.</p>", "One <strong>alpha</strong> beta two."),
+            ("<p>One<b> alpha</b> beta two.</p>", "One <strong>alpha</strong> beta two."),
+            ("<p>One <b><i>alpha</i></b> two.</p>", "One <em><strong>alpha</strong></em> two."),
+            (
+                "<p>One <b><code>alpha</code></b> two.</p>",
+                "One <strong><code>alpha</code></strong> two.",
+            ),
+            (
+                '<p>One <b>"alpha"</b>beta two.</p>',
+                "One <strong>&quot;alpha</strong>&quot;beta two.",
+            ),
+            (
+                '<p>One alpha<b>"beta"</b> two.</p>',
+                "One alpha&quot;<strong>beta&quot;</strong> two.",
+            ),
+            ("<p>One <b>Label:</b>value two.</p>", "One <strong>Label</strong>:value two."),
+            ("<p>One <b>a</b><b>b</b><b>c</b> two.</p>", "One <strong>abc</strong> two."),
+            # No placement opens: the text stays, the emphasis goes.
+            ("<p>One alpha<b><code>beta</code></b> two.</p>", "One alpha<code>beta</code> two."),
+            ("<p>One alpha<b>:</b>beta two.</p>", "One alpha:beta two."),
+        ],
+    )
+    def test_shape_renders_as_emphasis(self, body, expected):
+        for rendered in _rendered_both_ways(body):
+            assert rendered == expected
+
+    @pytest.mark.parametrize("inner", [" ", "<br>"])
+    def test_blank_bold_leaves_no_markers_and_keeps_the_gap(self, inner):
+        for rendered in _rendered_both_ways(f"<p>One<b>{inner}</b>two.</p>"):
+            assert "*" not in rendered
+            assert "Onetwo" not in rendered
+
+    def test_bold_across_a_line_break_keeps_both_words(self):
+        for rendered in _rendered_both_ways("<p>One <b>alpha<br>beta</b> two.</p>"):
+            assert rendered.startswith("One <strong>alpha")
+            assert "alphabeta" not in rendered
+            assert "*" not in rendered
+
+    def test_bold_around_a_link_keeps_the_link(self):
+        body = '<p>One <b><a href="https://t.dev/x">alpha</a></b> two.</p>'
+        for rendered in _rendered_both_ways(body):
+            assert rendered == 'One <strong><a href="https://t.dev/x">alpha</a></strong> two.'
 
 
 class TestUncapturedVisualDetection:
