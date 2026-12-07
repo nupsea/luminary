@@ -1046,6 +1046,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/devices/remote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Remote Access */
+        get: operations["get_remote_access_devices_remote_get"];
+        /** Set Remote Access */
+        put: operations["set_remote_access_devices_remote_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/devices/pair": {
         parameters: {
             query?: never;
@@ -10991,6 +11009,8 @@ export interface components {
              * Format: date-time
              */
             expires_at: string;
+            /** Server */
+            server?: string | null;
         };
         /** PatchDocumentRequest */
         PatchDocumentRequest: {
@@ -11571,6 +11591,22 @@ export interface components {
              * @default 0
              */
             sessions_removed: number;
+        };
+        /** RemoteAccessResponse */
+        RemoteAccessResponse: {
+            /** Host */
+            host: string | null;
+            /** Server */
+            server: string | null;
+            /** From Environment */
+            from_environment: string[];
+            /** Port */
+            port: number | null;
+        };
+        /** RemoteAccessUpdate */
+        RemoteAccessUpdate: {
+            /** Host */
+            host?: string | null;
         };
         /** RenameRequest */
         RenameRequest: {
@@ -14963,6 +14999,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PairingCodeResponse"];
+                };
+            };
+        };
+    };
+    get_remote_access_devices_remote_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteAccessResponse"];
+                };
+            };
+        };
+    };
+    set_remote_access_devices_remote_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoteAccessUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteAccessResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

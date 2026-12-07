@@ -88,6 +88,7 @@ async def test_a_restored_library_answers_as_the_original(upload_db, tmp_path): 
             )
             session.add(SettingsModel(key="openai_api_key", value="__plain__:sk-not-a-key"))
             session.add(SettingsModel(key="llm_mode", value="private"))
+            session.add(SettingsModel(key="phone_host", value="mac.tail1234.ts.net"))
             session.add(DeviceModel(id="d-1", name="laptop", token_hash="0" * 64))
             await session.commit()
 
@@ -113,6 +114,8 @@ async def test_a_restored_library_answers_as_the_original(upload_db, tmp_path): 
     assert original["search"] and original["cards"]
     assert restored == original
     assert "openai_api_key" not in settings and settings["llm_mode"] == "private"
+    # The machine's own address: another machine restoring it must not answer to it.
+    assert "phone_host" not in settings
     assert registry == []
     assert manifest.embedder == library_snapshot.EMBEDDER
     assert manifest.vector_versions

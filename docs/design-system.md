@@ -93,6 +93,8 @@ These are data or media, not UI:
 - Graph entity and edge colours on the canvas (17 entity types against 8 chart tokens).
 - Collection swatches, which are stored with the collection.
 - Black scrims behind media and the video letterbox.
+- QR codes, through `--lum-qr-dark` and `--lum-qr-light`: the same in both themes, because a
+  camera reads dark modules on a light ground.
 
 ## Constraints
 

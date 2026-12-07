@@ -370,6 +370,27 @@ pub fn free_port() -> Result<u16, String> {
     Ok(port)
 }
 
+const PORT_FILE: &str = "backend.port";
+
+/// The backend's port: last launch's if it is still free, else a new one, remembered.
+///
+/// `tailscale serve` forwards a phone to a fixed port (#535), so a port that moved on every
+/// launch would cut the phone off at each restart. A taken port still falls back to a free one.
+pub fn backend_port(data_dir: &Path) -> Result<u16, String> {
+    let path = data_dir.join(PORT_FILE);
+    let last = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|s| s.trim().parse::<u16>().ok())
+        .filter(|&p| p != 0 && TcpListener::bind(("127.0.0.1", p)).is_ok());
+    let port = match last {
+        Some(p) => p,
+        None => free_port()?,
+    };
+    // Best effort: an unwritable file only means a new port next time.
+    let _ = std::fs::write(&path, port.to_string());
+    Ok(port)
+}
+
 /// Drain both pipes into the log, keeping the tail for the failure screen.
 ///
 /// Both must be read, not just logged: an undrained pipe fills its 64KB buffer
@@ -792,6 +813,27 @@ mod tests {
             &r,
             Some("/Applications/Ollama.app/Contents/MacOS/ollama")
         ));
+    }
+
+    #[test]
+    fn the_backend_keeps_its_port_across_launches_while_it_is_free() {
+        let dir = std::env::temp_dir().join(format!("luminary-port-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let first = backend_port(&dir).expect("a port");
+        assert_eq!(backend_port(&dir).expect("a port"), first);
+
+        // Taken by something else: a new port, remembered for next time.
+        let held = TcpListener::bind(("127.0.0.1", first)).expect("hold the port");
+        let moved = backend_port(&dir).expect("a port");
+        assert_ne!(moved, first);
+        drop(held);
+        assert_eq!(backend_port(&dir).expect("a port"), moved);
+
+        std::fs::write(dir.join(PORT_FILE), b"not a port").unwrap();
+        assert_ne!(backend_port(&dir).expect("a port"), 0);
+
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

@@ -55,6 +55,7 @@
     "sigma": "^3.0.2",
     "sonner": "^2.0.7",
     "tailwind-merge": "^3.5.0",
+    "uqr": "0.1.3",
     "zustand": "^5.0.11"
   },
   "overrides": {

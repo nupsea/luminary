@@ -14,7 +14,6 @@ from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from pydantic import BaseModel, RootModel
 from pythonjsonlogger.json import JsonFormatter
 from sqlalchemy.ext.asyncio import AsyncSession
-from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.config import Settings, get_settings
 from app.database import get_db, get_engine, optimize_database
@@ -70,6 +69,7 @@ from app.runtime.library_work import serve_library, serving, stop_serving
 from app.runtime.request_auth import (
     DEV_APP_ORIGINS,
     SCHEMA_PATH,
+    HostGuard,
     RequestAuthMiddleware,
     authorize_route,
     device_scope,
@@ -88,6 +88,8 @@ from app.services.graph_import import run_graph_import
 from app.services.ingestion_jobs import cancel_all_ingestions
 from app.services.libraries import purge_removed_libraries
 from app.services.python_extras import activate_extras
+from app.services.remote_access import load as load_remote_access
+from app.services.remote_access import remote_hosts
 from app.services.settings_service import _cache as _llm_cache
 from app.services.startup_status import get_startup_status
 from app.services.warmup import run_warmup
@@ -149,6 +151,8 @@ async def lifespan(app: FastAPI):
     await optimize_database(engine)
     await prune_tombstones()
     await prune_keys()
+    # Before the first request: which names beyond loopback this machine answers to.
+    await load_remote_access()
 
     # NOTE: concept regeneration is a manual offline step (with the server stopped
     # so it does not starve the event loop):
@@ -391,29 +395,21 @@ _mode = get_settings().LUMINARY_MODE
 # /study, /collections/:id, ...) never collide with router paths. full/test keep
 # routers at root, so no test paths change.
 _API_PREFIX = "/api" if _mode == "public" else ""
-_REMOTE_HOSTS = [h.strip() for h in get_settings().LUMINARY_ALLOWED_HOSTS.split(",") if h.strip()]
-
 # Innermost of the middlewares: Host is pinned and CORS preflights are answered
-# before a request is asked who it acts for.
+# before a request is asked who it acts for. Both read the remote names per request:
+# the phone's address is set in Settings while the app runs (#535).
 app.add_middleware(
     RequestAuthMiddleware,
     api_prefix=_API_PREFIX,
     app_origins=DEV_APP_ORIGINS if _mode == "full" else frozenset(),
     pair_path=f"{_API_PREFIX}/devices/pair",
-    remote_needs_token=bool(_REMOTE_HOSTS),
+    remote_needs_token=lambda: bool(remote_hosts()),
 )
 
-# Load-bearing against DNS rebinding. The app's own origin is trusted without a
-# token, and a hostile page can rebind its own domain to 127.0.0.1 and become
-# same-origin. Pinning Host to loopback names rejects those requests before
-# routing; it widens only with `remote_needs_token` on (#511).
-# Starlette strips the port before matching, so bare hostnames are correct here
-# (a "host:*" pattern would fail its wildcard assertion at import). Skipped under
-# pytest, where the ASGI transport invents its own Host values.
+# Load-bearing against DNS rebinding; widens only with a remote name set (#511).
+# Skipped under pytest, where the ASGI transport invents its own Host values.
 if "pytest" not in sys.modules:
-    app.add_middleware(
-        TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "::1", *_REMOTE_HOSTS]
-    )
+    app.add_middleware(HostGuard, remote_hosts=remote_hosts)
 # public is single-origin (SPA + API on one port), so CORS is unnecessary; full
 # serves the frontend from Vite on a different port and needs it.
 if _mode == "full":

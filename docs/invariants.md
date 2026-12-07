@@ -405,7 +405,8 @@ refuses a device unless the route declares a scope (`device_scope`) the token ho
 origin passes. A scope this build does not know grants nothing, and FastAPI's schema and docs
 routes are re-registered as API routes so none escapes the check. Behind a same-host proxy
 every request connects from 127.0.0.1: a forwarding header makes a request remote in every
-configuration, and with `LUMINARY_ALLOWED_HOSTS` set so does a non-loopback address or `Host`.
+configuration, and with a remote name set (`LUMINARY_ALLOWED_HOSTS`, or the phone's address in
+Settings, read per request) so does a non-loopback address or `Host`.
 A proxy that rewrites `Host` to loopback and forwards nothing (nginx's default `proxy_pass`)
 cannot be told from this computer and is unsupported.
 `tests/test_route_scopes.py` pins every route a device reaches and fails CI if one is added,
