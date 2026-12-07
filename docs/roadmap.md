@@ -748,8 +748,8 @@ pairing is removed.
 
 **Pairing is per device, not per origin.** A one-time code shown by the desktop app is exchanged for a
 named, revocable token that is stored hashed. 0.18.0's server, and 0.21.0's phone and extension
-all reuse it; an origin allowlist would serve the extension and nothing after it. `TrustedHostMiddleware`
-in `main.py` pins loopback against DNS rebinding, and that pin may only widen when authentication is on.
+all reuse it; an origin allowlist would serve the extension and nothing after it. `HostGuard`
+(`runtime/request_auth.py`) pins loopback against DNS rebinding, and that pin may only widen when authentication is on.
 
 *Built (branch `feature/device-auth`):* `RequestAuthMiddleware` (`runtime/request_auth.py`) resolves
 every API request to a `Principal` (`types.py`): `local` for the app, `device` for a bearer token.

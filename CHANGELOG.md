@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Compose reaches your tailnet through a Tailscale container beside the app** (`make docker-run-tailscale`). The app shares its network, so the relay arrives from 127.0.0.1 and nothing is published or trusted more widely (#608).
 - **A paired device loads images, audio and files through ten-minute signed links** (`POST /media-links`), since a page cannot send its token for them. A link reads only its own path, and revoking the device voids it at once (#535, I-89).
 
+### Added
+- **Reach the desktop app from your phone over Tailscale.** Settings > Devices takes this computer's `ts.net` name; until it is set nothing beyond this computer is answered. A pairing code then comes with a QR code of the address and the code, and the app keeps its port across launches so `tailscale serve` stays pointed at it (#535).
+
 ### Fixed
 - **Bold text in a web article no longer shows as literal asterisks in the reader.** Adjacent bold runs, spaces inside a bold run, and quotes inside one against a word were written as Markdown that does not open emphasis; a page imported before keeps the old text until it is re-imported (#610, I-88).
 

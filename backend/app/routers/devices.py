@@ -1,6 +1,7 @@
 """Device pairing and revocation.
 
-Routes: POST /devices/pairing-code, POST /devices/pair, GET /devices, DELETE /devices/{id}
+Routes: POST /devices/pairing-code, POST /devices/pair, GET /devices, DELETE /devices/{id},
+GET and PUT /devices/remote (this computer's Tailscale name, for phones)
 
 Always registered: pairing is how any caller other than the app gets in, in both modes.
 Only `/devices/pair` is reachable unpaired (`runtime/request_auth.py`); no route here
@@ -15,6 +16,7 @@ from pydantic import BaseModel, Field
 from app.models import DeviceModel
 from app.repos.device_repo import DeviceRepo, get_device_repo
 from app.services import devices as device_service
+from app.services import remote_access
 
 router = APIRouter(prefix="/devices", tags=["devices"])
 
@@ -22,6 +24,24 @@ router = APIRouter(prefix="/devices", tags=["devices"])
 class PairingCodeResponse(BaseModel):
     code: str
     expires_at: datetime
+    # The https address a phone pairs with, for the QR code; None until one is set.
+    server: str | None = None
+
+
+class RemoteAccessResponse(BaseModel):
+    # This computer's Tailscale name, as set in Settings > Devices.
+    host: str | None
+    # The https address a phone uses: the setting, else a ts.net name from the environment.
+    server: str | None
+    # Names set by LUMINARY_ALLOWED_HOSTS, which the setting cannot change.
+    from_environment: list[str]
+    # The port `tailscale serve` must forward to.
+    port: int | None
+
+
+class RemoteAccessUpdate(BaseModel):
+    # None or "" turns remote access from Settings off.
+    host: str | None = Field(None, max_length=300)
 
 
 class PairRequest(BaseModel):
@@ -57,7 +77,29 @@ def _to_response(device: DeviceModel) -> DeviceResponse:
 @router.post("/pairing-code", response_model=PairingCodeResponse)
 async def create_pairing_code() -> PairingCodeResponse:
     code, expires_at = device_service.issue_pairing_code()
-    return PairingCodeResponse(code=code, expires_at=expires_at)
+    server = remote_access.phone_server()
+    return PairingCodeResponse(code=code, expires_at=expires_at, server=server)
+
+
+def _remote_response(request: Request) -> RemoteAccessResponse:
+    server = request.scope.get("server")
+    return RemoteAccessResponse(
+        host=remote_access.phone_host(),
+        server=remote_access.phone_server(),
+        from_environment=sorted(remote_access.remote_hosts() - {remote_access.phone_host()}),
+        port=server[1] if server else None,
+    )
+
+
+@router.get("/remote", response_model=RemoteAccessResponse)
+async def get_remote_access(request: Request) -> RemoteAccessResponse:
+    return _remote_response(request)
+
+
+@router.put("/remote", response_model=RemoteAccessResponse)
+async def set_remote_access(req: RemoteAccessUpdate, request: Request) -> RemoteAccessResponse:
+    await remote_access.set_phone_host(req.host)
+    return _remote_response(request)
 
 
 @router.post("/pair", response_model=PairResponse, status_code=201)

@@ -221,7 +221,7 @@ fn boot(app: AppHandle, sup: Arc<Supervisor>) {
     }
 
     progress(&app, "backend", "Opening your library");
-    let port = match supervisor::free_port() {
+    let port = match supervisor::backend_port(&data_dir) {
         Ok(p) => p,
         Err(e) => {
             return fail(

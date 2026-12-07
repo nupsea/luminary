@@ -126,9 +126,15 @@ in plain text. Pass it in `.env` beside the compose file instead.
 plain HTTP is refused with 403 before its token or pairing code is read: either would already
 have crossed the network in clear. Run `tailscale serve` on the machine that runs the backend;
 it terminates TLS with the machine's `ts.net` certificate and relays from 127.0.0.1 with
-`X-Forwarded-Proto: https`, which uvicorn believes only from 127.0.0.1. Add the `ts.net` name to
-`LUMINARY_ALLOWED_HOSTS`. Never set `FORWARDED_ALLOW_IPS` wider than 127.0.0.1: any client it
-admits can then claim HTTPS with a header.
+`X-Forwarded-Proto: https`, which uvicorn believes only from 127.0.0.1. Never set
+`FORWARDED_ALLOW_IPS` wider than 127.0.0.1: any client it admits can then claim HTTPS with a header.
+
+**The desktop app:** Settings > Devices > Reach from your phone takes the machine's `ts.net` name
+and shows the `tailscale serve` command with the backend's port, which the app keeps from one
+launch to the next while it is free. A pairing code then comes with a QR code of the address and
+the code. Turning it off stops the server answering to the name at once. **A server:** add the
+`ts.net` name to `LUMINARY_ALLOWED_HOSTS`. Either way, only a `ts.net` name is accepted from
+Settings, and the name is the machine's: a library export leaves it out.
 
 **Under compose, Tailscale runs in its own container beside the app.** `tailscale serve` on the
 host cannot reach it: the relay arrives from Docker's gateway, not 127.0.0.1, so its HTTPS claim

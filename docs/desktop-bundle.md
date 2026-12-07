@@ -46,11 +46,13 @@ starts both children, waits for the backend to accept connections, then
 navigates the window to the backend's own origin.
 
 Serving the SPA from the backend keeps it same-origin with the API, so neither
-CORS nor `TrustedHostMiddleware` needs relaxing — a webview on
+CORS nor the `Host` check (`HostGuard`) needs relaxing — a webview on
 `tauri://localhost` calling `127.0.0.1` would be blocked by both.
 
 - **Ports are allocated at launch** (`bind` to `:0`, read, release). Fixed ports
-  collide with a user's own Ollama on 11434 or an older Luminary on 7820.
+  collide with a user's own Ollama on 11434 or an older Luminary on 7820. The
+  backend reuses last launch's port (`backend.port` in the data dir) while it is
+  free, because `tailscale serve` forwards a phone to a fixed port (#535).
 - **Both children start from `env_clear()`**, so a user's `DYLD_*`, `PYTHON*` or
   `VIRTUAL_ENV` cannot reach them. `PATH` is rebuilt to include
   `<stage>/python/bin`, where the staged interpreter's console scripts live. Proxy variables are added back

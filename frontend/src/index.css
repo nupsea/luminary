@@ -64,6 +64,9 @@
     --lum-mark-pink: 326 85% 90%;
     /* The reader's optional "Paper" background */
     --lum-paper: 43 58.3% 95.3%;
+    /* QR codes: dark on light in both themes, or a phone camera may not read them */
+    --lum-qr-dark: 0 0% 0%;
+    --lum-qr-light: 0 0% 100%;
 
     /* shadcn names, kept as aliases so untouched components follow the tokens */
     --background: var(--lum-canvas);

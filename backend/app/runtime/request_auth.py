@@ -40,13 +40,14 @@ from __future__ import annotations
 
 import dataclasses
 import ipaddress
+from collections.abc import Callable
 from urllib.parse import urlsplit
 
 from fastapi import Depends, Request
 from fastapi.params import Depends as DependsParam
 from fastapi.routing import APIRoute
 from starlette.datastructures import Headers, QueryParams
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, PlainTextResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.database import get_session_factory
@@ -185,6 +186,31 @@ def needs_token(
     return sec_fetch_site == "cross-site"
 
 
+class HostGuard:
+    """Refuse a `Host` this server does not answer to, against DNS rebinding (#511).
+
+    The app's own origin is trusted without a token, and a hostile page can rebind its
+    own domain to 127.0.0.1 and become same-origin; pinning Host rejects it before
+    routing. Unlike Starlette's TrustedHostMiddleware the names are read per request,
+    so the phone's address set in Settings applies without a restart.
+    """
+
+    def __init__(self, app: ASGIApp, *, remote_hosts: Callable[[], frozenset[str]]) -> None:
+        self.app = app
+        self.remote_hosts = remote_hosts
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] in ("http", "websocket"):
+            host = urlsplit(f"//{Headers(scope=scope).get('host', '')}").hostname or ""
+            if host not in _LOOPBACK_NAMES and host not in self.remote_hosts():
+                if scope["type"] == "websocket":
+                    await send({"type": "websocket.close", "code": 1008})
+                else:
+                    await PlainTextResponse("Invalid host header", 400)(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
+
 class RequestAuthMiddleware:
     def __init__(
         self,
@@ -193,10 +219,13 @@ class RequestAuthMiddleware:
         api_prefix: str,
         app_origins: frozenset[str],
         pair_path: str,
-        remote_needs_token: bool = False,
+        remote_needs_token: bool | Callable[[], bool] = False,
     ) -> None:
         self.app = app
-        self.remote_needs_token = remote_needs_token
+        # A callable is read per request: the phone's address is set while the app runs.
+        self.remote_needs_token = (
+            remote_needs_token if callable(remote_needs_token) else lambda: remote_needs_token
+        )
         self.api_prefix = api_prefix
         self.app_origins = app_origins
         # Reachable unpaired, or nothing could ever pair.
@@ -259,7 +288,7 @@ class RequestAuthMiddleware:
 
     def _remote(self, scope: Scope) -> bool:
         """Whether the request is from another machine: relayed, or arrived from beyond loopback."""
-        return is_forwarded(scope) or (self.remote_needs_token and from_beyond_loopback(scope))
+        return is_forwarded(scope) or (self.remote_needs_token() and from_beyond_loopback(scope))
 
     def _guards(self, path: str) -> bool:
         # In public mode only the API and its schema are guarded: the SPA's files are public,

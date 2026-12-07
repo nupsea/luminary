@@ -1,6 +1,6 @@
 // Pairing and revoking devices: the only way a caller other than this app reaches the backend.
 // A code is shown here and sent by the other caller, which gets a token; revoking cuts it off.
-// Loopback only until 0.18.0: TrustedHost refuses any other Host, so no phone can pair yet.
+// A phone scans it as a QR code with the server's Tailscale address (#535).
 
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
@@ -12,6 +12,9 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { apiDelete, apiGet, apiPost, detailFromError } from "@/lib/apiClient"
 import { splitDevices } from "@/lib/deviceList"
 import type { components } from "@/types/api"
+
+import { PairingQr } from "./PairingQr"
+import { PhoneAccess } from "./PhoneAccess"
 
 type Device = components["schemas"]["DeviceResponse"]
 type PairingCode = components["schemas"]["PairingCodeResponse"]
@@ -55,20 +58,29 @@ export function DevicesSettings() {
   return (
     <div className="flex flex-col gap-3">
       <p className="text-caption text-ink-2">
-        Anything on this computer other than this app (a script, a browser extension, another
-        web page) needs a pairing code from here before it can reach your library.
+        A phone, a script or a browser extension needs a pairing code from here before it can
+        reach your library.
       </p>
+
+      <PhoneAccess />
 
       <div className="flex flex-wrap items-center gap-3">
         <Button variant="primary" onClick={() => issue.mutate()} disabled={issue.isPending}>
           {code ? "Show a new code" : "Pair a device"}
         </Button>
         {code && (
-          <div>
-            <p className="font-mono text-h3 font-semibold tracking-widest text-ink-1">{code.code}</p>
-            <p className="text-caption text-ink-2">
-              Use it before {new Date(code.expires_at).toLocaleTimeString()}. It works once.
-            </p>
+          <div className="flex flex-wrap items-center gap-4">
+            {code.server && <PairingQr invite={{ server: code.server, code: code.code }} />}
+            <div>
+              <p className="font-mono text-h3 font-semibold tracking-widest text-ink-1">{code.code}</p>
+              {code.server && <p className="font-mono text-caption text-ink-1">{code.server}</p>}
+              <p className="text-caption text-ink-2">
+                Use it before {new Date(code.expires_at).toLocaleTimeString()}. It works once.
+              </p>
+              {!code.server && (
+                <p className="text-caption text-ink-2">To pair a phone, turn on Reach from your phone first.</p>
+              )}
+            </div>
           </div>
         )}
       </div>

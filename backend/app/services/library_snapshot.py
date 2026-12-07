@@ -36,6 +36,7 @@ from app.repos.document_repo import DocumentRepo
 from app.repos.snapshot_repo import SnapshotCopyRepo
 from app.services.change_feed import renew_epoch
 from app.services.model_prefetch import EMBEDDER_REPO
+from app.services.remote_access import PHONE_HOST_KEY
 from app.services.settings_service import API_KEY_FIELDS
 from app.services.vector_store import EMBEDDING_DIM, get_lancedb_service
 from app.storage import LIBRARY_FILE_DIRS, library_root
@@ -121,7 +122,7 @@ def _backup(source: Path, copy: Path) -> str:
     try:
         src.backup(dst)
         copy_repo = SnapshotCopyRepo(dst)
-        copy_repo.strip_machine_rows(API_KEY_FIELDS)
+        copy_repo.strip_machine_rows(API_KEY_FIELDS | {PHONE_HOST_KEY})
         return copy_repo.schema_revision()
     finally:
         src.close()
