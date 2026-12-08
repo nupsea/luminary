@@ -1,9 +1,16 @@
-import { apiGet, configureTransport } from "@/lib/apiClient"
+import { apiGet, apiPost, configureTransport } from "@/lib/apiClient"
 
 /** A Luminary server as the phone reaches it: its origin, and the API under it. */
 export interface Server {
   origin: string
   apiBase: string
+}
+
+/** What the phone keeps in the keychain once paired (#535). */
+export interface Pairing {
+  server: string
+  token: string
+  deviceId: string
 }
 
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"])
@@ -26,14 +33,57 @@ export function parseServer(input: string): Server | { error: string } {
   return { origin: url.origin, apiBase: `${url.origin}/api` }
 }
 
+/** The pairing a keychain entry holds, or null when it is missing or not one. */
+export function decodePairing(text: string | null): Pairing | null {
+  if (!text) return null
+  let data: unknown
+  try {
+    data = JSON.parse(text)
+  } catch {
+    return null
+  }
+  if (typeof data !== "object" || data === null) return null
+  const { server, token, deviceId } = data as Record<string, unknown>
+  if (typeof server !== "string" || typeof token !== "string" || typeof deviceId !== "string") {
+    return null
+  }
+  const parsed = parseServer(server)
+  if ("error" in parsed || !token || !deviceId) return null
+  return { server: parsed.origin, token, deviceId }
+}
+
+export function encodePairing(pairing: Pairing): string {
+  return JSON.stringify(pairing)
+}
+
+interface PairResponse {
+  device_id: string
+  name: string
+  token: string
+}
+
+/** Trade a one-time code for this phone's token; nothing is sent but the code and the name. */
+export async function pairWith(server: Server, code: string, name: string): Promise<Pairing> {
+  configureTransport({ baseUrl: server.apiBase })
+  const paired = await apiPost<PairResponse>("/devices/pair", { code: code.trim(), name: name.trim() })
+  return { server: server.origin, token: paired.token, deviceId: paired.device_id }
+}
+
+/** Point every request at the paired server, carrying this phone's token. */
+export function serveFrom(pairing: Pairing): void {
+  configureTransport({
+    baseUrl: `${pairing.server}/api`,
+    headers: () => ({ Authorization: `Bearer ${pairing.token}` }),
+  })
+}
+
 interface Health {
   status: string
   version: string
   mode: string
 }
 
-/** Point every request at *server* and ask whether a Luminary answers there. */
-export async function connect(server: Server): Promise<Health> {
-  configureTransport({ baseUrl: server.apiBase })
+/** The server's version, asked with the token: a revoked pairing answers 401. */
+export async function checkServer(): Promise<Health> {
   return apiGet<Health>("/health")
 }

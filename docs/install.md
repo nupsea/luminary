@@ -136,6 +136,12 @@ the code. Turning it off stops the server answering to the name at once. **A ser
 `ts.net` name to `LUMINARY_ALLOWED_HOSTS`. Either way, only a `ts.net` name is accepted from
 Settings, and the name is the machine's: a library export leaves it out.
 
+**The phone app** scans that QR code, or takes the address and code typed in, and keeps its token
+in the phone's keychain (iOS) or keystore (Android), never in the webview's storage. Forgetting
+the server on the phone removes the token there only; revoke the phone in Settings > Devices too.
+The server answers CORS for the phone app's webview origins only (`PHONE_APP_ORIGINS` in
+`runtime/request_auth.py`); that lets the app read responses, and every request still needs its token.
+
 **Under compose, Tailscale runs in its own container beside the app.** `tailscale serve` on the
 host cannot reach it: the relay arrives from Docker's gateway, not 127.0.0.1, so its HTTPS claim
 is not believed. `docker-compose.tailscale.yml` puts the app in the Tailscale container's network

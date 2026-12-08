@@ -157,3 +157,42 @@ async def test_setting_the_name_makes_a_client_beyond_loopback_need_a_token(memo
     async with AsyncClient(transport=transport, base_url=f"https://{NAME}") as phone:
         remote_access._phone_host = NAME
         assert (await phone.get("/notes")).status_code == 401
+
+
+PHONE_APP = "tauri://localhost"
+
+
+def _preflight(origin: str) -> dict[str, str]:
+    return {
+        "Origin": origin,
+        "Access-Control-Request-Method": "GET",
+        "Access-Control-Request-Headers": "authorization",
+    }
+
+
+@pytest.mark.parametrize("origin", ["tauri://localhost", "http://tauri.localhost"])
+async def test_the_phone_app_may_send_its_token_cross_origin(local, origin):
+    resp = await local.options("/health", headers=_preflight(origin))
+    assert resp.status_code == 200
+    assert resp.headers["access-control-allow-origin"] == origin
+
+
+async def test_another_origin_gets_no_cors_answer(local):
+    resp = await local.options("/health", headers=_preflight("https://evil.example"))
+    assert "access-control-allow-origin" not in resp.headers
+
+
+async def test_cors_lets_the_phone_app_read_but_not_act_without_a_token(local):
+    """The phone sees why it was refused, and only its paired token admits it."""
+    origin = {"Origin": PHONE_APP}
+    refused = await local.get("/health", headers=origin)
+    assert refused.status_code == 401
+    assert refused.headers["access-control-allow-origin"] == PHONE_APP
+
+    code = (await local.post("/devices/pairing-code")).json()["code"]
+    paired = await local.post(
+        "/devices/pair", json={"code": code, "name": "phone"}, headers=origin
+    )
+    assert paired.status_code == 201
+    bearer = {**origin, "Authorization": f"Bearer {paired.json()['token']}"}
+    assert (await local.get("/health", headers=bearer)).status_code == 200
