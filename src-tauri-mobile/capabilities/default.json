@@ -1,7 +1,13 @@
 {
   "$schema": "../gen/schemas/mobile-schema.json",
   "identifier": "default",
-  "description": "The phone's one window: core events only. It opens nothing and reads no file; the server is reached over the network through the frontend's transport.",
+  "description": "The phone's one window: core events, and the camera for the pairing QR code. It opens nothing and reads no file; the server is reached over the network through the frontend's transport.",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": [
+    "core:default",
+    "barcode-scanner:allow-scan",
+    "barcode-scanner:allow-cancel",
+    "barcode-scanner:allow-check-permissions",
+    "barcode-scanner:allow-request-permissions"
+  ]
 }

@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Reach the desktop app from your phone over Tailscale.** Settings > Devices takes this computer's `ts.net` name; until it is set nothing beyond this computer is answered. A pairing code then comes with a QR code of the address and the code, and the app keeps its port across launches so `tailscale serve` stays pointed at it (#535).
+- **The phone app pairs by scanning that QR code**, or by the address and code typed in, and keeps its token in the phone's keychain. The server answers CORS for the phone app's origins only; every request from it still needs the token (#535).
 
 ### Fixed
 - **Bold text in a web article no longer shows as literal asterisks in the reader.** Adjacent bold runs, spaces inside a bold run, and quotes inside one against a word were written as Markdown that does not open emphasis; a page imported before keeps the old text until it is re-imported (#610, I-88).

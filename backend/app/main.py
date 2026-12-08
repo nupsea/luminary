@@ -68,6 +68,7 @@ from app.runtime.idempotency import prune_keys
 from app.runtime.library_work import serve_library, serving, stop_serving
 from app.runtime.request_auth import (
     DEV_APP_ORIGINS,
+    PHONE_APP_ORIGINS,
     SCHEMA_PATH,
     HostGuard,
     RequestAuthMiddleware,
@@ -410,16 +411,16 @@ app.add_middleware(
 # Skipped under pytest, where the ASGI transport invents its own Host values.
 if "pytest" not in sys.modules:
     app.add_middleware(HostGuard, remote_hosts=remote_hosts)
-# public is single-origin (SPA + API on one port), so CORS is unnecessary; full
-# serves the frontend from Vite on a different port and needs it.
-if _mode == "full":
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origin_regex=r"http://localhost:\d+",
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
+# Outermost, so preflights are answered before auth. The phone app is another origin in
+# every mode (#535); full also serves the frontend from Vite on another port.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=sorted(PHONE_APP_ORIGINS),
+    allow_origin_regex=r"http://localhost:\d+" if _mode == "full" else None,
+    allow_credentials=_mode == "full",
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 ROUTER_REGISTRY = {

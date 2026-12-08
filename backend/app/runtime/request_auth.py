@@ -65,6 +65,10 @@ DEV_APP_ORIGINS = frozenset(
     f"http://{host}:{port}" for host in ("localhost", "127.0.0.1") for port in (5173, 5174)
 )
 
+# The phone app's webview (Tauri: iOS, then Android without and with its https scheme).
+# CORS only lets it read responses; every request from it still needs a device token.
+PHONE_APP_ORIGINS = frozenset({"tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"})
+
 _UNPAIRED = "This origin is not paired with Luminary. Pair it under Settings > Devices."
 _NOT_ADMITTED = "This device is not paired, or its pairing was revoked."
 _REMOTE = "Requests from another machine need a paired device's token."

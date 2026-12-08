@@ -6,7 +6,8 @@ name = "luminary-mobile"
 version = "0.1.0"
 description = "Luminary on a phone"
 edition = "2021"
-rust-version = "1.77"
+# keyring-core's platform stores need 1.88.
+rust-version = "1.88"
 license = "Apache-2.0"
 publish = false
 
@@ -19,6 +20,17 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
+tauri-plugin-barcode-scanner = "2"
+# The pairing token lives in the OS keychain/keystore, not in the webview's storage (#535).
+# The platform crates directly rather than a keyring plugin: three commands, no export surface.
+keyring-core = "1"
+
+[target.'cfg(target_os = "android")'.dependencies]
+android-native-keyring-store = "2"
+
+# iOS has only the Data Protection keychain; it needs a signed app.
+[target.'cfg(target_os = "ios")'.dependencies]
+apple-native-keyring-store = { version = "1", features = ["protected"] }
 
 [profile.release]
 codegen-units = 1

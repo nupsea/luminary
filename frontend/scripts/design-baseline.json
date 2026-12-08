@@ -149,7 +149,6 @@
     "components/study/CollectionStudyDashboard.tsx": 10,
     "components/study/SessionHistory.tsx": 3,
     "components/study/SessionHistoryRow.tsx": 6,
-    "mobile/MobileApp.tsx": 1,
     "pages/Chat/DocumentScopeCombobox.tsx": 2,
     "pages/Chat/SuggestionPills.tsx": 1,
     "pages/CollectionWorkspace.tsx": 5,

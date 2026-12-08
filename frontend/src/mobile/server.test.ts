@@ -1,6 +1,25 @@
 import { describe, expect, it } from "vitest"
 
-import { parseServer } from "./server"
+import { decodePairing, encodePairing, parseServer } from "./server"
+
+describe("decodePairing", () => {
+  const pairing = { server: "https://mac.tail1234.ts.net", token: "t0k3n", deviceId: "d1" }
+
+  it("reads back what was stored", () => {
+    expect(decodePairing(encodePairing(pairing))).toEqual(pairing)
+  })
+
+  it("treats a missing or damaged entry as no pairing", () => {
+    expect(decodePairing(null)).toBeNull()
+    expect(decodePairing("not json")).toBeNull()
+    expect(decodePairing(JSON.stringify({ ...pairing, token: "" }))).toBeNull()
+    expect(decodePairing(JSON.stringify({ server: pairing.server }))).toBeNull()
+  })
+
+  it("never sends the token to a cleartext server, even one written into the entry", () => {
+    expect(decodePairing(JSON.stringify({ ...pairing, server: "http://192.168.1.20:7820" }))).toBeNull()
+  })
+})
 
 describe("parseServer", () => {
   it("takes an https address, with or without the scheme, and puts the API under /api", () => {
