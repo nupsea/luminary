@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-11
+
+Mobile phase 1, step one: the phone reaches the desktop over Tailscale.
+
 ### Security
 - **Another machine reaches Luminary only over HTTPS.** A request from beyond this computer that arrived over plain HTTP is refused before its token or pairing code is read; before, both crossed the network in clear. Serve it with `tailscale serve`. A server reached over plain HTTP on a LAN stops answering other machines (#535, I-87).
 - **Compose reaches your tailnet through a Tailscale container beside the app** (`make docker-run-tailscale`). The app shares its network, so the relay arrives from 127.0.0.1 and nothing is published or trusted more widely (#608).
@@ -17,6 +21,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **Bold text in a web article no longer shows as literal asterisks in the reader.** Adjacent bold runs, spaces inside a bold run, and quotes inside one against a word were written as Markdown that does not open emphasis; a page imported before keeps the old text until it is re-imported (#610, I-88).
+
+### Known issues
+- **The phone app pairs and shows the desktop's version, nothing more yet**, and is not among the release downloads; cached reading is 0.21.1 (#454) and offline notes 0.21.2 (#455).
+- **Open security follow-ups from 0.19.0's review** (#560, #561, #562), and the Windows CI worker exit (#211, #476), as in 0.20.0.
+
+### Not exercised in this release
+- A real phone pairing with the desktop over a real tailnet: the transport is covered by tests, smoke scripts S267–S269 and an Android debug build in CI only.
+- The iOS build of the phone app.
 
 ## [0.20.0] - 2026-12-04
 
