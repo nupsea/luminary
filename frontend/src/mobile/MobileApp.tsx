@@ -2,39 +2,22 @@ import { useEffect, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { ApiError, detailFromError } from "@/lib/apiClient"
+import { detailFromError } from "@/lib/apiClient"
 import type { PairingInvite } from "@/lib/pairingQr"
 
 import { forgetPairing, loadPairing, savePairing, scanInvite } from "./native"
-import { type Pairing, checkServer, pairWith, parseServer, serveFrom } from "./server"
+import { Library } from "./Reading"
+import { type Pairing, pairWith, parseServer, serveFrom } from "./server"
 
 type State =
   | { kind: "loading" }
   | { kind: "unpaired"; error?: string }
   | { kind: "pairing" }
-  | { kind: "paired"; pairing: Pairing; version?: string; problem?: string }
-
-const REVOKED = "This phone's pairing was revoked. Forget it, then pair again."
-
-function problemOf(err: unknown): string {
-  if (err instanceof ApiError && err.status === 401) return REVOKED
-  return detailFromError(err, "The server did not answer. Is Tailscale on?").message
-}
-
-async function open(pairing: Pairing, setState: (state: State) => void) {
-  serveFrom(pairing)
-  setState({ kind: "paired", pairing })
-  try {
-    const health = await checkServer()
-    setState({ kind: "paired", pairing, version: health.version })
-  } catch (err) {
-    setState({ kind: "paired", pairing, problem: problemOf(err) })
-  }
-}
+  | { kind: "paired"; pairing: Pairing }
 
 /**
  * The mobile shell (#448, #449): pairs this phone with a Luminary server (#535) by the QR code
- * Settings > Devices shows, or by its address and code typed in. Reading arrives with #454.
+ * Settings > Devices shows, or by its address and code typed in, then reads its library (#454).
  */
 export function MobileApp() {
   const [state, setState] = useState<State>({ kind: "loading" })
@@ -44,8 +27,10 @@ export function MobileApp() {
     loadPairing()
       .then((pairing) => {
         if (!live) return
-        if (pairing) void open(pairing, setState)
-        else setState({ kind: "unpaired" })
+        if (pairing) {
+          serveFrom(pairing)
+          setState({ kind: "paired", pairing })
+        } else setState({ kind: "unpaired" })
       })
       .catch((err: unknown) => {
         if (live) setState({ kind: "unpaired", error: `The keychain could not be read: ${String(err)}` })
@@ -65,7 +50,8 @@ export function MobileApp() {
     try {
       const pairing = await pairWith(server, invite.code, name)
       await savePairing(pairing)
-      await open(pairing, setState)
+      serveFrom(pairing)
+      setState({ kind: "paired", pairing })
     } catch (err) {
       setState({ kind: "unpaired", error: detailFromError(err, "Pairing failed.").message })
     }
@@ -88,7 +74,7 @@ export function MobileApp() {
           onError={(error) => setState({ kind: "unpaired", error })}
         />
       )}
-      {state.kind === "paired" && <Paired state={state} onForget={forget} />}
+      {state.kind === "paired" && <Library pairing={state.pairing} onForget={forget} />}
     </main>
   )
 }
@@ -160,58 +146,6 @@ function PairForm({
       >
         {busy ? "Pairing..." : "Pair"}
       </Button>
-      {error && <p className="text-sm text-destructive">{error}</p>}
-    </section>
-  )
-}
-
-function Paired({
-  state,
-  onForget,
-}: {
-  state: Extract<State, { kind: "paired" }>
-  onForget: () => Promise<void>
-}) {
-  const [confirming, setConfirming] = useState(false)
-  const [error, setError] = useState<string>()
-  const host = new URL(state.pairing.server).host
-
-  async function forget() {
-    try {
-      await onForget()
-    } catch (err) {
-      setError(`The keychain entry could not be removed: ${String(err)}`)
-    }
-  }
-
-  return (
-    <section className="flex flex-col gap-3">
-      <p className="text-sm">
-        Paired with <span className="font-mono">{host}</span>
-      </p>
-      {state.version && <p className="text-sm text-muted-foreground">Luminary {state.version} answers.</p>}
-      {!state.version && !state.problem && <p className="text-sm text-muted-foreground">Checking...</p>}
-      {state.problem && <p className="text-sm text-destructive">{state.problem}</p>}
-      {!confirming ? (
-        <Button size="md" onClick={() => setConfirming(true)}>
-          Forget this server
-        </Button>
-      ) : (
-        <div className="flex flex-col gap-2 rounded-md border border-border p-3">
-          <p className="text-sm">
-            This phone forgets its token. Your computer still lists it until you revoke it in
-            Settings &gt; Devices.
-          </p>
-          <div className="flex gap-2">
-            <Button variant="danger" size="md" onClick={() => void forget()}>
-              Forget
-            </Button>
-            <Button size="md" onClick={() => setConfirming(false)}>
-              Keep
-            </Button>
-          </div>
-        </div>
-      )}
       {error && <p className="text-sm text-destructive">{error}</p>}
     </section>
   )
