@@ -201,6 +201,14 @@ async def test_cors_lets_the_phone_app_read_but_not_act_without_a_token(local):
     assert (await local.get("/health", headers=bearer)).status_code == 200
 
 
+async def test_the_phone_app_can_read_an_etag(local):
+    """Cross-origin, fetch hides every header not exposed: without ETag the phone's cache
+    could never ask "unchanged?" and would re-download each document it opens (#454)."""
+    resp = await local.get("/health", headers={"Origin": PHONE_APP})
+    exposed = resp.headers.get("access-control-expose-headers", "").lower()
+    assert "etag" in exposed.split(", ")
+
+
 @pytest.fixture
 async def tailnet_phone(memory_db):
     """The phone app through tailscale serve to `make dev` (full mode, routes at the root):
