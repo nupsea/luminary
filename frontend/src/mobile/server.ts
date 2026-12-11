@@ -1,4 +1,4 @@
-import { apiGet, apiPost, configureTransport } from "@/lib/apiClient"
+import { apiPost, configureTransport } from "@/lib/apiClient"
 
 /** A Luminary server as the phone reaches it: its origin, and the API under it. */
 export interface Server {
@@ -75,15 +75,4 @@ export function serveFrom(pairing: Pairing): void {
     baseUrl: `${pairing.server}/api`,
     headers: () => ({ Authorization: `Bearer ${pairing.token}` }),
   })
-}
-
-interface Health {
-  status: string
-  version: string
-  mode: string
-}
-
-/** The server's version, asked with the token: a revoked pairing answers 401. */
-export async function checkServer(): Promise<Health> {
-  return apiGet<Health>("/health")
 }

@@ -420,6 +420,8 @@ app.add_middleware(
     allow_credentials=_mode == "full",
     allow_methods=["*"],
     allow_headers=["*"],
+    # The phone's cache revalidates by ETag (#454); fetch hides unexposed headers cross-origin.
+    expose_headers=["ETag"],
 )
 
 
