@@ -1,0 +1,81 @@
+# Trying the phone app
+
+How to get the phone app onto an iPhone or an Android phone and pair it with a Mac running this
+checkout. Pairing works only over Tailscale (#535): both devices on the same tailnet, the Mac
+served at its `https://<name>.ts.net` address.
+
+| Piece | Where it comes from |
+|---|---|
+| Mac server | `make phone-server`: the production build on :7830 with a scratch library (`.luminary/phone-test`), served on the tailnet, Reach from your phone turned on |
+| Android app | Every CI run on master keeps a debug APK (`luminary-android-debug`); `make phone-apk` fetches the latest one |
+| iPhone app | The manual **iOS TestFlight** workflow builds, signs and uploads to TestFlight |
+
+## Once, for every phone
+
+1. [Tailscale admin console, DNS page](https://login.tailscale.com/admin/dns): MagicDNS on, and
+   **HTTPS Certificates on**. `make phone-server` refuses to start without them.
+2. Tailscale on the phone, signed in to the same account.
+3. The first `tailscale serve` on a tailnet may print a link to allow Serve; open it, allow, and
+   run `make phone-server` again.
+
+## Once, for the iPhone
+
+The macOS app's Developer ID certificate signs Mac apps only; an iPhone build needs an Apple
+Distribution certificate and an App Store Connect profile. `scripts/ios_signing.sh` makes the key
+on this Mac (kept in `~/.config/luminary/ios-signing`, never in the repo) and stores the three
+secrets `ios-testflight.yml` reads.
+
+1. [Identifiers](https://developer.apple.com/account/resources/identifiers/list) > **+** >
+   App IDs > App. Description `Luminary mobile`, Bundle ID **Explicit** `sh.luminary.mobile`.
+   No capabilities. Register.
+2. `scripts/ios_signing.sh csr`. It prints where the certificate request is.
+3. [Certificates](https://developer.apple.com/account/resources/certificates/list) > **+** >
+   **Apple Distribution** > choose that request > Download.
+4. [Profiles](https://developer.apple.com/account/resources/profiles/list) > **+** >
+   Distribution **App Store Connect** > App ID `sh.luminary.mobile` > the certificate from step 3
+   > name it `Luminary mobile App Store` > Generate > Download.
+5. `scripts/ios_signing.sh secrets <the .cer> <the .mobileprovision>`. It refuses a certificate
+   not made from step 2's request, and a profile that is not an App Store one for
+   `sh.luminary.mobile` with that certificate.
+6. [App Store Connect](https://appstoreconnect.apple.com/apps) > **+** > New App: iOS, a name
+   (unique across the App Store; testers see it, and it can change), Bundle ID
+   `sh.luminary.mobile`, SKU `luminary-mobile`.
+
+The upload uses the App Store Connect API key the macOS release already has (`APPLE_API_KEY*`).
+If the upload step says the key may not upload, give that key the App Manager role, or make a
+new one with it and replace the three `APPLE_API_*` secrets.
+
+## Getting a build
+
+**iPhone.** GitHub > Actions > **iOS TestFlight** > Run workflow (master). About 25 minutes, then
+5 to 30 more while Apple processes the build. Then App Store Connect > the app > TestFlight >
+Internal Testing > **+**, add yourself and the build. Accept the email on the iPhone, install
+TestFlight, and install Luminary from it. Internal testing needs no App Review. Each run
+uploads a new build number, and TestFlight offers the newest.
+
+**Android.** `make phone-apk PHONE=<the phone's Tailscale machine name>` fetches master's APK
+and sends it by Taildrop; open it from the Tailscale notification and allow installing from
+Tailscale once. Without `PHONE` it only downloads (`.luminary/phone-test/apk`). Each CI runner
+signs debug builds with its own key, so uninstall the previous build before installing a newer one.
+
+**The Mac.** `make phone-server`, then open http://127.0.0.1:7830 > Settings > Devices >
+**Pair a device**. `make phone-server-stop` stops the server and its `tailscale serve`; the
+scratch library stays until you delete `.luminary/phone-test`.
+
+## What to test
+
+| # | Do | Expect |
+|---|---|---|
+| 1 | Phone browser: `https://<name>/api/health` | A valid certificate, then a JSON 401 asking for a paired device's token |
+| 2 | Mac: **Pair a device** | A QR code, the code as text and `https://<name>`; the code lasts 5 minutes |
+| 3 | Phone app: name it, **Scan the code**, allow the camera | "Paired with `<name>`", then "Luminary `<version>` answers." |
+| 4 | Mac: the device list | The phone is listed; "last seen" moves |
+| 5 | Force-quit and reopen the phone app | Still paired: the token came back from the keychain or keystore |
+| 6 | Phone: **Forget this server** > **Keep**, then **Forget this server** > **Forget** | Keep changes nothing; Forget returns to pairing |
+| 7 | Mac: **Show a new code**; phone: type address and code, **Pair** | Pairs; lowercase or no dash also works |
+| 8 | Mac: **Revoke…** > **Revoke**; reopen the phone app | "This phone's pairing was revoked. Forget it, then pair again." |
+| 9 | Pair again; Mac: **Turn off** under Reach from your phone; reopen the phone app | An error: the server no longer answers to the name |
+| 10 | Type a code more than 5 minutes old | Pairing fails with a message |
+| 11 | Fresh install, **Scan the code**, deny the camera | "Luminary needs the camera to scan the code. You can type it instead." |
+
+Report each row's result, the text of any unexpected error, and the phone model and OS version.

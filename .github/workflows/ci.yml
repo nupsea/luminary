@@ -151,7 +151,7 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
 
   # The phone's shell (#449), 0.19.0's exit gate: an Android debug build. The runner image
-  # carries the Android SDK and NDK. iOS follows when macOS runner minutes allow.
+  # carries the Android SDK and NDK. iOS is built on demand by ios-testflight.yml.
   mobile-android:
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -191,6 +191,16 @@ jobs:
           npm run tauri -- android init --ci
           npm run tauri -- android build --debug --apk --target aarch64
           find gen/android -name '*.apk' -print | grep .
+      # For trying the phone app (docs/phone-testing.md): `make phone-apk` fetches master's.
+      # Debug-signed with this runner's own key, so a newer one installs only after the old
+      # one is removed. Releases ship a release-signed APK instead.
+      - name: Keep the APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: luminary-android-debug
+          path: src-tauri-mobile/gen/android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 14
 
   # The support policy decides whether a host is offered a local model at all,
   # and it got Windows wrong for a whole release: `_has_accelerator` probed

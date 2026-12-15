@@ -141,6 +141,7 @@ in the phone's keychain (iOS) or keystore (Android), never in the webview's stor
 the server on the phone removes the token there only; revoke the phone in Settings > Devices too.
 The server answers CORS for the phone app's webview origins only (`PHONE_APP_ORIGINS` in
 `runtime/request_auth.py`); that lets the app read responses, and every request still needs its token.
+Getting the app onto a phone, and what to check: `docs/phone-testing.md`.
 
 **Under compose, Tailscale runs in its own container beside the app.** `tailscale serve` on the
 host cannot reach it: the relay arrives from Docker's gateway, not 127.0.0.1, so its HTTPS claim
