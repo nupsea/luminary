@@ -7,7 +7,9 @@ set -euo pipefail
 shot="$1"
 text="$(tesseract "$shot" - 2>/dev/null | tr -s '[:space:]' ' ')"
 echo "screen text: $text"
-for bad in "asset not found" "keychain could not be read"; do
+# "not found", not the whole phrase: OCR has misread "asset" before, and nothing on the
+# pairing screen says it.
+for bad in "not found" "keychain could not be read"; do
     if grep -qi "$bad" <<<"$text"; then
         echo "FAIL: the screen says '$bad'" >&2
         exit 1

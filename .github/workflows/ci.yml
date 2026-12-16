@@ -207,6 +207,8 @@ jobs:
           api-level: 34
           arch: x86_64
           target: google_apis
+          # A phone's resolution: the default screen is too small for OCR to read reliably.
+          profile: pixel_6
           disable-animations: true
           script: bash scripts/mobile/launch_android.sh "$(find src-tauri-mobile/gen/android -name '*.apk' | head -1)" launch-evidence
       - name: The packaged launcher icon, for review

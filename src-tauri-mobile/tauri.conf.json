@@ -10,7 +10,8 @@
     "windows": [
       {
         "label": "main",
-        "title": "Luminary"
+        "title": "Luminary",
+        "url": "mobile.html"
       }
     ],
     "security": {
