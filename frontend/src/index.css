@@ -330,6 +330,12 @@
   .lum-mono {
     font: 500 var(--text-caption) / var(--lh-normal) var(--font-mono);
   }
+  /* The phone app draws under the status bar and home indicator (viewport-fit=cover).
+     Android's WebView may report no inset, so the floor alone clears its status bar. */
+  .lum-safe-area {
+    padding-top: max(2.5rem, env(safe-area-inset-top));
+    padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
+  }
 }
 
 /* S148: Code block readability fix.

@@ -77,7 +77,7 @@ export function MobileApp() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col gap-4 p-6">
+    <main className="lum-safe-area mx-auto flex min-h-screen max-w-md flex-col gap-4 px-6">
       <h1 className="text-xl font-semibold">Luminary</h1>
       {state.kind === "loading" && <p className="text-sm text-muted-foreground">Opening...</p>}
       {(state.kind === "unpaired" || state.kind === "pairing") && (
