@@ -4,5 +4,8 @@
 <dict>
 	<key>NSCameraUsageDescription</key>
 	<string>Luminary uses the camera only to scan the pairing code your computer shows.</string>
+	<!-- HTTPS through the OS only: exempt, so TestFlight asks no export questions per build. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 </dict>
 </plist>

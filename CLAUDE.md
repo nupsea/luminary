@@ -46,6 +46,7 @@ Prose versions in this repo have drifted before.
 | `make regen-api-types` | regenerate `frontend/src/types/api.ts` from the OpenAPI schema |
 | `make clean` | free :7820, :5173, :5174 — listeners only, SIGTERM first |
 | `make docker-stop` / `docker-down` | stop the compose stack / also remove containers + network (never volumes) |
+| `make phone-server` / `phone-server-stop` / `phone-apk` | try the phone app: scratch library on :7830 served on the tailnet; master's Android APK. `docs/phone-testing.md` |
 
 Ports: backend **7820**, frontend **5173**. Dev database: `<repo>/.luminary/luminary.db`.
 The bundled desktop app uses `~/Library/Application Support/sh.luminary.app/` instead.

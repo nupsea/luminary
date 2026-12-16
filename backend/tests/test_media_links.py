@@ -131,8 +131,10 @@ async def test_a_forged_link_is_refused(local, phone, tamper):
     device_id, bearer = await _pair(local)
     sig = await _link(phone, bearer, IMAGE)
     dev, exp, mac = sig.split(".")
+    # Always a different last character: an id that already ends in "0" made this no forgery.
+    other_id = device_id[:-1] + ("1" if device_id.endswith("0") else "0")
     forged = {
-        "device": f"{device_id[:-1]}0.{exp}.{mac}",
+        "device": f"{other_id}.{exp}.{mac}",
         "expiry": f"{dev}.{int(exp) - 1}.{mac}",
         "mac": f"{dev}.{exp}.{mac[:-2]}AA",
         "shape": f"{dev}.{exp}",
