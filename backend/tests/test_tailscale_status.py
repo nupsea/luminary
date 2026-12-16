@@ -1,0 +1,123 @@
+"""What Settings > Devices learns from Tailscale on this computer (#535): read only, and a
+machine without it, or with a hung daemon, simply gets no hint."""
+
+import json
+import sys
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+
+import app.services.remote_access as remote_access
+import app.services.tailscale_status as tailscale_status
+from app.main import app
+
+RUNNING = {
+    "BackendState": "Running",
+    "Self": {"DNSName": "Laptop.tail1234.ts.net."},
+    "CertDomains": ["laptop.tail1234.ts.net"],
+}
+SERVING_7820 = {
+    "Web": {"laptop.tail1234.ts.net:443": {"Handlers": {"/": {"Proxy": "http://127.0.0.1:7820"}}}}
+}
+
+
+def test_a_running_tailscale_gives_the_name_bare_and_lowercase():
+    state = tailscale_status.read_state(RUNNING, SERVING_7820, 7820)
+    assert state == tailscale_status.TailscaleState(
+        name="laptop.tail1234.ts.net", https_ready=True, serving=True
+    )
+
+
+@pytest.mark.parametrize(
+    "status",
+    [None, {}, {**RUNNING, "BackendState": "Stopped"}, {**RUNNING, "BackendState": "NeedsLogin"}],
+)
+def test_no_hint_unless_tailscale_is_running(status):
+    assert tailscale_status.read_state(status, SERVING_7820, 7820) is None
+
+
+def test_https_off_and_no_magicdns_name_are_reported_as_such():
+    state = tailscale_status.read_state(
+        {**RUNNING, "CertDomains": None, "Self": {"DNSName": "100.64.0.7"}}, None, 7820
+    )
+    assert state == tailscale_status.TailscaleState(name=None, https_ready=False, serving=False)
+
+
+@pytest.mark.parametrize(
+    ("config", "port", "serving"),
+    [
+        (SERVING_7820, 7820, True),
+        ({"Web": {"x:443": {"Handlers": {"/": {"Proxy": "http://localhost:7830"}}}}}, 7830, True),
+        (SERVING_7820, 7830, False),  # another port is not this app
+        ({}, 7820, False),
+    ],
+)
+def test_serving_means_forwarding_to_this_port(config, port, serving):
+    assert tailscale_status.forwards_to(config, port) is serving
+
+
+def _fake_cli(code: str) -> tuple[str, str, str]:
+    # argv becomes [python, -c, code, --json]: a real subprocess standing in for the CLI.
+    return sys.executable, "-c", code
+
+
+def test_the_cli_answer_is_read_from_a_real_subprocess():
+    cli, flag, code = _fake_cli(f"print({json.dumps(json.dumps(RUNNING))})")
+    assert tailscale_status._run_json(cli, flag, code) == RUNNING
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "import sys; sys.exit(1)",  # the daemon refused
+        "print('not json')",
+        "print('[1, 2]')",  # json, but not an object
+    ],
+)
+def test_a_failed_or_odd_answer_is_no_answer(code):
+    cli, flag, code = _fake_cli(code)
+    assert tailscale_status._run_json(cli, flag, code) is None
+
+
+def test_a_hung_cli_is_abandoned(monkeypatch):
+    monkeypatch.setattr(tailscale_status, "_TIMEOUT_S", 0.5)
+    cli, flag, code = _fake_cli("import time; time.sleep(5)")
+    assert tailscale_status._run_json(cli, flag, code) is None
+
+
+def test_no_cli_means_no_probe(monkeypatch):
+    monkeypatch.setattr(tailscale_status.shutil, "which", lambda name: None)
+    monkeypatch.setattr(tailscale_status, "_KNOWN_CLIS", ("/nonexistent/tailscale",))
+    assert tailscale_status._probe(7820) is None
+
+
+@pytest.fixture
+async def local(memory_db, monkeypatch):
+    monkeypatch.setattr(remote_access, "_phone_host", None)
+    monkeypatch.setattr(remote_access, "_env_hosts", lambda: frozenset())
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1:7820") as c:
+        yield c
+
+
+async def test_settings_get_the_name_and_what_is_missing(local, monkeypatch):
+    seen_ports = []
+
+    def probe(port):
+        seen_ports.append(port)
+        return tailscale_status.TailscaleState(
+            name="laptop.tail1234.ts.net", https_ready=False, serving=False
+        )
+
+    monkeypatch.setattr(tailscale_status, "_probe", probe)
+    body = (await local.get("/devices/remote")).json()
+    assert body["tailscale_name"] == "laptop.tail1234.ts.net"
+    assert body["https_ready"] is False and body["serving"] is False
+    assert seen_ports == [7820]  # the port this server answers on
+
+
+async def test_without_tailscale_the_hints_are_empty(local, monkeypatch):
+    monkeypatch.setattr(tailscale_status, "_probe", lambda port: None)
+    body = (await local.get("/devices/remote")).json()
+    assert (
+        body["tailscale_name"] is None and body["https_ready"] is None and body["serving"] is None
+    )
