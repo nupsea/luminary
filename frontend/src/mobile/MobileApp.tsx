@@ -121,7 +121,8 @@ function PairForm({
   return (
     <section className="flex flex-col gap-3">
       <p className="text-sm text-muted-foreground">
-        On your computer, open Settings &gt; Devices and choose Pair a device.
+        On your computer, open Settings &gt; Devices and choose Pair a device. Then scan the QR
+        code it shows.
       </p>
       <label className="flex flex-col gap-1 text-sm">
         This phone's name
@@ -130,14 +131,17 @@ function PairForm({
       <Button variant="primary" size="md" disabled={busy || !name.trim()} onClick={() => void scanCode()}>
         Scan the code
       </Button>
-      <p className="text-center text-xs text-muted-foreground">or type it</p>
+      {/* The labels match the computer's, so each value goes in the field of its name. */}
+      <p className="pt-2 text-sm text-muted-foreground">
+        Or type what your computer shows beside the QR code:
+      </p>
       <label className="flex flex-col gap-1 text-sm">
         Server address
         <Input
           inputMode="url"
           autoCapitalize="none"
           autoCorrect="off"
-          placeholder="https://mac.tail1234.ts.net"
+          placeholder="https://…ts.net"
           value={server}
           onChange={(e) => setServer(e.target.value)}
         />
