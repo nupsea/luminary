@@ -61,7 +61,8 @@ uploads a new build number, and TestFlight offers the newest.
 
 **Android.** `make phone-apk PHONE=<the phone's Tailscale machine name>` fetches master's APK
 and sends it by Taildrop; open it from the Tailscale notification and allow installing from
-Tailscale once. Without `PHONE` it only downloads (`.luminary/phone-test/apk`). Each CI runner
+Tailscale once. Taildrop reaches only a phone whose Tailscale is connected, and Android pauses
+it in the background: set Settings > Apps > Tailscale > Battery to Unrestricted. Without `PHONE` it only downloads (`.luminary/phone-test/apk`). Each CI runner
 signs debug builds with its own key, so uninstall the previous build before installing a newer one.
 
 **The Mac.** `make phone-server`, then open http://127.0.0.1:7830 > Settings > Devices >

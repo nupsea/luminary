@@ -148,6 +148,19 @@ apk() {
     echo "Android build from CI run $run: $file"
     if [ -n "${1:-}" ]; then
         TS="$(tailscale_cli)"
+        # Taildrop reaches only a connected phone; Android pauses Tailscale in the background.
+        "$TS" status --json | python3 -c '
+import json, sys
+want = sys.argv[1].lower()
+peers = (json.load(sys.stdin).get("Peer") or {}).values()
+match = [p for p in peers if want in (p.get("DNSName", "").split(".")[0].lower(), p.get("HostName", "").lower())]
+if not match:
+    names = ", ".join(sorted(p.get("DNSName", "").split(".")[0] for p in peers))
+    sys.exit(f"error: no device named {want} on your tailnet; devices: {names}")
+if not match[0].get("Online"):
+    sys.exit(f"error: {want} is offline on Tailscale. On the phone open Tailscale, make sure it says "
+             "Connected and keep it open, then run this again. So it stays on: Android Settings > Apps > "
+             "Tailscale > Battery > Unrestricted. The APK is also here: " + sys.argv[2])' "$1" "$file" || exit 1
         "$TS" file cp "$file" "$1:"
         echo "Sent to $1. On the phone, open it from the Tailscale notification or Downloads."
     else
