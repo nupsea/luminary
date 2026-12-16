@@ -71,9 +71,23 @@ export function DevicesSettings() {
         {code && (
           <div className="flex flex-wrap items-center gap-4">
             {code.server && <PairingQr invite={{ server: code.server, code: code.code }} />}
-            <div>
-              <p className="font-mono text-h3 font-semibold tracking-widest text-ink-1">{code.code}</p>
-              {code.server && <p className="font-mono text-caption text-ink-1">{code.server}</p>}
+            {/* The labels are the phone app's field names, so what to type where is plain. */}
+            <div className="flex flex-col gap-2">
+              {code.server && (
+                <p className="text-caption text-ink-2">
+                  On the phone, tap Scan the code and point it here, or type these two.
+                </p>
+              )}
+              {code.server && (
+                <div>
+                  <p className="text-caption text-ink-2">Server address</p>
+                  <p className="select-all font-mono text-ui text-ink-1">{code.server}</p>
+                </div>
+              )}
+              <div>
+                <p className="text-caption text-ink-2">Pairing code</p>
+                <p className="select-all font-mono text-h3 font-semibold tracking-widest text-ink-1">{code.code}</p>
+              </div>
               <p className="text-caption text-ink-2">
                 Use it before {new Date(code.expires_at).toLocaleTimeString()}. It works once.
               </p>
