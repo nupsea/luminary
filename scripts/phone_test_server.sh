@@ -68,8 +68,18 @@ start() {
     mkdir -p "$DATA"
 
     if [ "${SKIP_BUILD:-0}" != 1 ]; then
+        local fe="$REPO/frontend"
+        # `git pull` installs nothing, and a package the pull added fails the build. npm
+        # writes node_modules/.package-lock.json at each install, so an older one is stale.
+        if [ ! -f "$fe/node_modules/.package-lock.json" ] \
+            || [ "$fe/package-lock.json" -nt "$fe/node_modules/.package-lock.json" ]; then
+            echo "Installing the app's packages (package-lock.json changed since the last install)..."
+            (cd "$fe" && npm ci --no-audit --no-fund >"$DATA/npm.log" 2>&1) \
+                || { tail -30 "$DATA/npm.log" >&2; die "npm ci failed; the whole log is $DATA/npm.log"; }
+        fi
         echo "Building the app (production mode)..."
-        (cd "$REPO/frontend" && VITE_LUMINARY_MODE=public VITE_API_BASE=/api npm run build >/dev/null)
+        (cd "$fe" && VITE_LUMINARY_MODE=public VITE_API_BASE=/api npm run build >"$DATA/build.log" 2>&1) \
+            || { tail -30 "$DATA/build.log" >&2; die "the build failed; the whole log is $DATA/build.log"; }
     fi
 
     echo "Starting the server on $LOCAL with a scratch library..."
