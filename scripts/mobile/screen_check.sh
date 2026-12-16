@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Whether a screenshot of the phone app shows its first screen, read by OCR:
+#   screen_check.sh <screenshot.png>
+# Passes on the pairing screen's own button text; fails on a blank page, the shell's
+# "asset not found", or the keychain refusing to answer. Prints what it read either way.
+set -euo pipefail
+shot="$1"
+text="$(tesseract "$shot" - 2>/dev/null | tr -s '[:space:]' ' ')"
+echo "screen text: $text"
+for bad in "asset not found" "keychain could not be read"; do
+    if grep -qi "$bad" <<<"$text"; then
+        echo "FAIL: the screen says '$bad'" >&2
+        exit 1
+    fi
+done
+if ! grep -qi "scan the code" <<<"$text"; then
+    echo "FAIL: the pairing screen did not render" >&2
+    exit 1
+fi
+echo "PASS: the pairing screen rendered"

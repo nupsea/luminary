@@ -49,7 +49,7 @@ jobs:
           fi
           if [ "$GITHUB_REF" = refs/heads/master ] \
             || git diff --name-only origin/master...HEAD \
-              | grep -qE '^(src-tauri-mobile/|frontend/(src/mobile/|src/lib/|mobile\.html|vite\.config\.ts|package(-lock)?\.json)|\.github/workflows/ci\.yml$)'; then
+              | grep -qE '^(src-tauri-mobile/|scripts/mobile/|frontend/(src/mobile/|src/lib/|mobile\.html|vite\.config\.ts|package(-lock)?\.json)|\.github/workflows/ci\.yml$)'; then
             echo mobile=true >> "$GITHUB_OUTPUT"
           else
             echo mobile=false >> "$GITHUB_OUTPUT"
@@ -165,7 +165,7 @@ jobs:
           java-version: "17"
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android
+          targets: aarch64-linux-android, x86_64-linux-android
           components: rustfmt
       - uses: Swatinem/rust-cache@v2
         with:
@@ -184,13 +184,43 @@ jobs:
         run: cargo fmt --check
       # Through `npm run tauri` (src-tauri-mobile/package.json): the generated Gradle project
       # calls the CLI back the way it was started, from this crate's folder.
+      # arm64 for phones, x86_64 so the emulator below runs the same APK a phone installs.
       - name: Android debug build
         working-directory: src-tauri-mobile
         run: |
           export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
           npm run tauri -- android init --ci
-          npm run tauri -- android build --debug --apk --target aarch64
+          bash ../scripts/mobile/icons.sh android
+          npm run tauri -- android build --debug --apk --target aarch64 x86_64
           find gen/android -name '*.apk' -print | grep .
+      # A build that compiles can still open on a blank page ("asset not found"); only
+      # launching it shows that. The check reads the screen and needs the pairing screen.
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo apt-get install -y -qq tesseract-ocr >/dev/null
+      - name: Launch the app on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash scripts/mobile/launch_android.sh "$(find src-tauri-mobile/gen/android -name '*.apk' | head -1)" launch-evidence
+      - name: The packaged launcher icon, for review
+        if: always()
+        run: |
+          mkdir -p launch-evidence
+          apk="$(find src-tauri-mobile/gen/android -name '*.apk' | head -1)"
+          unzip -o -j "$apk" 'res/mipmap-xxxhdpi*/ic_launcher.png' -d launch-evidence || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: luminary-android-launch
+          path: launch-evidence
+          retention-days: 14
       # For trying the phone app (docs/phone-testing.md): `make phone-apk` fetches master's.
       # Debug-signed with this runner's own key, so a newer one installs only after the old
       # one is removed. Releases ship a release-signed APK instead.

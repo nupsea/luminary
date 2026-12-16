@@ -12,11 +12,16 @@ name: iOS TestFlight
 # `scripts/ios_signing.sh`: IOS_CERTIFICATE (Apple Distribution, .p12 base64),
 # IOS_CERTIFICATE_PASSWORD, and IOS_MOBILE_PROVISION (App Store Connect profile, base64).
 on:
-  # A change to the phone's shell gets the simulator build: CI otherwise compiles it for Android only.
+  # A change to the phone's shell or page gets the simulator build and launch check.
   pull_request:
     branches: ["master"]
     paths:
       - "src-tauri-mobile/**"
+      - "scripts/mobile/**"
+      - "frontend/src/mobile/**"
+      - "frontend/mobile.html"
+      - "frontend/vite.config.ts"
+      - "frontend/package.json"
       - ".github/workflows/ios-testflight.yml"
   workflow_dispatch:
     inputs:
@@ -81,7 +86,7 @@ jobs:
         working-directory: src-tauri-mobile
         run: |
           npm run tauri -- ios init --ci
-          npm run tauri -- icon ../src-tauri/icons/icon.png --ios-color '#ffffff'
+          bash ../scripts/mobile/icons.sh ios
 
       - name: Simulator build
         if: env.UPLOAD != 'true'
@@ -121,6 +126,23 @@ jobs:
           test "$(plutil -extract ITSAppUsesNonExemptEncryption raw "$plist")" = "false"
           plutil -extract CFBundleIdentifier raw "$plist"
           plutil -extract CFBundleVersion raw "$plist"
+
+      # A build that compiles can still open on a blank page; only launching it shows that.
+      - name: Launch the app on a simulator
+        if: env.UPLOAD != 'true'
+        working-directory: src-tauri-mobile
+        run: |
+          brew install --quiet tesseract
+          app="$(find gen/apple/build "$HOME/Library/Developer/Xcode/DerivedData" -name '*.app' -type d 2>/dev/null | grep -i iphonesimulator | head -1)"
+          bash ../scripts/mobile/launch_ios.sh "$app" ../launch-evidence
+
+      - uses: actions/upload-artifact@v4
+        if: always() && env.UPLOAD != 'true'
+        with:
+          name: luminary-ios-launch
+          path: launch-evidence
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Upload to TestFlight
         if: env.UPLOAD == 'true'

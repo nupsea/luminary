@@ -10,6 +10,12 @@ served at its `https://<name>.ts.net` address.
 | Android app | Every CI run on master keeps a debug APK (`luminary-android-debug`); `make phone-apk` fetches the latest one |
 | iPhone app | The manual **iOS TestFlight** workflow builds, signs and uploads to TestFlight |
 
+Before a build reaches a phone, CI launches it: the Android APK on an emulator (the same APK,
+built for arm64 and x86_64), the iPhone app on a simulator for every change to the phone's shell
+or page. `scripts/mobile/launch_*.sh` read the first screen by OCR and fail unless the pairing
+screen shows; `scripts/mobile/icons.sh` fails if the launcher icon is still Tauri's default. The
+screenshots and the packaged icon are kept as the `luminary-*-launch` artifacts.
+
 ## Once, for every phone
 
 1. [Tailscale admin console, DNS page](https://login.tailscale.com/admin/dns): MagicDNS on, and
