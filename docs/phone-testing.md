@@ -6,7 +6,7 @@ served at its `https://<name>.ts.net` address.
 
 | Piece | Where it comes from |
 |---|---|
-| Mac server | `make phone-server`: the production build on :7830 with a scratch library (`.luminary/phone-test`), served on the tailnet, Reach from your phone turned on |
+| Mac server | `make phone-server`: the production build on :7830, served on the tailnet, Reach from your phone turned on. A scratch library by default; `LIBRARY=dev` or `LIBRARY=desktop` serves yours |
 | Android app | Every CI run on master keeps a debug APK (`luminary-android-debug`); `make phone-apk` fetches the latest one |
 | iPhone app | The manual **iOS TestFlight** workflow builds, signs and uploads to TestFlight |
 
@@ -62,12 +62,31 @@ uploads a new build number, and TestFlight offers the newest.
 **Android.** `make phone-apk PHONE=<the phone's Tailscale machine name>` fetches master's APK
 and sends it by Taildrop; open it from the Tailscale notification and allow installing from
 Tailscale once. Taildrop reaches only a phone whose Tailscale is connected, and Android pauses
-it in the background: set Settings > Apps > Tailscale > Battery to Unrestricted. Without `PHONE` it only downloads (`.luminary/phone-test/apk`). Each CI runner
-signs debug builds with its own key, so uninstall the previous build before installing a newer one.
+it in the background: set Settings > Apps > Tailscale > Battery to Unrestricted. Without `PHONE`
+it only downloads (`.luminary/phone-server/apk`). Each CI runner signs debug builds with its own
+key, so uninstall the previous build before installing a newer one.
 
-**The Mac.** `make phone-server`, then open http://127.0.0.1:7830 > Settings > Devices >
-**Pair a device**. `make phone-server-stop` stops the server and its `tailscale serve`; the
-scratch library stays until you delete `.luminary/phone-test`.
+**The computer with your library.** On the computer whose library the phone should read:
+
+| Library | Command |
+|---|---|
+| An empty one, for trying pairing | `make phone-server` (kept in `.luminary/phone-test`) |
+| This checkout's, the one `make dev` uses | `make phone-server LIBRARY=dev` |
+| The desktop app's | `make phone-server LIBRARY=desktop` |
+
+A real library is refused while `make dev`, `make start` or the desktop app has it open: stop
+that first. Then open http://127.0.0.1:7830 > Settings > Devices > **Pair a device**.
+`make phone-server-stop` stops the server and its `tailscale serve`.
+
+**The server address** is that computer's Tailscale name, `https://<machine>.<tailnet>.ts.net`;
+Settings > Devices shows it under **Server address** beside the QR code, and scanning fills it
+in. It cannot be shorter: Tailscale's certificate covers only the full name. Both parts can be
+renamed in the Tailscale admin console (Machines > the computer > Edit machine name; DNS >
+Rename tailnet); afterwards Settings > Devices offers the new name.
+
+Settings > Devices reads Tailscale on that computer: it offers its name to turn on with one
+click, and says whether HTTPS certificates are on and whether `tailscale serve` forwards to the
+app, with the step that fixes each.
 
 ## What to test
 

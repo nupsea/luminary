@@ -11602,6 +11602,12 @@ export interface components {
             from_environment: string[];
             /** Port */
             port: number | null;
+            /** Tailscale Name */
+            tailscale_name?: string | null;
+            /** Https Ready */
+            https_ready?: boolean | null;
+            /** Serving */
+            serving?: boolean | null;
         };
         /** RemoteAccessUpdate */
         RemoteAccessUpdate: {

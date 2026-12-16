@@ -10,6 +10,7 @@ from starlette.responses import PlainTextResponse
 
 import app.services.devices as devices
 import app.services.remote_access as remote_access
+import app.services.tailscale_status as tailscale_status
 from app.exceptions import InvalidInput
 from app.main import app
 from app.runtime.request_auth import HostGuard, RequestAuthMiddleware
@@ -22,6 +23,8 @@ NAME = "mac.tail1234.ts.net"
 def _fresh_state(monkeypatch):
     monkeypatch.setattr(remote_access, "_phone_host", None)
     monkeypatch.setattr(remote_access, "_env_hosts", lambda: frozenset())
+    # Never the machine's own Tailscale: a test's answer must not depend on where it runs.
+    monkeypatch.setattr(tailscale_status, "_probe", lambda port: None)
     devices._active_code = None
     devices._attempts.clear()
     yield

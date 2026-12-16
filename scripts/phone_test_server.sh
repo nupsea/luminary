@@ -5,18 +5,33 @@
 #   scripts/phone_test_server.sh stop           # stop the server and its tailscale serve
 #   scripts/phone_test_server.sh apk [device]   # fetch master's Android build; send it by Taildrop
 #
-# A scratch library of its own (.luminary/phone-test), on its own port, so it never touches
-# your library or a dev server on 7820. Runs the production build (API under /api), the way
-# the desktop app serves it; `make luminary` serves the API at the root, where the phone app
-# does not look.
+# LIBRARY picks the library it serves:
+#   (unset)  a scratch library of its own (.luminary/phone-test)
+#   dev      this checkout's library (.luminary), the one `make dev` uses
+#   desktop  the desktop app's library (macOS: ~/Library/Application Support/sh.luminary.app)
+#   <path>   any library folder
+# A real library is refused while another Luminary has it open: two servers on one library
+# corrupt its indexes. Runs the production build (API under /api), the way the desktop app
+# serves it; `make dev` serves the API at the root, where the phone app does not look.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 PORT="${LUMINARY_PHONE_PORT:-7830}"
-DATA="$REPO/.luminary/phone-test"
-PID_FILE="$DATA/server.pid"
-LOG="$DATA/server.log"
+# This script's own files, never inside a library.
+RUN="$REPO/.luminary/phone-server"
+PID_FILE="$RUN/server.pid"
+LOG="$RUN/server.log"
 LOCAL="http://127.0.0.1:$PORT"
+
+library_dir() {
+    case "${LIBRARY:-}" in
+        "") echo "$REPO/.luminary/phone-test" ;;
+        dev) echo "$REPO/.luminary" ;;
+        desktop) echo "$HOME/Library/Application Support/sh.luminary.app" ;;
+        /*) echo "$LIBRARY" ;;
+        *) echo "error: LIBRARY is dev, desktop or an absolute path, not '$LIBRARY'" >&2; return 1 ;;
+    esac
+}
 
 die() { echo "error: $*" >&2; exit 1; }
 
@@ -54,10 +69,25 @@ check_serve_free() {
     fi
 }
 
+# Refuse a library another process has open: its database file is held by that server.
+check_library_free() {
+    local db="$1/luminary.db" holders
+    [ -f "$db" ] || return 0
+    # lsof exits 1 when a file is missing or unheld, which pipefail would turn into an exit.
+    holders="$({ lsof -t "$db" "$db-wal" 2>/dev/null || true; } | sort -u | tr '\n' ' ')"
+    [ -z "$holders" ] && return 0
+    echo "error: another Luminary has this library open:" >&2
+    for pid in $holders; do
+        echo "  pid $pid: $(ps -o command= -p "$pid" | cut -c1-120)" >&2
+    done
+    die "stop it first (make dev: Ctrl-C; the desktop app: quit it), then run this again"
+}
+
 start() {
     TS="$(tailscale_cli)"
-    local name
+    local name data
     name="$(ts_name)" || exit 1
+    data="$(library_dir)" || exit 1
     check_serve_free
     if [ -f "$PID_FILE" ] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
         die "already running (pid $(cat "$PID_FILE")); '$0 stop' first"
@@ -65,7 +95,11 @@ start() {
     if lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then
         die "port $PORT is in use; set LUMINARY_PHONE_PORT"
     fi
-    mkdir -p "$DATA"
+    if [ -n "${LIBRARY:-}" ]; then
+        [ -f "$data/luminary.db" ] || die "no library at $data (no luminary.db there)"
+        check_library_free "$data"
+    fi
+    mkdir -p "$RUN" "$data"
 
     if [ "${SKIP_BUILD:-0}" != 1 ]; then
         local fe="$REPO/frontend"
@@ -74,20 +108,24 @@ start() {
         if [ ! -f "$fe/node_modules/.package-lock.json" ] \
             || [ "$fe/package-lock.json" -nt "$fe/node_modules/.package-lock.json" ]; then
             echo "Installing the app's packages (package-lock.json changed since the last install)..."
-            (cd "$fe" && npm ci --no-audit --no-fund >"$DATA/npm.log" 2>&1) \
-                || { tail -30 "$DATA/npm.log" >&2; die "npm ci failed; the whole log is $DATA/npm.log"; }
+            (cd "$fe" && npm ci --no-audit --no-fund >"$RUN/npm.log" 2>&1) \
+                || { tail -30 "$RUN/npm.log" >&2; die "npm ci failed; the whole log is $RUN/npm.log"; }
         fi
         echo "Building the app (production mode)..."
-        (cd "$fe" && VITE_LUMINARY_MODE=public VITE_API_BASE=/api npm run build >"$DATA/build.log" 2>&1) \
-            || { tail -30 "$DATA/build.log" >&2; die "the build failed; the whole log is $DATA/build.log"; }
+        (cd "$fe" && VITE_LUMINARY_MODE=public VITE_API_BASE=/api npm run build >"$RUN/build.log" 2>&1) \
+            || { tail -30 "$RUN/build.log" >&2; die "the build failed; the whole log is $RUN/build.log"; }
     fi
 
-    echo "Starting the server on $LOCAL with a scratch library..."
-    # Pairing needs no model; offline keeps a first start from downloading any.
-    (cd "$REPO/backend" && DATA_DIR="$DATA" LUMINARY_MODE=public \
-        HF_HUB_OFFLINE="${HF_HUB_OFFLINE:-1}" TRANSFORMERS_OFFLINE="${TRANSFORMERS_OFFLINE:-1}" \
+    echo "Starting the server on $LOCAL with the library in $data..."
+    # The scratch library needs no model, and offline keeps its first start from fetching one.
+    # A real library uses the models it has, as it does under `make dev`.
+    local offline=0
+    [ -z "${LIBRARY:-}" ] && offline=1
+    (cd "$REPO/backend" && DATA_DIR="$data" LUMINARY_MODE=public \
+        HF_HUB_OFFLINE="${HF_HUB_OFFLINE:-$offline}" TRANSFORMERS_OFFLINE="${TRANSFORMERS_OFFLINE:-$offline}" \
         nohup uv run --no-sync uvicorn app.main:app --port "$PORT" >"$LOG" 2>&1 &
         echo $! >"$PID_FILE")
+    echo "$data" >"$RUN/library"
     local i=0
     until curl -sf --max-time 2 "$LOCAL/health" >/dev/null; do
         i=$((i + 1))
@@ -139,7 +177,14 @@ stop() {
         "$TS" serve --https=443 off >/dev/null
         echo "tailscale serve turned off."
     fi
-    echo "The scratch library stays in $DATA; delete that folder to start over."
+    local data
+    data="$(cat "$RUN/library" 2>/dev/null || true)"
+    rm -f "$RUN/library"
+    if [ "$data" = "$REPO/.luminary/phone-test" ]; then
+        echo "The scratch library stays in $data; delete that folder to start over."
+    elif [ -n "$data" ]; then
+        echo "Reach from your phone stays on in $data; turn it off in Settings > Devices if you like."
+    fi
 }
 
 apk() {
@@ -148,7 +193,7 @@ apk() {
     run="$(gh run list --workflow ci.yml --branch master --status success --limit 1 \
         --json databaseId -q '.[0].databaseId')"
     [ -n "$run" ] || die "no successful CI run on master yet"
-    out="$DATA/apk"
+    out="$RUN/apk"
     rm -rf "$out"
     mkdir -p "$out"
     gh run download "$run" -n luminary-android-debug -D "$out"

@@ -183,10 +183,10 @@ build:
 start:
 	bash scripts/start.sh
 
-# Trying the phone app against this Mac: a scratch library on :7830, served on the tailnet
-# with Reach from your phone turned on (docs/phone-testing.md).
+# The phone app against this computer: :7830, served on the tailnet with Reach from your phone
+# turned on (docs/phone-testing.md). A scratch library unless LIBRARY=dev|desktop|<path>.
 phone-server:
-	bash scripts/phone_test_server.sh start
+	LIBRARY="$(LIBRARY)" bash scripts/phone_test_server.sh start
 
 phone-server-stop:
 	bash scripts/phone_test_server.sh stop

@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from app.models import DeviceModel
 from app.repos.device_repo import DeviceRepo, get_device_repo
 from app.services import devices as device_service
-from app.services import remote_access
+from app.services import remote_access, tailscale_status
 
 router = APIRouter(prefix="/devices", tags=["devices"])
 
@@ -37,6 +37,13 @@ class RemoteAccessResponse(BaseModel):
     from_environment: list[str]
     # The port `tailscale serve` must forward to.
     port: int | None
+    # What Tailscale on this computer reports; all None when it is not installed or not running.
+    # This computer's ts.net name, offered so nobody has to look it up.
+    tailscale_name: str | None = None
+    # Whether the tailnet issues HTTPS certificates (admin console, DNS page).
+    https_ready: bool | None = None
+    # Whether `tailscale serve` already forwards to `port`.
+    serving: bool | None = None
 
 
 class RemoteAccessUpdate(BaseModel):
@@ -81,25 +88,30 @@ async def create_pairing_code() -> PairingCodeResponse:
     return PairingCodeResponse(code=code, expires_at=expires_at, server=server)
 
 
-def _remote_response(request: Request) -> RemoteAccessResponse:
+async def _remote_response(request: Request) -> RemoteAccessResponse:
     server = request.scope.get("server")
+    port = server[1] if server else None
+    tailscale = await tailscale_status.probe(port)
     return RemoteAccessResponse(
         host=remote_access.phone_host(),
         server=remote_access.phone_server(),
         from_environment=sorted(remote_access.remote_hosts() - {remote_access.phone_host()}),
-        port=server[1] if server else None,
+        port=port,
+        tailscale_name=tailscale.name if tailscale else None,
+        https_ready=tailscale.https_ready if tailscale else None,
+        serving=tailscale.serving if tailscale else None,
     )
 
 
 @router.get("/remote", response_model=RemoteAccessResponse)
 async def get_remote_access(request: Request) -> RemoteAccessResponse:
-    return _remote_response(request)
+    return await _remote_response(request)
 
 
 @router.put("/remote", response_model=RemoteAccessResponse)
 async def set_remote_access(req: RemoteAccessUpdate, request: Request) -> RemoteAccessResponse:
     await remote_access.set_phone_host(req.host)
-    return _remote_response(request)
+    return await _remote_response(request)
 
 
 @router.post("/pair", response_model=PairResponse, status_code=201)
