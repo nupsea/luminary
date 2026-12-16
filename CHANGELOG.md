@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **Reach the desktop app from your phone over Tailscale.** Settings > Devices takes this computer's `ts.net` name; until it is set nothing beyond this computer is answered. A pairing code then comes with a QR code of the address and the code, and the app keeps its port across launches so `tailscale serve` stays pointed at it (#535).
 - **Settings > Devices reads Tailscale on this computer.** It offers the computer's name to turn phone access on in one click, says whether HTTPS certificates are on and whether `tailscale serve` forwards to the app, and gives the step that fixes each (#535).
+- **A phone pairs with `make dev` too.** The phone app asks under `/api`, which only a production build served; `make dev` refused its pairing as "Requests from another machine need a paired device's token" and now answers `/api` as an alias (#535).
 - **The phone app pairs by scanning that QR code**, or by the address and code typed in, and keeps its token in the phone's keychain. The server answers CORS for the phone app's origins only; every request from it still needs the token (#535).
 
 ### Fixed

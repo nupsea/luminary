@@ -54,6 +54,7 @@ from app.database import get_session_factory
 from app.exceptions import Forbidden
 from app.library import use_library
 from app.repos.device_repo import DeviceRepo
+from app.runtime.api_alias import API_ALIAS
 from app.runtime.library_work import serve_library
 from app.services.devices import resolve_link, resolve_token
 from app.services.libraries import active_library
@@ -224,6 +225,7 @@ class RequestAuthMiddleware:
         app_origins: frozenset[str],
         pair_path: str,
         remote_needs_token: bool | Callable[[], bool] = False,
+        api_alias: bool = False,
     ) -> None:
         self.app = app
         # A callable is read per request: the phone's address is set while the app runs.
@@ -232,8 +234,10 @@ class RequestAuthMiddleware:
         )
         self.api_prefix = api_prefix
         self.app_origins = app_origins
-        # Reachable unpaired, or nothing could ever pair.
-        self.pair_path = pair_path
+        # Reachable unpaired, or nothing could ever pair. Under the /api alias too where
+        # `ApiPrefixAlias` answers it (full mode): the phone pairs there (`runtime/api_alias.py`).
+        aliased = {API_ALIAS + pair_path} if api_alias else set()
+        self.pair_paths = frozenset({pair_path, *aliased})
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] not in ("http", "websocket") or not self._guards(scope["path"]):
@@ -265,7 +269,7 @@ class RequestAuthMiddleware:
         presented = await self._presented(scope, headers)
         if presented is not None:
             return presented
-        if scope["path"] == self.pair_path:
+        if scope["path"] in self.pair_paths:
             return None, None
         if self._remote(scope):
             return None, _REMOTE

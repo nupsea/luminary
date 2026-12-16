@@ -199,3 +199,43 @@ async def test_cors_lets_the_phone_app_read_but_not_act_without_a_token(local):
     assert paired.status_code == 201
     bearer = {**origin, "Authorization": f"Bearer {paired.json()['token']}"}
     assert (await local.get("/health", headers=bearer)).status_code == 200
+
+
+@pytest.fixture
+async def tailnet_phone(memory_db):
+    """The phone app through tailscale serve to `make dev` (full mode, routes at the root):
+    beyond loopback, over TLS, from the app's origin, asking under /api as it always does."""
+    remote_access._phone_host = NAME
+    transport = ASGITransport(app=app, client=("100.64.0.7", 51000))
+    async with AsyncClient(
+        transport=transport, base_url=f"https://{NAME}", headers={"Origin": PHONE_APP}
+    ) as c:
+        yield c
+
+
+async def test_a_phone_pairs_with_make_dev_under_api(tailnet_phone):
+    """Was refused as a tokenless remote call: the pairing path is /devices/pair there."""
+    code, _ = devices.issue_pairing_code()
+    paired = await tailnet_phone.post("/api/devices/pair", json={"code": code, "name": "phone"})
+    assert paired.status_code == 201, paired.text
+
+    bearer = {"Authorization": f"Bearer {paired.json()['token']}"}
+    assert (await tailnet_phone.get("/api/health", headers=bearer)).status_code == 200
+    assert (await tailnet_phone.get("/api/health")).status_code == 401
+    # Only /api itself is the alias, not a path that merely starts with its letters.
+    assert (await tailnet_phone.get("/apihealth", headers=bearer)).status_code == 404
+
+
+async def test_a_media_link_is_checked_against_the_path_the_phone_asked_for(tailnet_phone):
+    code, _ = devices.issue_pairing_code()
+    paired = await tailnet_phone.post("/api/devices/pair", json={"code": code, "name": "phone"})
+    bearer = {"Authorization": f"Bearer {paired.json()['token']}"}
+    image = "/api/images/no-such-image/raw"
+    links = await tailnet_phone.post("/api/media-links", json={"paths": [image]}, headers=bearer)
+    assert links.status_code == 200, links.text
+    sig = links.json()["links"][0]["sig"]
+
+    # Admitted, and routed to the image route, which knows no such image.
+    assert (await tailnet_phone.get(image, params={"sig": sig})).status_code == 404
+    # Signed for the /api path, so the bare one is not opened by it.
+    assert (await tailnet_phone.get(image[4:], params={"sig": sig})).status_code == 401
