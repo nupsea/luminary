@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Another machine reaches Luminary only over HTTPS.** A request from beyond this computer that arrived over plain HTTP is refused before its token or pairing code is read; before, both crossed the network in clear. Serve it with `tailscale serve`. A server reached over plain HTTP on a LAN stops answering other machines (#535, I-87).
 - **Compose reaches your tailnet through a Tailscale container beside the app** (`make docker-run-tailscale`). The app shares its network, so the relay arrives from 127.0.0.1 and nothing is published or trusted more widely (#608).
 - **A paired device loads images, audio and files through ten-minute signed links** (`POST /media-links`), since a page cannot send its token for them. A link reads only its own path, and revoking the device voids it at once (#535, I-89).
+- **Dependencies with published advisories updated:** DOMPurify, React Router, cross-spawn, Vite, zod, filelock, soupsieve, multidict, Mako, Pygments, OpenTelemetry, and the Rust crates cookie, serde_json, tokio, url and rustix. Those left are listed under Known issues.
 
 ### Added
 - **Reach the desktop app from your phone over Tailscale.** Settings > Devices takes this computer's `ts.net` name; until it is set nothing beyond this computer is answered. A pairing code then comes with a QR code of the address and the code, and the app keeps its port across launches so `tailscale serve` stays pointed at it (#535).
