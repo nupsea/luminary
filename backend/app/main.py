@@ -64,6 +64,7 @@ from app.routers.setup import router as setup_router
 from app.routers.study import router as study_router
 from app.routers.summarize import router as summarize_router
 from app.routers.tags import router as tags_router
+from app.runtime.api_alias import ApiPrefixAlias
 from app.runtime.idempotency import prune_keys
 from app.runtime.library_work import serve_library, serving, stop_serving
 from app.runtime.request_auth import (
@@ -396,15 +397,20 @@ _mode = get_settings().LUMINARY_MODE
 # /study, /collections/:id, ...) never collide with router paths. full/test keep
 # routers at root, so no test paths change.
 _API_PREFIX = "/api" if _mode == "public" else ""
-# Innermost of the middlewares: Host is pinned and CORS preflights are answered
-# before a request is asked who it acts for. Both read the remote names per request:
-# the phone's address is set in Settings while the app runs (#535).
+# Full mode also answers under /api, where the phone app asks (#535). Innermost, so the
+# auth check below sees the path the phone sent, which its media links are signed for.
+if _mode == "full":
+    app.add_middleware(ApiPrefixAlias)
+# Host is pinned and CORS preflights are answered before a request is asked who it acts
+# for. Both read the remote names per request: the phone's address is set in Settings
+# while the app runs (#535).
 app.add_middleware(
     RequestAuthMiddleware,
     api_prefix=_API_PREFIX,
     app_origins=DEV_APP_ORIGINS if _mode == "full" else frozenset(),
     pair_path=f"{_API_PREFIX}/devices/pair",
     remote_needs_token=lambda: bool(remote_hosts()),
+    api_alias=_mode == "full",
 )
 
 # Load-bearing against DNS rebinding; widens only with a remote name set (#511).

@@ -66,17 +66,21 @@ it in the background: set Settings > Apps > Tailscale > Battery to Unrestricted.
 it only downloads (`.luminary/phone-server/apk`). Each CI runner signs debug builds with its own
 key, so uninstall the previous build before installing a newer one.
 
-**The computer with your library.** On the computer whose library the phone should read:
+**The computer with your library.** The phone pairs with whichever Luminary you open Settings
+in: the QR code and the address come from that one, and `tailscale serve` must forward to its
+port, which Settings > Devices names.
 
-| Library | Command |
-|---|---|
-| An empty one, for trying pairing | `make phone-server` (kept in `.luminary/phone-test`) |
-| This checkout's, the one `make dev` uses | `make phone-server LIBRARY=dev` |
-| The desktop app's | `make phone-server LIBRARY=desktop` |
+| Library | Run | Settings at |
+|---|---|---|
+| This checkout's, as you use it | `make dev` (the phone asks under /api, which `make dev` also answers) | http://localhost:5173 |
+| An empty one, for trying pairing | `make phone-server` (kept in `.luminary/phone-test`) | http://127.0.0.1:7830 |
+| This checkout's, as a production build | `make phone-server LIBRARY=dev` | http://127.0.0.1:7830 |
+| The desktop app's, before 0.21.0 ships it | `make phone-server LIBRARY=desktop` | http://127.0.0.1:7830 |
 
-A real library is refused while `make dev`, `make start` or the desktop app has it open: stop
-that first. Then open http://127.0.0.1:7830 > Settings > Devices > **Pair a device**.
-`make phone-server-stop` stops the server and its `tailscale serve`.
+`make phone-server` runs `tailscale serve` and turns on Reach from your phone itself; under
+`make dev`, Settings > Devices offers both steps. A real library is refused while `make dev`,
+`make start` or the desktop app has it open: stop that first. `make phone-server-stop` stops
+the server and its `tailscale serve`.
 
 **The server address** is that computer's Tailscale name, `https://<machine>.<tailnet>.ts.net`;
 Settings > Devices shows it under **Server address** beside the QR code, and scanning fills it

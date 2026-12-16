@@ -12,7 +12,8 @@
 #   <path>   any library folder
 # A real library is refused while another Luminary has it open: two servers on one library
 # corrupt its indexes. Runs the production build (API under /api), the way the desktop app
-# serves it; `make dev` serves the API at the root, where the phone app does not look.
+# serves it. `make dev` reaches a phone too (it answers /api as an alias); this is for the
+# production build, or a library `make dev` does not use.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
