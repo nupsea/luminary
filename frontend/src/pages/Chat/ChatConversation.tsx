@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { AlertTriangle, ArrowLeft, History, PanelLeft, PanelLeftClose, RefreshCw, Send, Settings, Sparkles, Trash2, WifiOff, X, Zap } from "lucide-react"
+import { AlertTriangle, ArrowLeft, History, PanelLeft, PanelLeftClose, PenLine, RefreshCw, Send, Settings, Sparkles, Trash2, WifiOff, X, Zap } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import { useBackNavigation } from "@/hooks/useBackNavigation"
@@ -42,7 +42,11 @@ import { cloudOverrideAllowed, effectiveDefaultModel, shouldClearPrivateModeOver
 import { apiFetch, apiGet, apiUrl } from "@/lib/apiClient"
 import { buildCitationTarget, targetToStateValue } from "@/lib/citation"
 
+import { drawSectionArm } from "@/lib/retentionApi"
+
 import { AnswerReceiptLine } from "./AnswerReceiptLine"
+import { AttemptFirstPanel } from "./AttemptFirstPanel"
+import { isHeld } from "./attemptFirst"
 import { beginTurn, endTurn, isTurnInFlight, useTurnInFlight } from "./turns"
 import { ChatEmptyState } from "./ChatEmptyState"
 import { DocumentScopeCombobox } from "./DocumentScopeCombobox"
@@ -80,6 +84,7 @@ export function ChatConversation({
   threadKey = PAGE_THREAD,
   pinnedDocumentId,
   onCitationInDocument,
+  readingSection,
 }: {
   variant?: "page" | "docked"
   threadKey?: string
@@ -87,6 +92,8 @@ export function ChatConversation({
   pinnedDocumentId?: string
   /** Answer a citation without routing. Returns whether it was handled here. */
   onCitationInDocument?: (c: SourceCitation) => boolean
+  /** The section the reader is reading; offers Study, where an answer can wait for an attempt. */
+  readingSection?: () => string | null
 } = {}) {
   const isPage = variant === "page"
   const activeDocumentId = useAppStore((s) => s.activeDocumentId)
@@ -148,6 +155,7 @@ export function ChatConversation({
   const [webEnabled, setWebEnabled] = useState(false)
   const [creativeEnabled, setCreativeEnabled] = useState(false)
   const [directEnabled, setDirectEnabled] = useState(false)
+  const [studyEnabled, setStudyEnabled] = useState(false)
   const [webCallsUsed, setWebCallsUsed] = useState(0)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -433,6 +441,25 @@ export function ChatConversation({
     ta.style.height = `${Math.min(ta.scrollHeight, 160)}px`
   }
 
+  /**
+   * In Study, whether this answer waits for the learner's attempt: the section's random arm
+   * decides (#629), so trying first can be measured against answering at once. A grounded answer
+   * only; an arm that cannot be drawn answers at once.
+   */
+  async function heldForAttempt(): Promise<boolean> {
+    const sectionId = studyEnabled && !directEnabled ? readingSection?.() : null
+    if (!sectionId) return false
+    try {
+      return (await drawSectionArm("attempt_first", sectionId)).arm === "on"
+    } catch {
+      return false
+    }
+  }
+
+  function revealAnswer(id: string) {
+    setMessages((m) => m.map((x) => (x.id === id ? { ...x, held: false } : x)))
+  }
+
   async function sendMessage(
     question: string,
     opts?: { reuseUserTurn?: boolean; suggested?: boolean },
@@ -489,6 +516,7 @@ export function ChatConversation({
       text: "",
       isStreaming: true,
       direct: directEnabled,
+      held: await heldForAttempt(),
     }
     // On retry the user turn is already in the thread and already persisted, so
     // reuse it -- re-adding would duplicate the question on the backend session.
@@ -898,7 +926,22 @@ export function ChatConversation({
         {!llmLoading && modelSelector && <div className="hidden sm:block">{modelSelector}</div>}
 
         <div className="ml-auto flex items-center justify-end gap-1.5 sm:gap-2">
-          {/* Below `sm` the two modes keep their icons; the label is for screen readers. */}
+          {readingSection && (
+            <Chip
+              selected={studyEnabled}
+              onClick={() => setStudyEnabled((prev) => !prev)}
+              tip={
+                studyEnabled
+                  ? "Study is on: in half the sections, chosen at random, you answer first. Luminary measures whether it helps you remember."
+                  : "Study: try your own answer before seeing Lumen's, in half the sections."
+              }
+              className="max-sm:px-2.5"
+            >
+              <PenLine />
+              <span className="max-sm:sr-only">Study</span>
+            </Chip>
+          )}
+          {/* Below `sm` the modes keep their icons; the label is for screen readers. */}
           <Chip
             selected={directEnabled}
             onClick={() => setDirectEnabled((prev) => !prev)}
@@ -1026,6 +1069,9 @@ export function ChatConversation({
                         : "min-w-0 max-w-full rounded-xl rounded-tl-sm border border-hairline bg-raised text-ink-1 sm:max-w-[80%]"
                       }`}
                   >
+                    {isHeld(msg) ? (
+                      <AttemptFirstPanel msg={msg} onReveal={() => revealAnswer(msg.id)} />
+                    ) : (<>
                     {msg.notice && msg.role === "assistant" && (
                       <div className="mb-2 flex items-center gap-1.5 rounded-md border border-caution/40 bg-caution-soft px-2.5 py-1.5 text-caption text-caution-fg">
                         <WifiOff size={12} className="shrink-0" />
@@ -1191,6 +1237,7 @@ export function ChatConversation({
                         ))}
                       </div>
                     )}
+                    </>)}
                   </div>
                 </div>
               )

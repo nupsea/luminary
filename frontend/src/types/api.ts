@@ -5181,6 +5181,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/study/retention/{feature}/sections/{section_id}/arm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Section Arm
+         * @description The section's arm for a feature that applies section by section, drawn the first time.
+         */
+        post: operations["section_arm_study_retention__feature__sections__section_id__arm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/search": {
         parameters: {
             query?: never;
@@ -11945,6 +11965,14 @@ export interface components {
             relevance_score: number;
             /** Global Rank */
             global_rank: number;
+        };
+        /** SectionArmResponse */
+        SectionArmResponse: {
+            /**
+             * Arm
+             * @enum {string}
+             */
+            arm: "on" | "off";
         };
         /** SectionContentItem */
         SectionContentItem: {
@@ -21866,6 +21894,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RetentionComparison"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    section_arm_study_retention__feature__sections__section_id__arm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feature: string;
+                section_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SectionArmResponse"];
                 };
             };
             /** @description Validation Error */

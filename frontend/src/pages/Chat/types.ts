@@ -102,6 +102,8 @@ export interface ChatMessage {
   /** Why it failed, from the server; "model_missing" offers the model choice in place. */
   errorReason?: string
   failedQuestion?: string
+  /** Waiting behind the learner's own attempt (attempt first, #629) until they reveal it. */
+  held?: boolean
 }
 
 
