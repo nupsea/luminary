@@ -27,6 +27,15 @@ describe("MarkdownRenderer image resolution", () => {
     expect(html).toContain(`src="${API_BASE}/images/local/doc-456/art.png"`)
   })
 
+  it("keeps a blob: image source, and still blanks a blob: link and a javascript: image", () => {
+    const md = "![Saved](blob:tauri://localhost/abc) [link](blob:tauri://localhost/abc) ![Bad](javascript:alert(1))"
+    const html = renderToStaticMarkup(<MarkdownRenderer>{md}</MarkdownRenderer>)
+
+    expect(html).toContain('src="blob:tauri://localhost/abc"')
+    expect(html).toContain('<a href="">link</a>')
+    expect(html).not.toContain("javascript:")
+  })
+
   it("renders mathematical formulas with KaTeX", () => {
     const md = "$$\n\\text{Attention}(Q, K, V) = \\text{softmax}\\left(\\frac{Q K^T}{\\sqrt{d_k}}\\right) V \\tag{1}\n$$"
     const html = renderToStaticMarkup(<MarkdownRenderer>{md}</MarkdownRenderer>)

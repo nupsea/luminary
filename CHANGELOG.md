@@ -7,7 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- **The phone reads your library, and keeps what you open for reading offline.** The list follows the computer's changes; a document's text is saved on the phone the first time you open it and re-checked by ETag after that. A revoked phone deletes everything it saved. Images follow in the next step (#454).
+- **The phone reads your library, and keeps what you open for reading offline.** The list follows the computer's changes; a document's text is saved on the phone the first time you open it and re-checked by ETag after that. A revoked phone deletes everything it saved (#454).
+- **A document's images read offline too.** Images the text names are saved with it, and the reader says when one could not be (#454).
 
 ## [0.21.0] - 2026-12-17
 
