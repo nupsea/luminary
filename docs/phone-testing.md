@@ -98,14 +98,17 @@ app, with the step that fixes each.
 |---|---|---|
 | 1 | Phone browser: `https://<name>/api/health` | A valid certificate, then a JSON 401 asking for a paired device's token |
 | 2 | Mac: **Pair a device** | A QR code, the code as text and `https://<name>`; the code lasts 5 minutes |
-| 3 | Phone app: name it, **Scan the code**, allow the camera | "Paired with `<name>`", then "Luminary `<version>` answers." |
+| 3 | Phone app: name it, **Scan the code**, allow the camera | The library's documents, and "Paired with `<name>`" at the foot |
 | 4 | Mac: the device list | The phone is listed; "last seen" moves |
 | 5 | Force-quit and reopen the phone app | Still paired: the token came back from the keychain or keystore |
 | 6 | Phone: **Forget this server** > **Keep**, then **Forget this server** > **Forget** | Keep changes nothing; Forget returns to pairing |
 | 7 | Mac: **Show a new code**; phone: type address and code, **Pair** | Pairs; lowercase or no dash also works |
-| 8 | Mac: **Revoke…** > **Revoke**; reopen the phone app | "This phone's pairing was revoked. Forget it, then pair again." |
-| 9 | Pair again; Mac: **Turn off** under Reach from your phone; reopen the phone app | An error: the server no longer answers to the name |
+| 8 | Mac: **Revoke…** > **Revoke**; reopen the phone app | "This phone's pairing was revoked, and what it saved is gone. Forget it, then pair again."; no document is marked "on this phone" |
+| 9 | Pair again; Mac: **Turn off** under Reach from your phone; reopen the phone app | An error with **Retry**: the server no longer answers to the name |
 | 10 | Type a code more than 5 minutes old | Pairing fails with a message |
 | 11 | Fresh install, **Scan the code**, deny the camera | "Luminary needs the camera to scan the code. You can type it instead." |
+| 12 | Phone: open a long document, then go back | It reads section by section; the list now marks it "on this phone" |
+| 13 | Airplane mode on; reopen the phone app | "Offline. Documents you opened before still read."; the saved document opens; one never opened cannot be tapped |
+| 14 | Airplane mode off; Mac: add a document; phone: **Retry** or reopen | The new document appears without re-pairing |
 
 Report each row's result, the text of any unexpected error, and the phone model and OS version.
