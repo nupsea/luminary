@@ -14,6 +14,8 @@
   "npm": {
     "@excalidraw/excalidraw": "excalidraw.txt",
     "@radix-ui/*": "radix-ui-primitives.txt",
+    "fastdom": "fastdom.txt",
+    "strictdom": "strictdom.txt",
     "react-remove-scroll-bar": "react-remove-scroll-bar.txt",
     "rehype-katex": "remark-math.txt",
     "remark-math": "remark-math.txt",
