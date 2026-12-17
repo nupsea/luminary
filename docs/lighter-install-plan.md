@@ -335,5 +335,5 @@ runs under `scripts/capped_run.sh`, which kills the process tree past `MEM_CAP_G
 
 ## Out of scope
 
-Multilingual embedder (0.22.0), quantized encoders (0.17.0's rail), bundling model weights, Windows and
+Multilingual embedder (0.23.0), quantized encoders (0.17.0's rail), bundling model weights, Windows and
 Linux arm64, `.msi`.
