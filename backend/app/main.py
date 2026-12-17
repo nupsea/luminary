@@ -57,6 +57,7 @@ from app.routers.qa import router as qa_router
 from app.routers.quiz import router as quiz_router
 from app.routers.reading import router as reading_router
 from app.routers.references import router as references_router
+from app.routers.retention import router as retention_router
 from app.routers.search import router as search_router
 from app.routers.sections import router as sections_router
 from app.routers.settings import router as settings_router
@@ -463,6 +464,7 @@ ROUTER_REGISTRY = {
     "quiz": quiz_router,
     "reading": reading_router,
     "references": references_router,
+    "retention": retention_router,
     "search": search_router,
     "sections": sections_router,
     "settings": settings_router,

@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Study features are judged by what you remember a day later.** Each section is put at random in a feature's "on" or "off" arm, and `GET /study/retention/{feature}` compares recall at the first review a day or more after a card was first seen, with no number below 30 cards per arm; `GET /study/retention/check` shows whether the comparison finds effects where none exist (#627).
+
 ## [0.21.0] - 2026-12-17
 
 Mobile phase 1, step one: a phone pairs with the desktop over Tailscale.
