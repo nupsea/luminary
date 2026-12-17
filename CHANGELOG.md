@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-17
+
+Mobile phase 1, step one: a phone pairs with the desktop over Tailscale.
+
 ### Security
 - **Another machine reaches Luminary only over HTTPS.** A request from beyond this computer that arrived over plain HTTP is refused before its token or pairing code is read; before, both crossed the network in clear. Serve it with `tailscale serve`. A server reached over plain HTTP on a LAN stops answering other machines (#535, I-87).
 - **Compose reaches your tailnet through a Tailscale container beside the app** (`make docker-run-tailscale`). The app shares its network, so the relay arrives from 127.0.0.1 and nothing is published or trusted more widely (#608).
@@ -20,6 +24,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **Bold text in a web article no longer shows as literal asterisks in the reader.** Adjacent bold runs, spaces inside a bold run, and quotes inside one against a word were written as Markdown that does not open emphasis; a page imported before keeps the old text until it is re-imported (#610, I-88).
+
+### Known issues
+- **The phone app pairs and shows the desktop's version, nothing more yet**, and is not among the release downloads: Android builds come from CI, the iPhone through TestFlight (`docs/phone-testing.md`). Reading cached documents is 0.21.1 (#454), notes written offline 0.21.2 (#455).
+- **Advisories with no fix to take:** orjson has no fixed release (it is reached only through LangChain and LangGraph internals, not request parsing); lxml-html-clean's sanitizer bypass needs justext 5 (it is used only to extract plain text); KaTeX's fix is a breaking release, and applies only where a prototype is already polluted; several Rust crates under Tauri are marked unmaintained.
+- **Open security follow-ups from 0.19.0's review** (#560, #561, #562), and the Windows CI worker exit (#211, #476), as in 0.20.0.
+
+### Not exercised in this release
+- The iPhone app on a real iPhone: it builds and opens on a simulator in CI, and the TestFlight upload has not run.
+- Pairing was checked on a Moto G (Android) against `make dev` over a real tailnet: scan, keystore across restarts, Forget, typed codes, revoke, turning phone access off, an expired code. The bundled desktop app's own pairing over a real tailnet was not.
 
 ## [0.20.0] - 2026-12-04
 
