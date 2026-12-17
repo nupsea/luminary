@@ -75,7 +75,7 @@ port, which Settings > Devices names.
 | This checkout's, as you use it | `make dev` (the phone asks under /api, which `make dev` also answers) | http://localhost:5173 |
 | An empty one, for trying pairing | `make phone-server` (kept in `.luminary/phone-test`) | http://127.0.0.1:7830 |
 | This checkout's, as a production build | `make phone-server LIBRARY=dev` | http://127.0.0.1:7830 |
-| The desktop app's, before 0.21.0 ships it | `make phone-server LIBRARY=desktop` | http://127.0.0.1:7830 |
+| The desktop app's, served by this checkout | `make phone-server LIBRARY=desktop` | http://127.0.0.1:7830 |
 
 `make phone-server` runs `tailscale serve` and turns on Reach from your phone itself; under
 `make dev`, Settings > Devices offers both steps. A real library is refused while `make dev`,
