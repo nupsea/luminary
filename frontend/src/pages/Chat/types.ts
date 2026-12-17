@@ -47,15 +47,7 @@ export interface TransparencyInfo {
 
 export type Confidence = "high" | "medium" | "low"
 
-export interface QuizCardData {
-  type: "quiz_question"
-  question: string
-  context_hint: string
-  document_id: string
-  error?: string
-}
-
-export type AnyCardData = GapCardData | QuizCardData | TeachBackCardData
+export type AnyCardData = GapCardData | TeachBackCardData
 
 // What the answer cost and what left the machine. The Settings routing table says
 // where work runs in general; this says what happened for this answer, which is the

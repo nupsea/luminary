@@ -241,7 +241,6 @@ IntentType = Literal[
     "exploratory",
     "notes",
     "notes_gap",
-    "socratic",
     "teach_back",
 ]
 

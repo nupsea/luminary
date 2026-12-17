@@ -59,11 +59,6 @@ from app.runtime.chat_nodes.search import (
     _fetch_section_summaries,  # noqa: F401  re-exported for back-compat
     search_node,  # noqa: F401  re-exported for back-compat
 )
-from app.runtime.chat_nodes.socratic import (
-    _TEACH_BACK_SYSTEM,  # noqa: F401  re-exported for back-compat
-    socratic_node,  # noqa: F401  re-exported for back-compat
-    teach_back_node,  # noqa: F401  re-exported for back-compat
-)
 from app.runtime.chat_nodes.summary import (
     _fetch_all_doc_executive_summaries,  # noqa: F401  re-exported for back-compat
     _fetch_library_executive_summary,  # noqa: F401  re-exported for back-compat
@@ -76,6 +71,10 @@ from app.runtime.chat_nodes.synthesize import (
     _fetch_doc_titles_for_chunks,  # noqa: F401  re-exported for back-compat
     _fetch_section_ids_and_pages_for_chunks,  # noqa: F401  re-exported for back-compat
     synthesize_node,  # noqa: F401  re-exported for back-compat
+)
+from app.runtime.chat_nodes.teach_back import (
+    _TEACH_BACK_SYSTEM,  # noqa: F401  re-exported for back-compat
+    teach_back_node,  # noqa: F401  re-exported for back-compat
 )
 from app.services.intent import (
     LLM_FALLBACK_BELOW,
@@ -184,8 +183,6 @@ def _strategy_for(intent: str, scope: str) -> str:
         return "direct_node"
     if intent == "teach_back":
         return "teach_back_node"
-    if intent == "socratic":
-        return "socratic_node"
     if intent == "notes_gap":
         return "notes_gap_node"
     if intent == "notes":
@@ -347,8 +344,8 @@ def _route_after_strategy(state: ChatState) -> str:
 # re-exported above for back-compat.
 
 
-# socratic_node + teach_back_node live in chat_nodes/socratic.py and are
-# re-exported above for back-compat.
+# teach_back_node lives in chat_nodes/teach_back.py and is re-exported above
+# for back-compat.
 
 
 # synthesize_node lives in chat_nodes/synthesize.py and is re-exported
@@ -374,7 +371,6 @@ def build_chat_graph() -> StateGraph:
     g.add_node("direct_node", direct_node)
     g.add_node("notes_node", notes_node)
     g.add_node("notes_gap_node", notes_gap_node)
-    g.add_node("socratic_node", socratic_node)
     g.add_node("teach_back_node", teach_back_node)
     g.add_node("summary_node", summary_node)
     g.add_node("search_node", search_node)
@@ -393,7 +389,6 @@ def build_chat_graph() -> StateGraph:
         {
             "direct_node": "direct_node",
             "teach_back_node": "teach_back_node",
-            "socratic_node": "socratic_node",
             "notes_gap_node": "notes_gap_node",
             "notes_node": "notes_node",
             "summary_node": "summary_node",
@@ -417,7 +412,6 @@ def build_chat_graph() -> StateGraph:
     # card and direct nodes route to END -- skip synthesize/confidence retry
     g.add_edge("direct_node", END)
     g.add_edge("teach_back_node", END)
-    g.add_edge("socratic_node", END)
     g.add_edge("notes_gap_node", END)
     g.add_edge("notes_node", "synthesize_node")
     g.add_edge("comparative_node", "synthesize_node")

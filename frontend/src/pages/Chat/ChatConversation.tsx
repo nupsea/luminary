@@ -26,7 +26,6 @@ import type { SourceCitation } from "@/components/SourceCitationChips"
 import { GapResultCard } from "@/components/GapResultCard"
 import { InstallComponentButton } from "@/components/setup/InstallComponentButton"
 import type { GapCardData } from "@/components/GapResultCard"
-import { QuizQuestionCard } from "@/components/QuizQuestionCard"
 import { VoiceRecordButton } from "@/components/VoiceRecordButton"
 import { TeachBackResultCard } from "@/components/TeachBackResultCard"
 import type { TeachBackCardData } from "@/components/TeachBackResultCard"
@@ -60,7 +59,6 @@ import type {
   ChatMessage,
   Citation,
   Confidence,
-  QuizCardData,
   TransparencyInfo,
   WebSearchSettings,
   WebSource,
@@ -1079,15 +1077,7 @@ export function ChatConversation({
                       </div>
                     )}
                     {msg.type === "card" && msg.cardData !== undefined ? (
-                      msg.cardData.type === "quiz_question" ? (
-                        <QuizQuestionCard
-                          question={(msg.cardData as QuizCardData).question}
-                          contextHint={(msg.cardData as QuizCardData).context_hint}
-                          documentId={(msg.cardData as QuizCardData).document_id}
-                          error={(msg.cardData as QuizCardData).error}
-                          onSubmit={sendMessage}
-                        />
-                      ) : msg.cardData.type === "teach_back_result" ? (
+                      msg.cardData.type === "teach_back_result" ? (
                         <TeachBackResultCard data={msg.cardData as TeachBackCardData} />
                       ) : msg.cardData.type === "gap_result" ? (
                         <GapResultCard data={msg.cardData as GapCardData} documentId={effectiveDocId ?? undefined} />
