@@ -243,6 +243,20 @@ def draw(
     return drawn
 
 
+async def chapter_with_cards(
+    document_id: str, chapter_id: str, session: AsyncSession
+) -> tuple[Chapter | None, list[FlashcardModel]]:
+    """The chapter as detected now (None for an id it no longer has), and its cards under
+    every id they were stored by."""
+    repo = FlashcardRepo(session)
+    doc = await DocumentRepo(session).get_or_404(document_id)
+    chapters = await chapters_for_document(document_id, doc.title, session)
+    chapter = next((c for c in chapters if c.id == chapter_id), None)
+    stored = await repo.chapter_counts(document_id)
+    ids = [i for i, home in stored_home(chapters, set(stored)).items() if home == chapter_id]
+    return chapter, await repo.list_for_chapter(document_id, ids or [chapter_id])
+
+
 async def practise_chapter(
     document_id: str,
     chapter_id: str,
@@ -255,15 +269,11 @@ async def practise_chapter(
     Only drawn cards are admitted: the rest stay held, so the chapter still shows them as new
     and the next practice draws them first.
     """
-    repo = FlashcardRepo(session)
-    doc = await DocumentRepo(session).get_or_404(document_id)
-    chapters = await chapters_for_document(document_id, doc.title, session)
-    stored = await repo.chapter_counts(document_id)
-    ids = [i for i, home in stored_home(chapters, set(stored)).items() if home == chapter_id]
-    cards = await repo.list_for_chapter(document_id, ids or [chapter_id])
+    _, cards = await chapter_with_cards(document_id, chapter_id, session)
     if not cards:
         raise NotFound(f"No cards for chapter {chapter_id}")
     drawn = draw(cards, count, rng or random.Random())  # noqa: S311
+    repo = FlashcardRepo(session)
     await repo.release_held([c.id for c in drawn])
     for card in drawn:
         await session.refresh(card)
