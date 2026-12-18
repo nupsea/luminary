@@ -125,6 +125,12 @@ export function noteShortcutSections(isMac: boolean, surface: ShortcutSurface): 
         ...(surface === "page"
           ? [{ keys: [MOD, "E"], description: "Toggle reading / editing view" }]
           : []),
+        {
+          keys: [MOD, "F"],
+          description: "Find and replace",
+          detail: `${MOD} + G for the next match, Esc to close`,
+          binding: "Mod-f",
+        },
         { keys: [MOD, "S"], description: "Save now", detail: "Notes also autosave as you type" },
         { keys: [MOD, "/"], description: "Show or hide these shortcuts", binding: "Mod-/" },
       ],
