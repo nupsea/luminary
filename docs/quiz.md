@@ -5,7 +5,8 @@ A quiz written from the learner's own documents: single-answer (radio) and multi
 free-recall questions answered in the learner's own words (Recall, below). Backend only. **Multiple
 choice is written only in Cloud mode**: `POST /study/quizzes` answers 409 naming the engine mode in
 `private` and `hybrid` (`quiz_service.QUIZ_MODES`), because no on-device writer met the review bar
-(Measured, below). Recall runs in every mode. No screen ships yet.
+(Measured, below). Recall runs in every mode. The only screen is a chapter's recall quiz in the
+reader (`components/reader/RecallQuiz.tsx`); multiple choice has none.
 
 Code lives in `services/quiz_builder.py` (writing items), `quiz_material.py` (passages and key
 sentences, pure), `quiz_parsers.py` (the structural gates), `quiz_nli.py` (entailment),
@@ -129,7 +130,11 @@ it has no wall to hit: nothing that tempts and could be true.
   miss resets a tied card as any miss does (I-84).
 - **Only on sections drawn on:** retention is the evidence (`metrics.md`), so a recall quiz draws
   every section in its scope into the `free_recall` arm, once, and asks only in those drawn on. A
-  scope drawn off whole ends in an error that says so.
+  scope drawn off whole ends in an error that says so. `held_out_sections` counts the ones drawn
+  off, and the screen says why they are not asked about.
+- **Screen:** "Quiz me" in a chapter's Practice panel asks 5 questions (fewer when sections are
+  held out): an answer, then the verdict, what was right, missing and contradicted, and the
+  reference answer with its quote.
 
 ## Scoring and the learner record
 

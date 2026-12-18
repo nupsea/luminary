@@ -11465,6 +11465,11 @@ export interface components {
             /** Questions */
             questions: components["schemas"]["QuizQuestion"][];
             results?: components["schemas"]["QuizResults"] | null;
+            /**
+             * Held Out Sections
+             * @default 0
+             */
+            held_out_sections: number;
         };
         /** QuizResults */
         QuizResults: {

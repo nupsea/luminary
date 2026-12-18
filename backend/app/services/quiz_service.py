@@ -410,6 +410,7 @@ async def view(session: AsyncSession, quiz_id: str) -> QuizResponse:
             for q in questions
         ],
         results=results,
+        held_out_sections=await quiz_recall.held_out(session, quiz),
     )
 
 

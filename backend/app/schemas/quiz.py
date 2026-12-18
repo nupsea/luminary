@@ -123,6 +123,8 @@ class QuizResponse(BaseModel):
     completed_at: datetime | None
     questions: list[QuizQuestion]
     results: QuizResults | None = None
+    # Recall: sections in scope drawn off for the free_recall comparison, which it never asks about.
+    held_out_sections: int = 0
 
 
 class QuizAnswerRequest(BaseModel):

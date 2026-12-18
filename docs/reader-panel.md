@@ -108,6 +108,10 @@ at mount.
 Practice opens on the deck for what is being read (what is here, what is due), with `CardGenerator`
 below it. `ExplanationPanel`, `PracticePanel` and `FeynmanPanel` are faces, not modals.
 
+- A chapter's panel also offers "Quiz me" (`RecallQuiz`, #630): new questions answered in the
+  learner's own words, graded against the passage, in only the sections drawn on (`quiz.md`,
+  Recall). The answer is not listed until the learner commits, as with a card.
+
 - **The answer is not rendered until the learner commits**: a three-point confidence prediction or a
   typed explanation. Hidden behind a class, it could be read ahead.
 - Revealing moves the reading pane to the card's section. Only `GET /study/due` joins a section onto

@@ -222,6 +222,7 @@ async def test_a_section_drawn_off_is_never_asked_about(library, stub, private_m
     by_heading = {s.id: s.heading for s in library["sections"]}
     asked = {by_heading[q["section_id"]] for q in quiz["questions"]}
     assert asked and asked <= {"Replication", "Consistency"}
+    assert quiz["held_out_sections"] == 2
 
 
 @pytest.mark.asyncio
