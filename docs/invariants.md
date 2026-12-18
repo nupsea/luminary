@@ -71,6 +71,14 @@ An empty heading means the source gave none; only the contents panel derives a l
 (`sectionTitle()`). Empty-bodied sections are dropped. `tests/test_universal_parser.py` and
 `sectionTitle.test.ts` fail CI if a heading is invented.
 
+**I-90. A Markdown file's headings divide it, and its fenced blocks reach the reader as written.**
+Structure is otherwise inferred from line shape, and a quiz of twenty numbered questions counts up
+more regularly than headings do: it won, and cut the document at its list items. So three or more
+authored headings win outright, read from the whole file. A section body is source lines, never text
+rebuilt from parsed inline tokens, which hold no fence, list marker or table rule: that rebuild
+dropped every Mermaid diagram from a file with fewer headings. Lines inside a fence are not scrape
+furniture however often they recur. `tests/test_markdown_import.py` fails CI on any of the three.
+
 **I-67. Injected HTML is one `{__html}` object per string, never an object literal in JSX.**
 React 19 compares `dangerouslySetInnerHTML` by identity and assigns `innerHTML` whenever the object
 is new, so an inline literal re-parses the markup on every render: the EPUB reader rewrote a 4.5 MB

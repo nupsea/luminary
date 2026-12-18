@@ -113,12 +113,74 @@ def is_speaker_label(line: str, next_line: str) -> bool:
     return bool(next_line.strip()) and _SPEAKER_LABEL.fullmatch(line) is not None
 
 
+# A Markdown code fence: ``` or ~~~, indented at most three spaces.
+_MD_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$", re.M)
+
+
+def fenced_spans(text: str, *, closed_only: bool = False) -> list[tuple[int, int]]:
+    """[start, end) of each fenced code block, by CommonMark's rules.
+
+    A fence closes on the same character, at least as long, with nothing after it; one never
+    closed runs to the end of the text, or is left out when `closed_only`.
+    """
+    spans: list[tuple[int, int]] = []
+    opened: re.Match[str] | None = None
+    for m in _MD_FENCE.finditer(text):
+        fence, rest = m.group(1), m.group(2)
+        if opened is None:
+            opened = m
+        elif (
+            fence[0] == opened.group(1)[0]
+            and len(fence) >= len(opened.group(1))
+            and not rest.strip()
+        ):
+            spans.append((opened.start(), m.end()))
+            opened = None
+    if opened is not None and not closed_only:
+        spans.append((opened.start(), len(text)))
+    return spans
+
+
+def _fenced_lines(lines: list[str]) -> set[int]:
+    """Indexes of the lines inside a closed fence. A stray fence protects nothing."""
+    text = "\n".join(lines)
+    fenced: set[int] = set()
+    line = seen = 0
+    for start, end in fenced_spans(text, closed_only=True):
+        first = line + text.count("\n", seen, start)
+        line, seen = first + text.count("\n", start, end), end
+        fenced.update(range(first, line + 1))
+    return fenced
+
+
 def _has_page_nav(lines: list[str]) -> bool:
     stripped = [ln.strip() for ln in lines]
     footers = sum(
         tuple(stripped[i : i + 3]) == _NAV_FOOTER for i in range(len(stripped) - 2)
     )
     return footers >= _MIN_NAV_FOOTERS
+
+
+def _recurring_lines(lines: list[str]) -> list[bool]:
+    """Whether each line repeats often enough, and sits where, page furniture would."""
+    # An indented line is never furniture. Scrape chrome arrives flush-left --
+    # 0 of 516 recurring lines in the corpus this was written for carry any
+    # indentation -- while repeated *content* is usually indented: a three-line
+    # `try/except` idiom shared by three functions repeats at exactly the
+    # threshold, and collapsing it deleted the bodies of the second and third
+    # functions outright. Frequency cannot tell the two apart; the left margin
+    # can, and it does so without a number to tune.
+    freq = Counter(line.strip() for line in lines if line.strip())
+    # Nor is a fenced line: diagrams and listings repeat their own lines, and each needs all of
+    # them (I-90).
+    fenced = _fenced_lines(lines)
+    return [
+        bool(ln.strip())
+        and k not in fenced
+        and ln == ln.lstrip()
+        and freq[ln.strip()] >= _MIN_REPEATS
+        for k, ln in enumerate(lines)
+    ]
 
 
 def _collapse_repeated_furniture(lines: list[str]) -> list[str]:
@@ -140,18 +202,7 @@ def _collapse_repeated_furniture(lines: list[str]) -> list[str]:
     `_MIN_REPEATS` is set from the measured gap between chrome and content
     rather than at the smallest number that works.
     """
-    # An indented line is never furniture. Scrape chrome arrives flush-left --
-    # 0 of 516 recurring lines in the corpus this was written for carry any
-    # indentation -- while repeated *content* is usually indented: a three-line
-    # `try/except` idiom shared by three functions repeats at exactly the
-    # threshold, and collapsing it deleted the bodies of the second and third
-    # functions outright. Frequency cannot tell the two apart; the left margin
-    # can, and it does so without a number to tune.
-    freq = Counter(line.strip() for line in lines if line.strip())
-    recurring = [
-        bool(ln.strip()) and ln == ln.lstrip() and freq[ln.strip()] >= _MIN_REPEATS for ln in lines
-    ]
-
+    recurring = _recurring_lines(lines)
     in_run = [False] * len(lines)
     i = 0
     while i < len(lines):
@@ -228,4 +279,4 @@ def read_source_text(file_path: Path) -> str:
     return normalise(decode(Path(file_path).read_bytes()))
 
 
-__all__ = ["decode", "is_nav_line", "normalise", "read_source_text"]
+__all__ = ["decode", "fenced_spans", "is_nav_line", "normalise", "read_source_text"]
