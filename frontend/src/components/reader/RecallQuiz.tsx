@@ -150,14 +150,14 @@ function Verdict({
   const { question } = verdict
   const grading = question.answer?.grading
   const reference = question.options[0]
-  const set = grading ? suppliedNote(grading) : null
+  const supplied = grading ? suppliedNote(grading) : null
   return (
     <div data-testid="recall-verdict" className="space-y-3">
       <p className="text-body font-medium text-ink-1">{question.stem}</p>
       <p className={`text-body font-semibold ${VERDICT_INK[verdict.outcome]}`}>
         {verdictLabel(verdict.outcome)}
       </p>
-      {set && <p className="text-caption text-ink-2">{set}</p>}
+      {supplied && <p className="text-caption text-ink-2">{supplied}</p>}
       {grading && <Points label="You had" points={grading.correct_points} />}
       {grading && <Points label="Missing" points={grading.missing_points} />}
       {grading && <Points label="Not what the passage says" points={grading.misconceptions} />}
