@@ -23,6 +23,12 @@ import {
 
 const BUILD_POLL_MS = 2000
 
+const VERDICT_INK: Record<QuizAnswer["outcome"], string> = {
+  correct: "text-answer-right-fg",
+  partial: "text-answer-partial-fg",
+  wrong: "text-answer-wrong-fg",
+}
+
 export function RecallQuiz({
   quizId,
   onJumpToSource,
@@ -57,7 +63,7 @@ export function RecallQuiz({
     const message = quiz.error ?? "No question could be written."
     // Held out whole is the comparison working, not a failure.
     return quiz.held_out_sections > 0 && quiz.questions.length === 0 ? (
-      <p className="text-sm text-muted-foreground">{message}</p>
+      <p className="text-body text-ink-2">{message}</p>
     ) : (
       <Failed>{message}</Failed>
     )
@@ -67,7 +73,7 @@ export function RecallQuiz({
   const held = heldOutNote(quiz.held_out_sections)
   return (
     <div data-testid="recall-quiz" className="space-y-4">
-      {held && <p className="text-xs text-muted-foreground">{held}</p>}
+      {held && <p className="text-caption text-ink-2">{held}</p>}
       {verdict ? (
         <Verdict
           verdict={verdict}
@@ -112,21 +118,21 @@ function AnswerForm({
 
   return (
     <div className="space-y-3">
-      <p className="text-sm font-medium text-foreground">{question.stem}</p>
+      <p className="text-body font-medium text-ink-1">{question.stem}</p>
       <textarea
         aria-label="Your answer"
         value={text}
         onChange={(e) => setText(e.target.value)}
         rows={4}
         placeholder="In your own words"
-        className="w-full resize-y rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+        className="w-full resize-y rounded-lg border border-hairline bg-raised px-3 py-2 text-body text-ink-1 placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-focus"
       />
       <div className="flex items-center gap-3">
         <Button variant="primary" onClick={() => void submit()} disabled={!text.trim() || grading}>
           {grading && <Loader2 className="animate-spin" />}
           {grading ? "Grading..." : "Check"}
         </Button>
-        {error && <p className="text-sm text-destructive">{error}</p>}
+        {error && <p className="text-ui text-negative-fg">{error}</p>}
       </div>
     </div>
   )
@@ -147,18 +153,20 @@ function Verdict({
   const set = grading ? suppliedNote(grading) : null
   return (
     <div data-testid="recall-verdict" className="space-y-3">
-      <p className="text-sm font-medium text-foreground">{question.stem}</p>
-      <p className="text-sm font-medium text-foreground">{verdictLabel(verdict.outcome)}</p>
-      {set && <p className="text-xs text-muted-foreground">{set}</p>}
+      <p className="text-body font-medium text-ink-1">{question.stem}</p>
+      <p className={`text-body font-semibold ${VERDICT_INK[verdict.outcome]}`}>
+        {verdictLabel(verdict.outcome)}
+      </p>
+      {set && <p className="text-caption text-ink-2">{set}</p>}
       {grading && <Points label="You had" points={grading.correct_points} />}
       {grading && <Points label="Missing" points={grading.missing_points} />}
       {grading && <Points label="Not what the passage says" points={grading.misconceptions} />}
       {reference && (
         <div className="space-y-1">
-          <p className="text-xs text-muted-foreground">Answer</p>
-          <p className="text-sm text-foreground">{reference.text}</p>
+          <p className="text-caption text-ink-2">Answer</p>
+          <p className="text-body text-ink-1">{reference.text}</p>
           {reference.quote && (
-            <blockquote className="border-l-2 border-border pl-3 text-xs text-muted-foreground">
+            <blockquote className="border-l-2 border-hairline pl-3 text-ui text-ink-2">
               {reference.quote}
             </blockquote>
           )}
@@ -182,8 +190,8 @@ function Points({ label, points }: { label: string; points: string[] }) {
   if (points.length === 0) return null
   return (
     <div className="space-y-1">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <ul className="list-disc space-y-0.5 pl-5 text-sm text-foreground">
+      <p className="text-caption text-ink-2">{label}</p>
+      <ul className="list-disc space-y-0.5 pl-5 text-body text-ink-1">
         {points.map((p) => (
           <li key={p}>{p}</li>
         ))}
@@ -202,7 +210,7 @@ function Finished({ quiz, onDone }: { quiz: Quiz; onDone: () => void }) {
   }
   return (
     <div className="space-y-3">
-      <p className="text-sm text-foreground">
+      <p className="text-body text-ink-1">
         {quiz.questions.length === 0
           ? "No question could be written from this chapter."
           : `${right} of ${quiz.questions.length} right.`}
@@ -217,13 +225,13 @@ function Finished({ quiz, onDone }: { quiz: Quiz; onDone: () => void }) {
 function Writing() {
   return (
     <div data-testid="recall-quiz-writing" className="space-y-2">
-      <p className="text-xs text-muted-foreground">Writing questions from the chapter...</p>
-      <div className="h-4 w-3/4 animate-pulse rounded bg-muted" />
-      <div className="h-16 w-full animate-pulse rounded bg-muted" />
+      <p className="text-caption text-ink-2">Writing questions from the chapter...</p>
+      <div className="h-4 w-3/4 animate-pulse rounded bg-sunken" />
+      <div className="h-16 w-full animate-pulse rounded bg-sunken" />
     </div>
   )
 }
 
 function Failed({ children }: { children: ReactNode }) {
-  return <p className="text-sm text-destructive">{children}</p>
+  return <p className="text-body text-negative-fg">{children}</p>
 }
