@@ -28,8 +28,8 @@ _VALID_INTENTS: frozenset[str] = frozenset(
 # Intents the LLM classifier may not choose. Each of these switches the chat out
 # of question-answering and into an interactive mode: teach_back grades the
 # message as a learner's explanation, and the notes modes read personal notes
-# instead of the document. A mode is only right
-# when the user's own phrasing asks for it -- which the heuristic already detects
+# instead of the document. A mode is only right when the user's own phrasing
+# asks for it -- which the heuristic already detects
 # at 0.95 and returns without ever consulting the LLM. So by construction the LLM
 # is only asked about questions that are NOT a mode request, and any mode answer
 # it gives is a misfire: a plain question ("To what extent can Lloyd's algorithm
