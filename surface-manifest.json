@@ -90,7 +90,8 @@
         "routers": [
           "study",
           "flashcards",
-          "quiz"
+          "quiz",
+          "retention"
         ]
       },
       "labels": {

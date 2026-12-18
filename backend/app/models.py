@@ -1900,6 +1900,32 @@ class QuizAttemptModel(Base):
     answered_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
 
 
+class StudyArmModel(Base):
+    """Which arm of a study feature a section was put in, at random, once (#627).
+
+    Never reassigned: a section that changed arm would count its cards on both sides. `unit_id`
+    is what the arm was drawn for (a chapter, or the section itself): sections drawn together
+    are one unit of variance.
+    """
+
+    __tablename__ = "study_arms"
+    __table_args__ = (
+        CheckConstraint("arm IN ('on', 'off')", name="ck_study_arms_arm"),
+        Index("ix_study_arms_document", "document_id"),
+    )
+
+    feature: Mapped[str] = mapped_column(String(32), primary_key=True)
+    section_id: Mapped[str] = mapped_column(String, primary_key=True)
+    unit_id: Mapped[str] = mapped_column(String, nullable=False)
+    document_id: Mapped[str] = mapped_column(
+        String, ForeignKey("documents.id", ondelete="CASCADE"), nullable=False
+    )
+    arm: Mapped[str] = mapped_column(String(3), nullable=False)
+    assigned_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=lambda: datetime.now(UTC)
+    )
+
+
 class CardStateEventModel(Base):
     """What a card's schedule became, and why: append-only, never deleted (#453).
 

@@ -153,6 +153,27 @@ answer is revealed; the match rate is how often
 days. It measures self-knowledge, not recall: a learner can score 60% retention
 and be perfectly calibrated about which 40% they will miss.
 
+## Retention with a study feature on and off
+
+`GET /study/retention/{feature}` is the only evidence a 0.22.0 study feature may quote
+(`services/retention.py`). It is a harness for the maintainer, not a learner-facing number.
+
+| Rule | Why |
+|---|---|
+| A card counts once: recalled or not (`again`) at its first review 24 h or more after its first review | Recall the same day is the session's memory, not retention |
+| Only recall counts: a quiz session's rows are left out | A quiz miss writes `again` with a review row (I-84); picking an option is recognition |
+| An arm is drawn at random once per unit the feature applies to (a chapter, or a section), stored for each of its sections (`study_arms`), and never redrawn | A section that changed arm would count its cards on both sides |
+| A card counts only if first seen after its section's arm was drawn | Earlier cards could not have been affected |
+| Units, not cards, are the unit of the interval (cluster-robust, t on the units' degrees of freedom), never below a card's own coin-flip variance | A unit's cards rise and fall together; treated as independent, random splits of a library "found" effects in over 20 of 100 |
+| No rate below 30 cards from 2 units per arm | Below 30 even a 30-point gap is invisible; the brackets are next to the constant |
+
+`GET /study/retention/check` splits the library's sections at random 100 times with nothing
+applied and counts, among the splits with enough data to compare (`compared`), those that read a
+difference: about 5 in 100 is the method working, far more means every comparison is suspect,
+and `compared` 0 means the library cannot say yet, not that the check passed. `backend/tests/test_retention.py` fails CI if a planted
+difference is missed, if a clustered library reads as an effect, or if a per-card interval
+passes the check. `scripts/smoke/S270.sh` checks the wire.
+
 ## Streaks
 
 One source: `study_streaks`, reaching the page as `current_streak` on

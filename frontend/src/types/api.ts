@@ -5144,6 +5144,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/study/retention/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Retention Check
+         * @description Whether the comparison finds differences where none can exist (an A/A check).
+         */
+        get: operations["retention_check_study_retention_check_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/study/retention/{feature}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Retention Comparison */
+        get: operations["retention_comparison_study_retention__feature__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/search": {
         parameters: {
             query?: never;
@@ -7101,6 +7138,24 @@ export interface components {
             destination: string;
             /** Name */
             name: string;
+        };
+        /** ArmRetention */
+        ArmRetention: {
+            /**
+             * Arm
+             * @enum {string}
+             */
+            arm: "on" | "off";
+            /** Cards */
+            cards: number;
+            /** Recalled */
+            recalled: number;
+            /** Rate */
+            rate: number | null;
+            /** Low */
+            low: number | null;
+            /** High */
+            high: number | null;
         };
         /** ArmView */
         ArmView: {
@@ -11667,6 +11722,41 @@ export interface components {
             };
             /** Detail */
             detail: string;
+        };
+        /**
+         * RetentionCheck
+         * @description Random splits of the library with nothing applied, and how many read a difference.
+         */
+        RetentionCheck: {
+            /** Splits */
+            splits: number;
+            /** Compared */
+            compared: number;
+            /** Reading A Difference */
+            reading_a_difference: number;
+            /** Expected */
+            expected: number;
+            example: components["schemas"]["RetentionComparison"];
+        };
+        /** RetentionComparison */
+        RetentionComparison: {
+            /** Feature */
+            feature: string;
+            on: components["schemas"]["ArmRetention"];
+            off: components["schemas"]["ArmRetention"];
+            /** Difference */
+            difference: number | null;
+            /** Low */
+            low: number | null;
+            /** High */
+            high: number | null;
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "not_enough_data" | "no_difference" | "on_better" | "off_better";
+            /** Basis */
+            basis: string;
         };
         /** RetrievalSettingsPatch */
         RetrievalSettingsPatch: {
@@ -21725,6 +21815,57 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retention_check_study_retention_check_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetentionCheck"];
+                };
+            };
+        };
+    };
+    retention_comparison_study_retention__feature__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feature: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetentionComparison"];
                 };
             };
             /** @description Validation Error */
