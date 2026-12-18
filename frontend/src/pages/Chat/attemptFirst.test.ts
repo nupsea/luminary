@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { hintPassage, isHeld } from "./attemptFirst"
+import { hintPassage, isHeld, openingOf } from "./attemptFirst"
 import type { ChatMessage } from "./types"
 
 const answer = (over: Partial<ChatMessage> = {}): ChatMessage => ({
@@ -33,5 +33,14 @@ describe("attempt first", () => {
       heading: "Logs",
       excerpt: "A log is a file.",
     })
+  })
+
+  it("hints with the opening of the passage, not the whole of it", () => {
+    expect(openingOf(" A log is a file. Appends are fast. ")).toBe("A log is a file.")
+    const long = `${"word ".repeat(60)}end.`
+    const hint = openingOf(long)
+    expect(hint.endsWith("...")).toBe(true)
+    expect(hint.length).toBeLessThanOrEqual(203)
+    expect(long.startsWith(hint.slice(0, -3))).toBe(true)
   })
 })
