@@ -65,13 +65,22 @@ esac
 
 [ "$(field 'd["questions"][0]["kind"]')" = "recall" ] || fail "the question is not a recall one"
 [ "$(field 'd["questions"][0]["options"]')" = "[]" ] || fail "an unanswered recall question lists its answer"
+SECTION=$(field 'd["questions"][0]["section_id"]')
 
 code=$(curl -s -o "$TMP" -w '%{http_code}' -X POST "$BASE/study/quizzes/$QUIZ/answers" \
     -H 'Content-Type: application/json' -d '{"position":0,"selected_option_ids":["x"]}')
 [ "$code" = "422" ] || fail "a recall question answered with options returned $code"
 
+# Only the asked section's passage is supplied text; another section's would be graded as the
+# learner's own words.
+curl -sf -o "$TMP" "$BASE/sections/$DOC"
+HEADING=$(field "next(s['heading'] for s in d if s['id'] == '$SECTION')")
+case "$HEADING" in
+    Leader*) PASTE="$LEADER" ;;
+    *) PASTE="$QUORUM" ;;
+esac
 BODY=$(python3 -c "import json,sys; print(json.dumps({'position': 0, 'answer_text': sys.argv[1]}))" \
-    "$LEADER $QUORUM")
+    "$PASTE")
 code=$(curl -s -o "$TMP" -w '%{http_code}' -X POST "$BASE/study/quizzes/$QUIZ/answers" \
     -H 'Content-Type: application/json' -d "$BODY")
 [ "$code" = "200" ] || fail "the pasted answer returned $code: $(cat "$TMP")"
