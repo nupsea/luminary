@@ -32,11 +32,15 @@ from pathlib import Path
 
 import fitz  # PyMuPDF
 from docx import Document as DocxDocument
-from markdown_it import MarkdownIt
 
 from app.services import pdf_furniture, pdf_hyphens
 from app.services.source_text import gutenberg_body, is_speaker_label, read_source_text
-from app.services.universal_parser import _drop_bodyless, _is_nav_line, is_stanza_run
+from app.services.universal_parser import (
+    _drop_bodyless,
+    _is_nav_line,
+    is_stanza_run,
+    markdown_sections,
+)
 from app.types import ParsedDocument, Section
 
 logger = logging.getLogger(__name__)
@@ -543,45 +547,7 @@ class BookParser:
 
     def _parse_md(self, file_path: Path) -> ParsedDocument | None:
         raw_text = file_path.read_text(encoding="utf-8", errors="replace")
-        md = MarkdownIt()
-        tokens = md.parse(raw_text)
-
-        sections: list[Section] = []
-        current_heading = "Introduction"
-        current_level = 1
-        current_texts: list[str] = []
-        in_heading = False
-        pending_heading = ""
-        pending_level = 1
-
-        def flush(next_heading: str, next_level: int) -> None:
-            nonlocal current_heading, current_level, current_texts
-            body = "\n".join(current_texts).strip()
-            if body and not _is_metadata(current_heading):
-                sections.append(
-                    Section(
-                        heading=current_heading,
-                        level=current_level,
-                        text=body,
-                        page_start=0,
-                        page_end=0,
-                    )
-                )
-            current_heading, current_level, current_texts = next_heading, next_level, []
-
-        for token in tokens:
-            if token.type == "heading_open":
-                in_heading = True
-                pending_level = int(token.tag[1]) if token.tag else 1
-            elif token.type == "inline" and in_heading:
-                pending_heading = token.content
-            elif token.type == "heading_close":
-                in_heading = False
-                flush(pending_heading, pending_level)
-            elif token.type == "inline":
-                current_texts.append(token.content)
-
-        flush("_end", 0)
+        sections = [s for s in markdown_sections(raw_text) if not _is_metadata(s.heading)]
         if len(sections) < _MIN_CHAPTERS:
             return None
 
