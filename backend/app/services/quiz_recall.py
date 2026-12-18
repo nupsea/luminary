@@ -97,8 +97,14 @@ def on_question(points: Sequence[str], stem: str, answer: str) -> list[str]:
     return [p for p in points if _stems(p) & asked]
 
 
-def outcome_for(score: int, correct_points: Sequence[str]) -> tuple[QuizOutcome, float]:
-    """The grader's 0-100 as a quiz outcome: passing is correct, nothing right is wrong."""
+def outcome_for(
+    score: int, named: Sequence[str], correct_points: Sequence[str]
+) -> tuple[QuizOutcome, float]:
+    """The grader's 0-100 as a quiz outcome: passing is correct, nothing right is wrong. A score
+    resting only on points about something else is nothing right; a pass naming no points stands,
+    as in teach-back."""
+    if named and not correct_points:
+        return "wrong", 0.0
     if score >= PASSING_TEACHBACK_SCORE:
         return "correct", score / 100
     if score == 0 or not correct_points:
@@ -155,7 +161,7 @@ async def grade_answer(
             "The model returned an unreadable evaluation. Please try again."
         )
     points = on_question(parsed["correct_points"], item.stem, right.text)
-    outcome, score = outcome_for(parsed["score"], points)
+    outcome, score = outcome_for(parsed["score"], parsed["correct_points"], points)
     return outcome, score, QuizRecallGrading(
         credited=own.text,
         supplied_words=own.supplied_words,

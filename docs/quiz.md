@@ -125,8 +125,10 @@ it has no wall to hit: nothing that tempts and could be true.
   scope is asked as it is (`origin='cards'`).
 - **Hidden:** that option is the answer, so a recall question lists no option until revealed.
 - **Grading:** `answer_text`, graded against the item's passage by the teach-back grader
-  (`teachback_service.grade`, I-92). Passing (60) is `correct`; a score with no correct point is
-  `wrong`; anything between is `partial`. The verdict is stored on the attempt (`grading`). A
+  (`teachback_service.grade`, I-92). A correct point counts only if it shares a term with the
+  question or its answer (`quiz_recall.on_question`). Passing (60) is `correct`. A score whose
+  named points all fall off the question is `wrong` at 0, and a score with no correct point is
+  `wrong`. Anything between is `partial`. The verdict is stored on the attempt (`grading`). A
   miss resets a tied card as any miss does (I-84).
 - **Only on sections drawn on:** retention is the evidence (`metrics.md`), so a recall quiz draws
   every section in its scope into the `free_recall` arm, once, and asks only in those drawn on. A

@@ -50,10 +50,14 @@ class TestCredited:
 
 
 def test_the_graders_score_maps_to_an_outcome():
-    assert outcome_for(80, ["sequential"]) == ("correct", 0.8)
-    assert outcome_for(40, ["sequential"]) == ("partial", 0.4)
-    assert outcome_for(40, []) == ("wrong", 0.4)
-    assert outcome_for(0, []) == ("wrong", 0.0)
+    on = ["sequential"]
+    assert outcome_for(80, on, on) == ("correct", 0.8)
+    assert outcome_for(40, on, on) == ("partial", 0.4)
+    assert outcome_for(40, [], []) == ("wrong", 0.4)
+    assert outcome_for(0, [], []) == ("wrong", 0.0)
+    # A pass naming no points stands; a pass resting only on points off the question does not.
+    assert outcome_for(80, [], []) == ("correct", 0.8)
+    assert outcome_for(80, ["the leader sends each change"], []) == ("wrong", 0.0)
 
 
 def test_a_true_point_about_another_question_is_not_credited():
@@ -70,12 +74,13 @@ class FakeGrader:
 
     def __init__(self) -> None:
         self.read: list[str] = []
+        self.points = ["handles it with care"]
 
     async def __call__(self, source, question, answer, explanation):
         self.read.append(explanation)
         return {
             "score": 80,
-            "correct_points": ["handles it with care"],
+            "correct_points": self.points,
             "missing_points": [],
             "misconceptions": [],
             "evidence": "",
@@ -206,6 +211,29 @@ async def test_the_grader_reads_only_the_learners_own_words(
     assert shown["answer"]["grading"]["credited"] == "It is careful with each case."
     # Revealed in practice: the answer and its quote.
     assert len(shown["options"]) == 1 and shown["options"][0]["quote"]
+
+
+@pytest.mark.asyncio
+async def test_a_pass_resting_on_a_point_off_the_question_earns_nothing(
+    library,  # noqa: F811
+    stub,  # noqa: F811
+    private_mode,
+    all_on,
+    grader,
+):
+    grader.points = ["Zebras migrate across the savanna every spring."]
+    quiz = await _recall_quiz(library, count=1)
+
+    resp = await _call(
+        "POST",
+        f"/study/quizzes/{quiz['id']}/answers",
+        json={"position": 0, "answer_text": "Zebras migrate in spring."},
+    )
+
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert (body["outcome"], body["score"]) == ("wrong", 0)
+    assert body["question"]["answer"]["grading"]["correct_points"] == []
 
 
 @pytest.mark.asyncio
