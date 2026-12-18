@@ -145,6 +145,24 @@ async def test_a_device_deletes_a_note_and_the_feed_records_it(client):
     assert [(c["entity_id"], c["op"]) for c in page["changes"]] == [(note["id"], "delete")]
 
 
+async def test_a_deleted_notes_text_leaves_the_stored_responses(client, memory_db):
+    """#561. `change_log` keeps its tombstone: an ID and an op, no text, and sync needs it."""
+    key = {"Idempotency-Key": "outbox-secret"}
+    body = {"content": "A private thought."}
+    note = (await client.post("/notes", json=body, headers=key)).json()
+    other = await client.post("/notes", json={"content": "Kept."}, headers={"Idempotency-Key": "k"})
+    assert (await client.delete(f"/notes/{note['id']}")).status_code == 204
+
+    async with memory_db.factory() as session:
+        stored = (await session.execute(select(IdempotencyKeyModel.body))).scalars().all()
+    assert not [b for b in stored if b and "A private thought." in b]
+    assert any(b and other.json()["id"] in b for b in stored)
+    # The retry is still answered, not run again: the note stays deleted.
+    again = await client.post("/notes", json=body, headers=key)
+    assert again.status_code == 201 and again.headers["idempotent-replayed"] == "true"
+    assert await _notes(memory_db) == 1
+
+
 async def test_old_keys_are_pruned(client, memory_db):
     await client.post("/notes", json={"content": "x"}, headers={"Idempotency-Key": "old"})
     assert await prune_keys(datetime.now(UTC) + KEY_RETENTION + timedelta(days=1)) == 1
