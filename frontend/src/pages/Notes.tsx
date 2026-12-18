@@ -718,6 +718,8 @@ export default function NotesPage() {
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.key !== "f" || e.defaultPrevented) return
+      // An open dialog (the quick-note composer) owns the keyboard; the list is behind it.
+      if (e.target instanceof Element && e.target.closest('[role="dialog"]')) return
       const input = searchInputRef.current
       if (!input) return
       e.preventDefault()

@@ -236,8 +236,12 @@ export default function NotePage() {
 
   useEffect(() => {
     if (readingView || !pendingFindRef.current) return
-    pendingFindRef.current = false
-    editorHandleRef.current?.openFind()
+    // Next frame, cancelled on cleanup: a remount (StrictMode) must not spend the flag on a dead view.
+    const frame = requestAnimationFrame(() => {
+      pendingFindRef.current = false
+      editorHandleRef.current?.openFind()
+    })
+    return () => cancelAnimationFrame(frame)
   }, [readingView])
 
   // Runs after the write pane's remount above has committed and attached its
