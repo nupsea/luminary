@@ -1,6 +1,6 @@
 /**
  * Cmd+F in Notes finds: in a note it opens find and replace (from the editor, from the title and
- * from reading view), and on the notes list it focuses the search box (#635).
+ * from reading view), and on the notes list it focuses the search box unless a dialog is open (#635).
  *
  *   make dev                  # app must already be serving
  *   node scripts/verify-notes-find.mjs
@@ -79,6 +79,16 @@ try {
   await page.keyboard.press("ControlOrMeta+f")
   check("Cmd+F on the notes list focuses its search", (await activePlaceholder()) === "Search notes...",
     String(await activePlaceholder()))
+
+  await page.getByRole("button", { name: "New collection" }).first().click()
+  const dialog = page.getByRole("dialog")
+  await dialog.locator("input").first().click()
+  // The dialog's focus trap would hide a stolen focus, so read whether the list claimed the key.
+  await page.evaluate(() => window.addEventListener("keydown", (e) => { window.findClaimed = e.defaultPrevented }))
+  await page.keyboard.press("ControlOrMeta+f")
+  const claimed = await page.evaluate(() => window.findClaimed)
+  check("Cmd+F in an open dialog is left to the dialog", claimed === false, `claimed: ${claimed}`)
+  await page.keyboard.press("Escape")
 } finally {
   await browser.close()
   await fetch(`${API}/notes/${note.id}`, { method: "DELETE" })
