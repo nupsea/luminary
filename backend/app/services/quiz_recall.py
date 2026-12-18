@@ -83,6 +83,20 @@ def has_words(text: str) -> bool:
     return bool(_TOKEN.search(text))
 
 
+def _stems(text: str) -> set[str]:
+    # Five letters fold "replays" and "replayed", "restart" and "restarts" together.
+    return {w[:5] for w in teachback_service.content_words(text)}
+
+
+def on_question(points: Sequence[str], stem: str, answer: str) -> list[str]:
+    """The points that bear on what was asked: a true sentence about another part of the passage
+    is not part of the answer. The grader credited "the leader sends each change to its
+    followers" against a question on crash recovery; that point shares no stem with the question
+    or its answer, while a paraphrase of the answer shares its terms (test_quiz_recall.py)."""
+    asked = _stems(stem) | _stems(answer)
+    return [p for p in points if _stems(p) & asked]
+
+
 def outcome_for(score: int, correct_points: Sequence[str]) -> tuple[QuizOutcome, float]:
     """The grader's 0-100 as a quiz outcome: passing is correct, nothing right is wrong."""
     if score >= PASSING_TEACHBACK_SCORE:
@@ -140,12 +154,13 @@ async def grade_answer(
         raise DependencyUnavailable(
             "The model returned an unreadable evaluation. Please try again."
         )
-    outcome, score = outcome_for(parsed["score"], parsed["correct_points"])
+    points = on_question(parsed["correct_points"], item.stem, right.text)
+    outcome, score = outcome_for(parsed["score"], points)
     return outcome, score, QuizRecallGrading(
         credited=own.text,
         supplied_words=own.supplied_words,
         score=parsed["score"],
-        correct_points=parsed["correct_points"],
+        correct_points=points,
         missing_points=parsed["missing_points"],
         misconceptions=parsed["misconceptions"],
         evidence=teachback_service.verified_evidence(parsed, passage),

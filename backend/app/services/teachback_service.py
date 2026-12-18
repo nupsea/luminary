@@ -517,7 +517,7 @@ _FUNCTION_WORDS = frozenset(
 )
 
 
-def _words(text: str) -> set[str]:
+def content_words(text: str) -> set[str]:
     return {w for w in _WORD.findall(text.lower()) if w not in _FUNCTION_WORDS}
 
 
@@ -531,14 +531,14 @@ def _keep_points_said(parsed: dict, explanation: str) -> bool:
     test_teachback_rubric.py). A pass that names no points carries no such evidence and stands.
     """
     named = parsed["correct_points"]
-    said = _words(explanation)
+    said = content_words(explanation)
     points = [p for p in named if _said(p, said)]
     parsed["correct_points"] = points
     return bool(points) or not named or parsed["score"] < PASSING_TEACHBACK_SCORE
 
 
 def _said(point: str, explanation_words: set[str]) -> bool:
-    words = _words(point)
+    words = content_words(point)
     return bool(words) and 2 * len(words & explanation_words) >= len(words)
 
 

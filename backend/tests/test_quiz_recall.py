@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from app.models import ChunkModel, QuizItemModel, StudyArmModel
 from app.services import quiz_service, retention, teachback_service
-from app.services.quiz_recall import PASSAGE_RUN, credited, outcome_for
+from app.services.quiz_recall import PASSAGE_RUN, credited, on_question, outcome_for
 from tests.test_quiz_api import (  # noqa: F401 -- fixtures
     StubLLM,
     _call,
@@ -54,6 +54,15 @@ def test_the_graders_score_maps_to_an_outcome():
     assert outcome_for(40, ["sequential"]) == ("partial", 0.4)
     assert outcome_for(40, []) == ("wrong", 0.4)
     assert outcome_for(0, []) == ("wrong", 0.0)
+
+
+def test_a_true_point_about_another_question_is_not_credited():
+    # Both cases from a real grading by the local model (#630).
+    stem = "What process occurs when a database restarts after crashing to ensure consistency?"
+    answer = "The log is replayed to restore the data to a consistent state."
+    off = "The leader sends each change to its followers in a replication log."
+    on = "On restart it replays the log so the data is consistent again."
+    assert on_question([off, on], stem, answer) == [on]
 
 
 class FakeGrader:
