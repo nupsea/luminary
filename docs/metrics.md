@@ -167,6 +167,9 @@ and be perfectly calibrated about which 40% they will miss.
 | Units, not cards, are the unit of the interval (cluster-robust, t on the units' degrees of freedom), never below a card's own coin-flip variance | A unit's cards rise and fall together; treated as independent, random splits of a library "found" effects in over 20 of 100 |
 | No rate below 30 cards from 2 units per arm | Below 30 even a 30-point gap is invisible; the brackets are next to the constant |
 
+A feature draws its arms where it applies: a recall quiz draws every section in its scope and asks
+only in those drawn on (`quiz.md`, Recall).
+
 `GET /study/retention/check` splits the library's sections at random 100 times with nothing
 applied and counts, among the splits with enough data to compare (`compared`), those that read a
 difference: about 5 in 100 is the method working, far more means every comparison is suspect,

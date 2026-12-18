@@ -250,7 +250,8 @@ def _item_rows(
         document_id=document_id,
         section_id=window.section_id,
         kind=kind,
-        difficulty=level,
+        # A level is what wrong options do; recall has none.
+        difficulty=None if kind == "recall" else level,
         stem=item.stem,
         source_chunk_ids=list(window.chunk_ids),
         flashcard_id=flashcard_id,
@@ -505,6 +506,28 @@ async def _compose(
     return item, similarities, support
 
 
+async def _compose_recall(
+    writer: _Writer, window: Window, keys: list[str]
+) -> tuple[ParsedItem, list[float | None], str]:
+    """A question the learner answers in their own words: the question call and its gates, and
+    no wrong answers, so nothing that tempts and could be true (docs/quiz.md)."""
+    stem, answers = await _question(writer, window, keys, "", narrator=False)
+    right = ParsedOption(text=answers[0], correct=True, quote=keys[0])
+    return ParsedItem(stem=stem, options=[right]), [None], "unchecked"
+
+
+async def _take_for(
+    candidates: list[Window], kind: QuizKind, summaries: dict[str, str]
+) -> tuple[tuple[Window, list[str], str] | None, QuizKind]:
+    """A passage for *kind*, and the kind it can carry. Recall tests one key sentence, as a
+    single-answer question does; with no list left in scope a multi-answer question becomes a
+    single-answer one, never one over scattered sentences."""
+    taken = await _take(candidates, "single" if kind == "recall" else kind, summaries)
+    if taken is None and kind == "multi":
+        return await _take(candidates, "single", summaries), "single"
+    return taken, kind
+
+
 async def write_item(
     session: AsyncSession,
     *,
@@ -525,17 +548,15 @@ async def write_item(
     document = await DocumentRepo(session).get(document_id)
     narrative = document is not None and document.register == "narrative"
     for _ in range(CALLS_PER_QUESTION):
-        taken = await _take(candidates, kind, summaries)
-        if taken is None and kind == "multi":
-            # No list left in scope: a single-answer question, never one over scattered sentences.
-            kind = "single"
-            taken = await _take(candidates, kind, summaries)
+        taken, kind = await _take_for(candidates, kind, summaries)
         if taken is None:
             break
         window, keys, lead_in = taken
         try:
-            item, similarities, support = await _compose(
-                writer, window, keys, lead_in, level, kind, narrative
+            item, similarities, support = await (
+                _compose_recall(writer, window, keys)
+                if kind == "recall"
+                else _compose(writer, window, keys, lead_in, level, kind, narrative)
             )
         except ModelNotDownloaded as exc:
             # Without the entailment model no wrong answer can be shown false: no question at all.
@@ -576,14 +597,17 @@ def _other_answers(card, pool, n: int = 3) -> list:  # type: ignore[no-untyped-d
 def _card_item_rows(  # type: ignore[no-untyped-def]
     card, section_id: str | None, others, document_id: str
 ) -> list:
+    """A card as an item: its answer the right option, *others*' answers the wrong ones; with no
+    others, a recall item."""
+    recall = not others
     row = QuizItemModel(
         id=str(uuid.uuid4()),
         document_id=document_id,
         section_id=section_id,
-        kind="single",
+        kind="recall" if recall else "single",
         # Another card's answer is rejected by anyone who read the passage: easy, whatever level
         # was asked for, and labelled so rather than passed off as that level.
-        difficulty="easy",
+        difficulty=None if recall else "easy",
         stem=card.question,
         source_chunk_ids=list(card.source_chunk_ids or ([card.chunk_id] if card.chunk_id else [])),
         flashcard_id=card.id,
@@ -621,17 +645,19 @@ async def item_from_cards(
     document_id: str,
     section_ids: Sequence[str] | None,
     exclude_cards: set[str],
+    kind: QuizKind = "single",
 ) -> QuizItemModel | None:
-    """A single-answer item with no model: a grounded card's question and answer, and three other
-    cards' answers from the same scope as the wrong options. Labelled `origin='cards'`."""
+    """An item with no model, from a grounded card's question and answer: recall as it is, or
+    single-answer with three other cards' answers from the same scope as the wrong options.
+    Labelled `origin='cards'`."""
     pool = await QuizRepo(session).grounded_cards(document_id, section_ids)
     random.shuffle(pool)
     chosen = next(((c, s) for c, s in pool if c.id not in exclude_cards), None)
     if chosen is None:
         return None
     card, section_id = chosen
-    others = _other_answers(card, pool)
-    if len(others) < 3:
+    others = [] if kind == "recall" else _other_answers(card, pool)
+    if kind != "recall" and len(others) < 3:
         return None
     rows = _card_item_rows(card, section_id, others, document_id)
     QuizRepo(session).add_all(rows)

@@ -222,19 +222,23 @@ async def _source_passage(card: FlashcardModel, session: AsyncSession) -> str:
     scores against less.
     """
     from app.services.flashcard_grounding import passage_for_card  # noqa: PLC0415
-    from app.services.flashcard_parsers import _normalise_for_match  # noqa: PLC0415
 
     try:
         text = await _card_scope_passage(card, session) or await passage_for_card(card, session)
     except Exception:  # noqa: BLE001
         logger.warning("teachback: could not rebuild the passage for card %s", card.id)
         return ""
+    return bounded_passage(text, card.source_excerpt or "")
+
+
+def bounded_passage(text: str, quote: str) -> str:
+    """*text* cut to what a grading prompt holds, centred on *quote* rather than taking the
+    opening of the document, which is unlikely to be where the quote came from."""
+    from app.services.flashcard_parsers import _normalise_for_match  # noqa: PLC0415
+
     if len(text) <= _TEACHBACK_PASSAGE_CHARS:
         return text
-
-    # Centre the window on the card's own quote rather than taking the opening
-    # of the document, which is unlikely to be where the card came from.
-    excerpt = _normalise_for_match(card.source_excerpt or "")[:80]
+    excerpt = _normalise_for_match(quote)[:80]
     haystack = _normalise_for_match(text)
     found = haystack.find(excerpt) if excerpt else -1
     if found < 0:
@@ -245,7 +249,7 @@ async def _source_passage(card: FlashcardModel, session: AsyncSession) -> str:
     return text[max(0, middle - half) : middle + half]
 
 
-def _verified_evidence(parsed: dict, source: str) -> str:
+def verified_evidence(parsed: dict, source: str) -> str:
     """The evaluator's quote, kept only when it is really in the passage.
 
     It is asked to copy a sentence rather than paraphrase, which is the one part
@@ -341,7 +345,7 @@ def _rubric_from_evaluation(parsed: dict, evidence: str) -> dict | None:
     missed = parsed.get("missing_points")
     return {
         # The verified quote, never the raw one: an unverifiable sentence is
-        # dropped by _verified_evidence rather than shown as the reason for a score.
+        # dropped by verified_evidence rather than shown as the reason for a score.
         "accuracy": {"score": scores["accuracy"], "evidence": evidence},
         "completeness": {
             "score": scores["completeness"],
@@ -493,7 +497,8 @@ async def _read_passage(card_id: str) -> str:
         return await _source_passage(card, read_session) if card is not None else ""
 
 
-async def _grade(source: str, question: str, answer: str, explanation: str) -> dict | None:
+async def grade(source: str, question: str, answer: str, explanation: str) -> dict | None:
+    """The teach-back verdict on *explanation*, judged against *source*; None when unreadable."""
     prompt = _TEACHBACK_USER_TMPL.format(
         source=source or "(the source passage could not be recovered)",
         question=question,
@@ -615,7 +620,7 @@ async def _evaluate_teachback_bg(
     source = await _read_passage(card_id)
     # The one call on the critical path. The rubric comes out of it rather than
     # out of a second call of its own.
-    parsed = await _grade(source, card_question, card_answer, user_explanation)
+    parsed = await grade(source, card_question, card_answer, user_explanation)
     if parsed is None:
         await _mark_teachback_error(tb_id)
         return
@@ -629,7 +634,7 @@ async def _evaluate_teachback_bg(
     # if it could not produce a sentence that is really there, its misconception
     # list is not grounded in anything, and the card it seeds would carry an
     # invented quote of its own.
-    evidence = _verified_evidence(parsed, source)
+    evidence = verified_evidence(parsed, source)
     rubric_dict = _rubric_from_evaluation(parsed, evidence)
     rating = _score_to_rating(score)
 
@@ -1049,7 +1054,7 @@ async def evaluate_now(
         raise NotFound("Flashcard not found")
 
     source = await _source_passage(card, session)
-    parsed = await _grade(source, card.question, card.answer, user_explanation)
+    parsed = await grade(source, card.question, card.answer, user_explanation)
     if parsed is None:
         raise DependencyUnavailable(
             "The model returned an unreadable evaluation. Please try again."
@@ -1061,7 +1066,7 @@ async def evaluate_now(
 
     # The rubric comes out of the call above, not a second one of its own. See
     # _rubric_from_evaluation for what that call was grading against before.
-    rubric_dict = _rubric_from_evaluation(parsed, _verified_evidence(parsed, source))
+    rubric_dict = _rubric_from_evaluation(parsed, verified_evidence(parsed, source))
 
     session.add(
         TeachbackResultModel(

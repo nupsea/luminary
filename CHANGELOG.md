@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Study features are judged by what you remember a day later.** Each section is put at random in a feature's "on" or "off" arm, and `GET /study/retention/{feature}` compares recall at the first review a day or more after a card was first seen, with no number below 30 cards per arm; `GET /study/retention/check` shows whether the comparison finds effects where none exist (#627).
+- **Free-recall quiz questions, in every engine mode.** `question_kinds: "recall"` asks for an answer in your own words, graded against the passage by the teach-back grader; text pasted from the passage or the question earns nothing (I-91). Multiple choice stays Cloud-only (#630).
+
 ### Fixed
 - **A Markdown file with a long numbered list is divided at its headings, not its list items.** A quiz or a checklist could win over the headings, so the document became one untitled section and a section per question (I-90).
 - **Diagrams, code, lists and tables survive in a Markdown file with few or no headings.** With no heading, one, or underlined ones, every fenced block was dropped on import, Mermaid included. A diagram above the first heading, and lines that several diagrams or listings share, were dropped too. A file imported before keeps the old text until it is re-parsed (I-90).

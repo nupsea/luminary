@@ -35,21 +35,19 @@ from app.schemas.quiz import (
     QuizAnswerRequest,
     QuizAnswerResponse,
     QuizAnswerView,
-    QuizCalibration,
     QuizCreateRequest,
     QuizItemCardResponse,
     QuizOption,
     QuizQuestion,
+    QuizRecallGrading,
     QuizResponse,
-    QuizResults,
-    QuizRevisit,
-    QuizTrapStat,
 )
-from app.services import quiz_builder
+from app.services import quiz_builder, quiz_recall
 from app.services.background import fire_and_forget, task_registry
 from app.services.flashcard_parsers import card_rejection, excerpt_is_verbatim, grounding_state
 from app.services.flashcard_units import bare_passage
 from app.services.fsrs_service import get_fsrs_service
+from app.services.quiz_results import needs_retake, summarise
 from app.services.quiz_scoring import ADAPTIVE_START, next_level, score_answer, shuffled
 from app.types import CARD_ARCHIVED, QuizKind, QuizKinds, QuizLevel
 
@@ -59,7 +57,6 @@ _background_tasks = task_registry(__name__)
 # One build at a time: each holds the model for its whole run, and SQLite takes one writer.
 _build_lock = asyncio.Lock()
 
-_CONFIDENCES = ("sure", "think", "guess")
 # "Which of these is true...?" asks about options a card does not show.
 _POINTS_AT_OPTIONS = re.compile(
     r"\b(?:of|among) (?:these|those|the following|the options|the statements)\b", re.IGNORECASE
@@ -73,11 +70,16 @@ def kind_for(kinds: QuizKinds, position: int) -> QuizKind:
     return kinds
 
 
-# On-device writers never reached the review bar: about half the questions kept, and one in ten
-# carried a wrong option that is true (docs/quiz.md). Cloud models are not yet measured either;
-# Cloud mode is where that measurement happens. Re-enable for a mode only on a reviewed run that
-# keeps 8 in 10 twice.
+# Multiple choice only. On-device writers never reached the review bar: about half the questions
+# kept, and one in ten carried a wrong option that is true (docs/quiz.md). Cloud models are not yet
+# measured either; Cloud mode is where that measurement happens. Re-enable for a mode only on a
+# reviewed run that keeps 8 in 10 twice. Recall has no wrong options and runs in every mode.
 QUIZ_MODES = frozenset({"cloud"})
+
+
+def _adapts(quiz: QuizModel) -> bool:
+    """A staircase over levels; recall has no level, so its questions are written at once."""
+    return quiz.difficulty == "adaptive" and quiz.question_kinds != "recall"
 
 
 def _engine_mode() -> str:
@@ -88,10 +90,11 @@ def _engine_mode() -> str:
 
 async def create(session: AsyncSession, req: QuizCreateRequest) -> QuizResponse:
     mode = _engine_mode()
-    if mode not in QUIZ_MODES:
+    if req.question_kinds != "recall" and mode not in QUIZ_MODES:
         raise Conflict(
-            "Quizzes are written only in Cloud mode for now: the on-device models write wrong "
-            "answers that turn out to be true too often.",
+            "Multiple-choice quizzes are written only in Cloud mode for now: the on-device "
+            "models write wrong answers that turn out to be true too often. A recall quiz works "
+            "in every mode.",
             engine_mode=mode,
         )
     doc = await DocumentRepo(session).get_or_404(req.document_id)
@@ -146,7 +149,8 @@ class _Build:
     quiz: QuizModel
     sections: list[str] | None
     candidates: list[quiz_builder.Window]
-    level: QuizLevel
+    # None for recall, which has no level.
+    level: QuizLevel | None
     in_quiz: set[str] = field(default_factory=set)
     used_cards: set[str] = field(default_factory=set)
     unavailable: str | None = None
@@ -164,7 +168,7 @@ class _Build:
                 self.session,
                 document_id=self.quiz.document_id,
                 candidates=self.candidates,
-                level=self.level,
+                level=self.level or ADAPTIVE_START,
                 kind=kind,
                 llm=get_llm_service(),
                 model=_generation_model(),
@@ -200,6 +204,7 @@ class _Build:
             document_id=self.quiz.document_id,
             section_ids=self.sections,
             exclude_cards=self.used_cards,
+            kind="recall" if kind == "recall" else "single",
         )
 
     async def ask(self, position: int, item: QuizItemModel) -> None:
@@ -226,12 +231,14 @@ async def _build_in(session: AsyncSession, quiz_id: str) -> None:
         return
     questions = await repo.questions(quiz_id)
     items = await repo.items({q.item_id for q in questions})
-    if quiz.difficulty == "adaptive":
+    level: QuizLevel | None = None
+    if _adapts(quiz):
         level = await _adaptive_level(session, quiz_id, questions, items)
         wanted = min(1, quiz.question_count - len(questions))
     else:
-        level = quiz.difficulty  # type: ignore[assignment]
         wanted = quiz.question_count - len(questions)
+        if quiz.question_kinds != "recall":
+            level = quiz.difficulty  # type: ignore[assignment]
     build = await _start(session, quiz, level, items)
     build.budget = 2 * quiz_builder.CALLS_PER_QUESTION * wanted
 
@@ -247,7 +254,10 @@ async def _build_in(session: AsyncSession, quiz_id: str) -> None:
 
 
 async def _start(
-    session: AsyncSession, quiz: QuizModel, level: QuizLevel, items: dict[str, QuizItemModel]
+    session: AsyncSession,
+    quiz: QuizModel,
+    level: QuizLevel | None,
+    items: dict[str, QuizItemModel],
 ) -> _Build:
     """The scope's passages, unwritten and weakest first, and what the quiz already holds."""
     repo = QuizRepo(session)
@@ -257,12 +267,14 @@ async def _start(
         quiz.scope_type,  # type: ignore[arg-type]
         quiz.scope_ref,
     )
+    chunks = await quiz_builder.scope_chunks(session, quiz.document_id, sections)
+    if quiz.question_kinds == "recall":
+        sections = await quiz_recall.sections_drawn_on(session, quiz.document_id, chunks)
+        chunks = [c for c in chunks if c.section_id in sections]
     weakness = Counter(await repo.missed_by_section(quiz.document_id))
     weakness.update(await repo.lapses_by_section(quiz.document_id))
     candidates = quiz_builder.order_windows(
-        quiz_builder.windows(await quiz_builder.scope_chunks(session, quiz.document_id, sections)),
-        await repo.used_chunk_ids(quiz.document_id),
-        weakness,
+        quiz_builder.windows(chunks), await repo.used_chunk_ids(quiz.document_id), weakness
     )
     return _Build(
         session=session,
@@ -272,6 +284,8 @@ async def _start(
         level=level,
         in_quiz=set(items),
         used_cards={i.flashcard_id for i in items.values() if i.flashcard_id},
+        # Not the model: nothing in scope may be asked, and no card stands in for it.
+        unavailable=None if sections or quiz.question_kinds != "recall" else quiz_recall.HELD_OUT,
     )
 
 
@@ -304,11 +318,6 @@ async def _adaptive_level(
     return next_level(current, outcomes)  # type: ignore[arg-type]
 
 
-def needs_retake(outcome: str, confidence: str | None) -> bool:
-    """Missed, partly right, or right on a guess: asked again in the retake round."""
-    return outcome != "correct" or confidence == "guess"
-
-
 def _option_view(option: QuizOptionModel, revealed: bool) -> QuizOption:
     if not revealed:
         return QuizOption(id=option.id, text=option.text)
@@ -327,6 +336,8 @@ def _answer_view(attempt: QuizAttemptModel | None) -> QuizAnswerView | None:
         return None
     return QuizAnswerView(
         selected_option_ids=list(attempt.selected_option_ids),
+        answer_text=attempt.answer_text,
+        grading=QuizRecallGrading(**attempt.grading) if attempt.grading else None,
         confidence=attempt.confidence,  # type: ignore[arg-type]
         outcome=attempt.outcome,  # type: ignore[arg-type]
         score=attempt.score,
@@ -334,8 +345,8 @@ def _answer_view(attempt: QuizAttemptModel | None) -> QuizAnswerView | None:
 
 
 def _select_count(item: QuizItemModel, options: Sequence[QuizOptionModel]) -> int | None:
-    """How many to pick; withheld on a hard multi-answer question."""
-    if item.kind == "multi" and item.difficulty == "hard":
+    """How many to pick; withheld on a hard multi-answer question. Recall picks none."""
+    if item.kind == "recall" or (item.kind == "multi" and item.difficulty == "hard"):
         return None
     return sum(1 for o in options if o.is_correct)
 
@@ -348,6 +359,8 @@ def _question_view(
     attempt: QuizAttemptModel | None,
 ) -> QuizQuestion:
     revealed = quiz.status == "complete" or (quiz.mode == "practice" and attempt is not None)
+    # A recall item's only option is its answer: listed before the reveal, it is read ahead.
+    shown = question.option_order if revealed or item.kind != "recall" else []
     by_id = {o.id: o for o in options}
     return QuizQuestion(
         position=question.position,
@@ -360,7 +373,7 @@ def _question_view(
         support_check=item.support_check,
         section_id=item.section_id,
         revealed=revealed,
-        options=[_option_view(by_id[i], revealed) for i in question.option_order if i in by_id],
+        options=[_option_view(by_id[i], revealed) for i in shown if i in by_id],
         answer=_answer_view(attempt),
     )
 
@@ -415,26 +428,46 @@ async def _answerable(
         raise Conflict(f"Question {req.position} is already answered.")
     item = (await repo.items([question.item_id]))[question.item_id]
     options = (await repo.options_by_item([item.id]))[item.id]
+    _check_shape(item, options, req)
+    return questions, item, options
+
+
+def _check_shape(
+    item: QuizItemModel, options: Sequence[QuizOptionModel], req: QuizAnswerRequest
+) -> None:
+    """Options for a choice question, its own ones; words for a recall question."""
+    if item.kind == "recall":
+        if req.selected_option_ids or not (req.answer_text or "").strip():
+            raise InvalidInput("A recall question is answered in your own words, not options.")
+    elif not req.selected_option_ids:
+        raise InvalidInput("Pick at least one option.")
     if not set(req.selected_option_ids) <= {o.id for o in options}:
         raise InvalidInput("An answer names an option this question does not have.")
-    return questions, item, options
 
 
 async def answer(session: AsyncSession, quiz_id: str, req: QuizAnswerRequest) -> QuizAnswerResponse:
     repo = QuizRepo(session)
     quiz = await repo.get_or_404(quiz_id)
     questions, item, options = await _answerable(repo, quiz, req)
-    outcome, score = score_answer(
-        item.kind,  # type: ignore[arg-type]
-        [o.id for o in options if o.is_correct],
-        req.selected_option_ids,
-    )
+    grading: QuizRecallGrading | None = None
+    if item.kind == "recall":
+        outcome, score, grading = await quiz_recall.grade_answer(
+            repo, item, options, req.answer_text or ""
+        )
+    else:
+        outcome, score = score_answer(
+            item.kind,  # type: ignore[arg-type]
+            [o.id for o in options if o.is_correct],
+            req.selected_option_ids,
+        )
     attempt = QuizAttemptModel(
         id=str(uuid.uuid4()),
         quiz_id=quiz_id,
         position=req.position,
         item_id=item.id,
         selected_option_ids=list(dict.fromkeys(req.selected_option_ids)),
+        answer_text=req.answer_text if item.kind == "recall" else None,
+        grading=grading.model_dump() if grading else None,
         confidence=req.confidence,
         outcome=outcome,
         score=score,
@@ -446,7 +479,7 @@ async def answer(session: AsyncSession, quiz_id: str, req: QuizAnswerRequest) ->
 
     # An adaptive quiz writes its next question only now, at the level this answer set.
     last = req.position == max(questions)
-    if quiz.difficulty == "adaptive" and last and len(questions) < quiz.question_count:
+    if _adapts(quiz) and last and len(questions) < quiz.question_count:
         quiz.status = "building"
         await session.commit()
         _start_build(quiz_id)
@@ -468,14 +501,15 @@ async def _live_card(session: AsyncSession, item: QuizItemModel) -> FlashcardMod
 
 
 def _misconception(
-    item: QuizItemModel, card_id: str, options: Sequence[QuizOptionModel], picked: Sequence[str]
+    item: QuizItemModel, card_id: str, options: Sequence[QuizOptionModel], req: QuizAnswerRequest
 ) -> MisconceptionModel:
     by_id = {o.id: o for o in options}
+    written = req.answer_text if item.kind == "recall" else None
     return MisconceptionModel(
         id=str(uuid.uuid4()),
         document_id=item.document_id,
         flashcard_id=card_id,
-        user_answer=" / ".join(by_id[i].text for i in picked),
+        user_answer=written or " / ".join(by_id[i].text for i in req.selected_option_ids),
         error_type="misconception",
         correction_note=" / ".join(o.text for o in options if o.is_correct),
     )
@@ -504,76 +538,9 @@ async def _record_miss(
         )
     )
     if req.confidence == "sure":
-        session.add(_misconception(item, card.id, options, req.selected_option_ids))
+        session.add(_misconception(item, card.id, options, req))
     await get_fsrs_service().schedule(card.id, "again", session)
     return True
-
-
-def _calibration(answered: Sequence[QuizAttemptModel]) -> list[QuizCalibration]:
-    return [
-        QuizCalibration(
-            confidence=c,  # type: ignore[arg-type]
-            answered=sum(1 for a in answered if a.confidence == c),
-            correct=sum(1 for a in answered if a.confidence == c and a.outcome == "correct"),
-        )
-        for c in _CONFIDENCES
-    ]
-
-
-def _score_pct(answered: Sequence[QuizAttemptModel]) -> float | None:
-    if not answered:
-        return None
-    return round(100 * sum(a.score for a in answered) / len(answered), 1)
-
-
-def summarise(
-    questions: Sequence[QuizQuestionModel],
-    items: dict[str, QuizItemModel],
-    options: dict[str, list[QuizOptionModel]],
-    attempts: dict[int, QuizAttemptModel],
-    headings: dict[str, str],
-) -> QuizResults:
-    answered = [attempts[q.position] for q in questions if q.position in attempts]
-    return QuizResults(
-        answered=len(answered),
-        total=len(questions),
-        correct=sum(1 for a in answered if a.outcome == "correct"),
-        score_pct=_score_pct(answered),
-        calibration=_calibration(answered),
-        traps=_traps(answered, options),
-        revisit=_revisit(answered, items, headings),
-        retake_count=sum(1 for a in answered if needs_retake(a.outcome, a.confidence)),
-    )
-
-
-def _revisit(
-    answered: Sequence[QuizAttemptModel], items: dict[str, QuizItemModel], headings: dict[str, str]
-) -> list[QuizRevisit]:
-    """Sections with an answer that was not fully right, most missed first."""
-    missed = Counter(
-        section
-        for a in answered
-        if a.outcome != "correct" and (section := items[a.item_id].section_id)
-    )
-    return [
-        QuizRevisit(section_id=s, heading=headings.get(s, ""), missed=n)
-        for s, n in missed.most_common()
-    ]
-
-
-def _traps(
-    answered: Sequence[QuizAttemptModel], options: dict[str, list[QuizOptionModel]]
-) -> list[QuizTrapStat]:
-    """Per trap, how often a wrong option of that kind was shown and how often it was picked."""
-    shown: Counter[str] = Counter()
-    picked: Counter[str] = Counter()
-    for attempt in answered:
-        selected = set(attempt.selected_option_ids)
-        for option in options[attempt.item_id]:
-            if option.trap:
-                shown[option.trap] += 1
-                picked[option.trap] += option.id in selected
-    return [QuizTrapStat(trap=t, shown=n, picked=picked[t]) for t, n in shown.most_common()]
 
 
 async def finish(session: AsyncSession, quiz_id: str) -> QuizResponse:
@@ -639,7 +606,7 @@ async def _card_source(
     repo: QuizRepo, item: QuizItemModel
 ) -> tuple[QuizOptionModel, list[ChunkModel], str]:
     """The right option and the passage a card from *item* would quote, if it can make one."""
-    if item.kind != "single":
+    if item.kind == "multi":
         raise InvalidInput("A card holds one answer, and this question has several.")
     if item.flashcard_id:
         raise Conflict("This question already has a card.", flashcard_id=item.flashcard_id)
