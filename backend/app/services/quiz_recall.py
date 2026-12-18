@@ -1,6 +1,6 @@
 """Free-recall quiz items: the sections they may be asked in, and an answer graded against its
 passage by the teach-back grader. Text the question or the passage supplies earns nothing
-(product-integrity.md): it is cut before the grader reads the answer (I-91)."""
+(product-integrity.md): it is cut before the grader reads the answer (I-92)."""
 
 from __future__ import annotations
 

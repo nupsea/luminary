@@ -281,7 +281,7 @@ refusal is counted as `quiz_reject_<kind>`, each dropped wrong answer as `quiz_d
 `tests/test_quiz_parsers.py` fires every structural gate; `tests/test_quiz_api.py` the entailment
 drop, the missing model, the judge and its self-judging refusal.
 
-**I-91. A recall answer earns credit only for the learner's own words: text the passage or the question supplied is cut before the grader reads it.**
+**I-92. A recall answer earns credit only for the learner's own words: text the passage or the question supplied is cut before the grader reads it.**
 The grader judges an answer against the passage, so the passage itself, pasted, is a perfect answer
 to it: the product's own text would set the score.
 `quiz_recall.credited` cuts every run of 15 or more words copied from the item's passage (a

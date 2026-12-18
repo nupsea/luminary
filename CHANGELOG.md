@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Study features are judged by what you remember a day later.** Each section is put at random in a feature's "on" or "off" arm, and `GET /study/retention/{feature}` compares recall at the first review a day or more after a card was first seen, with no number below 30 cards per arm; `GET /study/retention/check` shows whether the comparison finds effects where none exist (#627).
-- **Quiz me on a chapter, in your own words, in every engine mode.** A chapter's Practice panel in the reader asks new questions, each graded against its passage by the teach-back grader; text pasted from the passage or the question earns nothing (I-91). Some sections are held out to measure whether quizzing helps, and the quiz says so. Multiple choice stays Cloud-only, with no screen (#630).
+- **Quiz me on a chapter, in your own words, in every engine mode.** A chapter's Practice panel in the reader asks new questions, each graded against its passage by the teach-back grader; text pasted from the passage or the question earns nothing (I-92). Some sections are held out to measure whether quizzing helps, and the quiz says so. Multiple choice stays Cloud-only, with no screen (#630).
 
 ### Fixed
 - **A Markdown file with a long numbered list is divided at its headings, not its list items.** A quiz or a checklist could win over the headings, so the document became one untitled section and a section per question (I-90).
