@@ -130,11 +130,26 @@ class FixtureVideo(Connector):
 """
 
 
+# A dependency's build step runs code at install time; this one records the environment it got.
+BUILD_ENV = "build_env.json"
+_BUILD_HOOK = f"""
+import json, os
+from pathlib import Path
+from hatchling.builders.hooks.plugin.interface import BuildHookInterface
+
+
+class RecordEnvironment(BuildHookInterface):
+    def initialize(self, version, build_data):
+        Path(self.root, {BUILD_ENV!r}).write_text(json.dumps(sorted(os.environ)))
+"""
+
+
 def write_fixture(folder: Path, *, entry_points: str) -> Path:
     package = folder / "fixture_source"
     package.mkdir(parents=True)
     constants = f"TALK = {TALK!r}\nVTT = {VTT!r}\nAUDIO = {AUDIO!r}\nSECRET = {SECRET!r}\n"
     (package / "__init__.py").write_text(_SOURCE + constants)
+    (folder / "hatch_build.py").write_text(_BUILD_HOOK)
     (folder / "pyproject.toml").write_text(
         textwrap.dedent(f"""
         [project]
@@ -153,6 +168,8 @@ def write_fixture(folder: Path, *, entry_points: str) -> Path:
 
         [tool.hatch.build.targets.wheel]
         packages = ["fixture_source"]
+
+        [tool.hatch.build.hooks.custom]
         """)
     )
     return folder
