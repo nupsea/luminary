@@ -281,6 +281,15 @@ refusal is counted as `quiz_reject_<kind>`, each dropped wrong answer as `quiz_d
 `tests/test_quiz_parsers.py` fires every structural gate; `tests/test_quiz_api.py` the entailment
 drop, the missing model, the judge and its self-judging refusal.
 
+**I-91. A chapter pretest is never a review: it releases no held card, writes no review event and moves no schedule.**
+A pretest asks a chapter's unpractised cards before the chapter is read, when a wrong answer is
+expected and still helps. Rated as a review, those misses would reset cards the learner never
+studied, and a released card would count as first seen at the pretest, so the retention
+comparison (`services/retention.py`) would measure the pretest against itself. The pretest route
+returns cards and stores only the chapter's arm; the reader sends no answer.
+`tests/test_chapter_pretest.py` fails CI if a pretest changes a card's schedule, adds a review
+event or a card state event.
+
 **I-92. A recall answer earns credit only for the learner's own words: text the passage or the question supplied is cut before the grader reads it.**
 The grader judges an answer against the passage, so the passage itself, pasted, is a perfect answer
 to it: the product's own text would set the score.

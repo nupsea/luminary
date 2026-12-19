@@ -8,6 +8,7 @@ import io
 import json
 import os
 import sys
+from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest
@@ -19,7 +20,7 @@ from app.services import connectors
 from app.services.connector_runner import ConnectorFailed, ConnectorTimeout, call
 from app.services.ingestion_jobs import get_ingestion_jobs
 from app.services.parser import DocumentParser
-from tests.connector_fixture import SDK, SECRET, install, write_fixture
+from tests.connector_fixture import BUILD_ENV, SDK, SECRET, install, write_fixture
 
 
 @pytest.fixture(scope="module")
@@ -28,9 +29,21 @@ def installed(tmp_path_factory):
     root = tmp_path_factory.mktemp("connectors")
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(connectors, "connectors_root", lambda: root)
+        # A provider key as Docker's .env sets it: the install must not hand it on (#560).
+        mp.setenv("OPENAI_API_KEY", "sk-fixture")
         connector = install(tmp_path_factory, root, "fixture-source", "FixtureSource")
         connectors.save_credentials("fixture-source", {"token": SECRET})
         yield connector
+
+
+def test_a_connectors_build_step_sees_none_of_the_backends_keys(installed):
+    record = json.loads(
+        (connectors.connectors_root() / "fixture-source" / "connector.json").read_text()
+    )
+    seen = json.loads((Path(record["folder"]) / BUILD_ENV).read_text())
+    assert "OPENAI_API_KEY" in os.environ
+    assert not [k for k in seen if k.endswith("_API_KEY")]
+    assert "PATH" in seen
 
 
 def test_install_records_what_the_connector_describes(installed):

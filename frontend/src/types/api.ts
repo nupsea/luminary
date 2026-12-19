@@ -5349,6 +5349,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sections/{document_id}/chapters/{chapter_id}/pretest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pretest Chapter
+         * @description A few of the chapter's questions before it is read, in the on arm; nothing in the off.
+         *
+         *     Draws the chapter's arm the first time (#628). Never a review: no schedule moves (I-91).
+         */
+        post: operations["pretest_chapter_sections__document_id__chapters__chapter_id__pretest_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/settings/llm/routing": {
         parameters: {
             query?: never;
@@ -7827,6 +7849,13 @@ export interface components {
         ChapterPracticeRequest: {
             /** Count */
             count?: number | null;
+        };
+        /** ChapterPretest */
+        ChapterPretest: {
+            /** Arm */
+            arm: ("on" | "off") | null;
+            /** Cards */
+            cards: components["schemas"]["FlashcardResponse"][];
         };
         /** ChapterProgressItem */
         ChapterProgressItem: {
@@ -22162,6 +22191,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FlashcardResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pretest_chapter_sections__document_id__chapters__chapter_id__pretest_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+                chapter_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChapterPretest"];
                 };
             };
             /** @description Validation Error */

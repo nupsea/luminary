@@ -4,10 +4,12 @@ import {
   type Chapter,
   chapterEndState,
   chapterIndexAt,
+  chapterOpened,
   chapterStatus,
   defaultDrawCount,
   finishedChapter,
   pickChapter,
+  stillBefore,
   worthOffering,
 } from "./chapterApi"
 
@@ -54,6 +56,36 @@ describe("chapter end", () => {
 
   it("offers practice only for a chapter with unpractised cards", () => {
     expect(book.map(worthOffering)).toEqual([true, false, false])
+  })
+})
+
+describe("chapter opened", () => {
+  it("is the chapter whose first section reading just reached, unpractised", () => {
+    expect(chapterOpened(book, undefined, { sectionId: "s1" })?.id).toBe("c1")
+  })
+
+  it("is nothing mid-chapter, within the same chapter, or for a practised chapter", () => {
+    expect(chapterOpened(book, undefined, { sectionId: "s2" })).toBeNull() // resumed mid-chapter
+    expect(chapterOpened(book, 0, { sectionId: "s1" })).toBeNull() // already here
+    expect(chapterOpened(book, 0, { sectionId: "s3" })).toBeNull() // c2 is practised
+    expect(chapterOpened(book, 1, { sectionId: "s4" })).toBeNull() // c3 has no questions
+    expect(chapterOpened(book, 0, { sectionId: "front" })).toBeNull()
+  })
+
+  it("in the PDF view, is the chapter whose first page was reached", () => {
+    const pdf = [{ ...book[0], page_start: 32, page_end: 56 }]
+    expect(chapterOpened(pdf, undefined, { page: 32 })?.id).toBe("c1")
+    expect(chapterOpened(pdf, undefined, { page: 40 })).toBeNull()
+  })
+
+  it("is nothing for a chapter partly practised", () => {
+    expect(chapterOpened([chapter("c1", ["s1"], 5, 3)], undefined, { sectionId: "s1" })).toBeNull()
+  })
+
+  it("a waiting pretest lasts only while the reader is still in its chapter", () => {
+    expect(stillBefore(book, { sectionId: "s2" }, "c1")).toBe(true)
+    expect(stillBefore(book, { sectionId: "s3" }, "c1")).toBe(false)
+    expect(stillBefore(book, { sectionId: "front" }, "c1")).toBe(false)
   })
 })
 
