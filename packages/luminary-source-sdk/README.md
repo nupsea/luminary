@@ -22,7 +22,7 @@ the published connectors each wrote for themselves:
 
 | Module | Gives |
 |---|---|
-| `client.PoliteClient` | GET with a named user agent, a delay between requests, retries on a dropped connection; 401 is an `auth` error, other refusals `source` |
+| `client.PoliteClient` | GET with a named user agent, a delay between requests, retries on a dropped connection; 401 is an `auth` error, other refusals `source`. A login in `headers=` follows a redirect only within its scheme, host and port, and no redirect leaves https for http |
 | `pages.main_html` | a page's `<title>` and the inside of its `<main>` |
 | `progress.Progress` | a fraction that never goes back as more work is found |
 | `testing.serve_pages` | a local web server for a connector's tests |

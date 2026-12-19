@@ -6,6 +6,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- **Installing a connector no longer hands it your API keys.** `uv sync` ran with the backend's whole environment, so a dependency's build script could read a provider key set in Docker's `.env`; it now gets what a connector run gets, plus uv's own settings (#560).
+- **Deleting a note removes its text from stored retry responses.** A write sent with `Idempotency-Key` kept its response, note text included, for 30 days after the note was deleted; the key stays, so a retried write is still not run twice (#561).
+- **The connector SDK's client keeps a login on the site it was given for.** A redirect to another scheme, host or port drops `Authorization`, `Cookie` and `Proxy-Authorization`, and a redirect from https to http is refused (#562).
+
 ### Added
 - **Study features are judged by what you remember a day later.** Each section is put at random in a feature's "on" or "off" arm, and `GET /study/retention/{feature}` compares recall at the first review a day or more after a card was first seen, with no number below 30 cards per arm; `GET /study/retention/check` shows whether the comparison finds effects where none exist (#627).
 - **A few questions before you read a chapter.** Opening a chapter you have not practised may ask three of its questions first: guess, then see the answer and its quote. Guessing first helps even when the guess is wrong; nothing you answer changes a card's schedule (I-91). Half the chapters, drawn at random, ask nothing, so `GET /study/retention/pretest` can show whether it helps you (#628).
