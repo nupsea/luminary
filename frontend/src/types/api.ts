@@ -11280,8 +11280,13 @@ export interface components {
         QuizAnswerRequest: {
             /** Position */
             position: number;
-            /** Selected Option Ids */
+            /**
+             * Selected Option Ids
+             * @default []
+             */
             selected_option_ids: string[];
+            /** Answer Text */
+            answer_text?: string | null;
             /** Confidence */
             confidence?: ("sure" | "think" | "guess") | null;
             /** Time Ms */
@@ -11306,6 +11311,9 @@ export interface components {
         QuizAnswerView: {
             /** Selected Option Ids */
             selected_option_ids: string[];
+            /** Answer Text */
+            answer_text?: string | null;
+            grading?: components["schemas"]["QuizRecallGrading"] | null;
             /** Confidence */
             confidence: ("sure" | "think" | "guess") | null;
             /**
@@ -11362,7 +11370,7 @@ export interface components {
              * @default mixed
              * @enum {string}
              */
-            question_kinds: "single" | "multi" | "mixed";
+            question_kinds: "single" | "multi" | "mixed" | "recall";
         };
         /** QuizItemCardResponse */
         QuizItemCardResponse: {
@@ -11398,12 +11406,9 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "single" | "multi";
-            /**
-             * Level
-             * @enum {string}
-             */
-            level: "easy" | "medium" | "hard";
+            kind: "single" | "multi" | "recall";
+            /** Level */
+            level: ("easy" | "medium" | "hard") | null;
             /** Stem */
             stem: string;
             /** Select Count */
@@ -11419,6 +11424,49 @@ export interface components {
             /** Options */
             options: components["schemas"]["QuizOption"][];
             answer?: components["schemas"]["QuizAnswerView"] | null;
+        };
+        /**
+         * QuizRecallGrading
+         * @description The grader's verdict on a recall answer, over the part of it that was the learner's own.
+         */
+        QuizRecallGrading: {
+            /** Refused */
+            refused?: string | null;
+            /**
+             * Credited
+             * @default
+             */
+            credited: string;
+            /**
+             * Supplied Words
+             * @default 0
+             */
+            supplied_words: number;
+            /**
+             * Score
+             * @default 0
+             */
+            score: number;
+            /**
+             * Correct Points
+             * @default []
+             */
+            correct_points: string[];
+            /**
+             * Missing Points
+             * @default []
+             */
+            missing_points: string[];
+            /**
+             * Misconceptions
+             * @default []
+             */
+            misconceptions: string[];
+            /**
+             * Evidence
+             * @default
+             */
+            evidence: string;
         };
         /** QuizResponse */
         QuizResponse: {
@@ -11449,7 +11497,7 @@ export interface components {
              * Question Kinds
              * @enum {string}
              */
-            question_kinds: "single" | "multi" | "mixed";
+            question_kinds: "single" | "multi" | "mixed" | "recall";
             /** Status */
             status: string;
             /** Error */
@@ -11466,6 +11514,11 @@ export interface components {
             /** Questions */
             questions: components["schemas"]["QuizQuestion"][];
             results?: components["schemas"]["QuizResults"] | null;
+            /**
+             * Held Out Sections
+             * @default 0
+             */
+            held_out_sections: number;
         };
         /** QuizResults */
         QuizResults: {

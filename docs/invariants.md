@@ -290,6 +290,15 @@ returns cards and stores only the chapter's arm; the reader sends no answer.
 `tests/test_chapter_pretest.py` fails CI if a pretest changes a card's schedule, adds a review
 event or a card state event.
 
+**I-92. A recall answer earns credit only for the learner's own words: text the passage or the question supplied is cut before the grader reads it.**
+The grader judges an answer against the passage, so the passage itself, pasted, is a perfect answer
+to it: the product's own text would set the score.
+`quiz_recall.credited` cuts every run of 15 or more words copied from the item's passage (a
+definition recalled word for word runs to about a dozen) and of 5 or more from its question; an
+answer with nothing left is refused without a call, and the grader reads only what is left. The
+attempt keeps the whole answer, what was credited and how many words were cut.
+`tests/test_quiz_recall.py` fails CI if a pasted passage is graded or reaches the grader.
+
 **I-70. A section scope that names no section of the document is an error, never the whole document.**
 Displays tidy headings (`_clean_title` drops a trailing colon) and two sections can share one, so
 a lookup by heading misses or finds the wrong section; a miss that falls back to the book still
