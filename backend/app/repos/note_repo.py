@@ -29,6 +29,7 @@ from app.models import (
     NoteTagIndexModel,
 )
 from app.repos._helpers import get_or_404
+from app.repos.idempotency_repo import IdempotencyRepo
 
 
 class NoteLinkWithContent(NamedTuple):
@@ -166,6 +167,7 @@ class NoteRepo:
             )
         )
         await self.session.execute(delete(NoteModel).where(NoteModel.id == note_id))
+        await IdempotencyRepo(self.session).forget_bodies_naming([note_id])
         await self.session.commit()
 
     # -- a deleted document's notes (caller commits) -------------------------
@@ -191,6 +193,7 @@ class NoteRepo:
             )
         )
         await self.session.execute(delete(NoteModel).where(NoteModel.document_id == document_id))
+        await IdempotencyRepo(self.session).forget_bodies_naming(note_ids)
 
     # -- collection / source membership reads ------------------------------
 
