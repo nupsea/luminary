@@ -25,6 +25,7 @@ import {
   setActiveSearchMark,
   windowIncluding,
 } from "./searchHighlight"
+import { keepEmphasisBesideMarks } from "./markFlanking"
 import { hasAuthoredHeading, sectionTitle, usableSections } from "./sectionTitle"
 import { parseSpeakerTurns, type SpeakerTurn } from "./speakerTurns"
 import { useReaderInput } from "./hooks/useReaderInput"
@@ -243,7 +244,7 @@ const LazySection = memo(({
     let marked = applyHighlights(body, highlightsVisible ? annotations : [])
     if (searchTerm) marked = applySearchTerm(marked, searchTerm)
     if (citationRun.length > 0) marked = markWords(marked, citationRun, CITATION_MARK_CLASS)
-    return marked
+    return keepEmphasisBesideMarks(marked)
   }, [body, annotations, highlightsVisible, searchTerm, citationRun])
 
   // Highlights are <mark> HTML the turn splitter would show as literal tags.

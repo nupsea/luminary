@@ -208,6 +208,9 @@ export default function NotePage() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const modLabel = getModifierLabel()
 
+  // Cmd+F in reading view opens find in the editor once it has mounted (#635).
+  const pendingFindRef = useRef(false)
+
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key === "e") {
@@ -216,11 +219,30 @@ export default function NotePage() {
       } else if ((e.metaKey || e.ctrlKey) && (e.key === "/" || e.code === "Slash")) {
         e.preventDefault()
         setShortcutsOpen((v) => !v)
+      } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key === "f" && !e.defaultPrevented) {
+        // The desktop webview has no find of its own; with the editor focused, CM took it.
+        e.preventDefault()
+        if (editorHandleRef.current) {
+          editorHandleRef.current.openFind()
+        } else {
+          pendingFindRef.current = true
+          setReadingView(false)
+        }
       }
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
   }, [])
+
+  useEffect(() => {
+    if (readingView || !pendingFindRef.current) return
+    // Next frame, cancelled on cleanup: a remount (StrictMode) must not spend the flag on a dead view.
+    const frame = requestAnimationFrame(() => {
+      pendingFindRef.current = false
+      editorHandleRef.current?.openFind()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [readingView])
 
   // Runs after the write pane's remount above has committed and attached its
   // handle, restoring the scroll position the split-preview toggle captured.
