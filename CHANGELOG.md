@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **A highlight, search hit or citation at the edge of bold text no longer shows literal `**`.** Bold against a letter (`**alpha**beta`) lost its closing marker when a mark ended beside it; the mark now moves past the marker when that keeps the bold (#614).
+
 ## [0.22.0] - 2026-12-19
 
 Pedagogy, measured: study features are judged by what you remember a day later.
