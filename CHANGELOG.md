@@ -22,6 +22,7 @@ Pedagogy, measured: study features are judged by what you remember a day later.
 - **Quiz me on a chapter, in your own words, in every engine mode.** A chapter's Practice panel in the reader asks new questions, each graded against its passage by the teach-back grader; text pasted from the passage or the question earns nothing (I-92). Some sections are held out to measure whether quizzing helps, and the quiz says so. Multiple choice stays Cloud-only, with no screen (#630).
 
 ### Fixed
+- **Cmd+F works in Notes.** The desktop app has no find of its own, so it did nothing there; a note now opens find and replace, and the notes list focuses its search box (#635).
 - **A Markdown file with a long numbered list is divided at its headings, not its list items.** A quiz or a checklist could win over the headings, so the document became one untitled section and a section per question (I-90).
 - **Diagrams, code, lists and tables survive in a Markdown file with few or no headings.** With no heading, one, or underlined ones, every fenced block was dropped on import, Mermaid included. A diagram above the first heading, and lines that several diagrams or listings share, were dropped too. A file imported before keeps the old text until it is re-parsed (I-90).
 
