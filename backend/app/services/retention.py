@@ -260,6 +260,19 @@ async def assign_arm(
     return arm
 
 
+async def assign_section_arm(
+    session: AsyncSession, feature: str, section_id: str, rng: random.Random | None = None
+) -> str:
+    """The arm of a feature that applies section by section; the section is its own unit."""
+    _check_feature(feature)
+    document_id = await RetentionRepo(session).section_document(section_id)
+    if document_id is None:
+        raise NotFound(f"No section {section_id}")
+    arm = await assign_arm(session, feature, document_id, section_id, [section_id], rng)
+    await session.commit()
+    return arm
+
+
 async def retention_report(session: AsyncSession, feature: str) -> Comparison:
     _check_feature(feature)
     repo = RetentionRepo(session)

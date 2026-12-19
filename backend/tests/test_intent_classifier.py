@@ -162,7 +162,6 @@ def test_factual_question_not_relational():
     [
         ("Find gaps in my notes", "notes_gap"),
         ("Summarize this for me", "summary"),
-        ("Quiz me on the key concepts", "socratic"),
     ],
 )
 def test_suggestion_pills_route_correctly(pill_text: str, expected_intent: str) -> None:
@@ -177,6 +176,7 @@ def test_suggestion_pills_route_correctly(pill_text: str, expected_intent: str) 
 # The LLM classifier must not switch the chat into an interactive mode.
 
 
+# "socratic" stays: a label the LLM invents, now no intent at all, must also fall back to factual.
 @pytest.mark.parametrize("mode_intent", ["teach_back", "socratic", "notes", "notes_gap"])
 @pytest.mark.asyncio
 async def test_llm_fallback_rejects_interactive_modes(mode_intent):
@@ -227,7 +227,6 @@ async def test_interactive_modes_still_reachable_by_keyword():
     """The heuristic owns the modes, and reaches them without the LLM."""
     for question, intent in [
         ("My understanding is that k-means minimises within-cluster variance", "teach_back"),
-        ("Quiz me on clustering", "socratic"),
         ("What am I missing from my notes on clustering?", "notes_gap"),
         ("What did I note about k-means?", "notes"),
     ]:

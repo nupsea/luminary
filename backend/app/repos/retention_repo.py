@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,6 +13,7 @@ from app.models import (
     ChunkModel,
     FlashcardModel,
     ReviewEventModel,
+    SectionModel,
     StudyArmModel,
     StudySessionModel,
 )
@@ -75,6 +76,12 @@ class RetentionRepo:
         )
         return [SectionArm(*row) for row in result.all()]
 
+    async def section_document(self, section_id: str) -> str | None:
+        result = await self.session.execute(
+            select(SectionModel.document_id).where(SectionModel.id == section_id)
+        )
+        return result.scalar_one_or_none()
+
     async def unit_arm(self, feature: str, unit_id: str) -> str | None:
         result = await self.session.execute(
             select(StudyArmModel.arm)
@@ -110,3 +117,16 @@ class RetentionRepo:
             )
             .on_conflict_do_nothing(index_elements=["feature", "section_id"])
         )
+
+    async def count_off(
+        self, feature: str, document_id: str, section_ids: list[str] | None
+    ) -> int:
+        """Sections of the document drawn off for *feature*, among *section_ids* (None: all)."""
+        stmt = select(func.count()).where(
+            StudyArmModel.feature == feature,
+            StudyArmModel.document_id == document_id,
+            StudyArmModel.arm == "off",
+        )
+        if section_ids is not None:
+            stmt = stmt.where(StudyArmModel.section_id.in_(section_ids))
+        return int((await self.session.execute(stmt)).scalar_one())

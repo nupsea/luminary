@@ -241,7 +241,6 @@ IntentType = Literal[
     "exploratory",
     "notes",
     "notes_gap",
-    "socratic",
     "teach_back",
 ]
 
@@ -586,8 +585,9 @@ def as_utc(dt: datetime | None) -> datetime | None:
 # Quiz. A quiz asks at one level or adapts between them; an item is always written at one.
 QuizLevel = Literal["easy", "medium", "hard"]
 QuizDifficulty = Literal["easy", "medium", "hard", "adaptive"]
-QuizKind = Literal["single", "multi"]
-QuizKinds = Literal["single", "multi", "mixed"]
+# recall: the learner writes the answer, graded against the passage; it has no options to choose.
+QuizKind = Literal["single", "multi", "recall"]
+QuizKinds = Literal["single", "multi", "mixed", "recall"]
 QuizMode = Literal["practice", "exam"]
 QuizScopeType = Literal["document", "chapter", "section"]
 QuizConfidence = Literal["sure", "think", "guess"]

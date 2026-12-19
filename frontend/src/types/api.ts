@@ -5181,6 +5181,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/study/retention/{feature}/sections/{section_id}/arm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Section Arm
+         * @description The section's arm for a feature that applies section by section, drawn the first time.
+         */
+        post: operations["section_arm_study_retention__feature__sections__section_id__arm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/search": {
         parameters: {
             query?: never;
@@ -5343,6 +5363,28 @@ export interface paths {
          * @description Draw *count* of a chapter's cards at random, unpractised first, and admit them to review.
          */
         post: operations["practice_chapter_sections__document_id__chapters__chapter_id__practice_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sections/{document_id}/chapters/{chapter_id}/pretest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pretest Chapter
+         * @description A few of the chapter's questions before it is read, in the on arm; nothing in the off.
+         *
+         *     Draws the chapter's arm the first time (#628). Never a review: no schedule moves (I-91).
+         */
+        post: operations["pretest_chapter_sections__document_id__chapters__chapter_id__pretest_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7827,6 +7869,13 @@ export interface components {
         ChapterPracticeRequest: {
             /** Count */
             count?: number | null;
+        };
+        /** ChapterPretest */
+        ChapterPretest: {
+            /** Arm */
+            arm: ("on" | "off") | null;
+            /** Cards */
+            cards: components["schemas"]["FlashcardResponse"][];
         };
         /** ChapterProgressItem */
         ChapterProgressItem: {
@@ -11231,8 +11280,13 @@ export interface components {
         QuizAnswerRequest: {
             /** Position */
             position: number;
-            /** Selected Option Ids */
+            /**
+             * Selected Option Ids
+             * @default []
+             */
             selected_option_ids: string[];
+            /** Answer Text */
+            answer_text?: string | null;
             /** Confidence */
             confidence?: ("sure" | "think" | "guess") | null;
             /** Time Ms */
@@ -11257,6 +11311,9 @@ export interface components {
         QuizAnswerView: {
             /** Selected Option Ids */
             selected_option_ids: string[];
+            /** Answer Text */
+            answer_text?: string | null;
+            grading?: components["schemas"]["QuizRecallGrading"] | null;
             /** Confidence */
             confidence: ("sure" | "think" | "guess") | null;
             /**
@@ -11313,7 +11370,7 @@ export interface components {
              * @default mixed
              * @enum {string}
              */
-            question_kinds: "single" | "multi" | "mixed";
+            question_kinds: "single" | "multi" | "mixed" | "recall";
         };
         /** QuizItemCardResponse */
         QuizItemCardResponse: {
@@ -11349,12 +11406,9 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "single" | "multi";
-            /**
-             * Level
-             * @enum {string}
-             */
-            level: "easy" | "medium" | "hard";
+            kind: "single" | "multi" | "recall";
+            /** Level */
+            level: ("easy" | "medium" | "hard") | null;
             /** Stem */
             stem: string;
             /** Select Count */
@@ -11370,6 +11424,49 @@ export interface components {
             /** Options */
             options: components["schemas"]["QuizOption"][];
             answer?: components["schemas"]["QuizAnswerView"] | null;
+        };
+        /**
+         * QuizRecallGrading
+         * @description The grader's verdict on a recall answer, over the part of it that was the learner's own.
+         */
+        QuizRecallGrading: {
+            /** Refused */
+            refused?: string | null;
+            /**
+             * Credited
+             * @default
+             */
+            credited: string;
+            /**
+             * Supplied Words
+             * @default 0
+             */
+            supplied_words: number;
+            /**
+             * Score
+             * @default 0
+             */
+            score: number;
+            /**
+             * Correct Points
+             * @default []
+             */
+            correct_points: string[];
+            /**
+             * Missing Points
+             * @default []
+             */
+            missing_points: string[];
+            /**
+             * Misconceptions
+             * @default []
+             */
+            misconceptions: string[];
+            /**
+             * Evidence
+             * @default
+             */
+            evidence: string;
         };
         /** QuizResponse */
         QuizResponse: {
@@ -11400,7 +11497,7 @@ export interface components {
              * Question Kinds
              * @enum {string}
              */
-            question_kinds: "single" | "multi" | "mixed";
+            question_kinds: "single" | "multi" | "mixed" | "recall";
             /** Status */
             status: string;
             /** Error */
@@ -11417,6 +11514,11 @@ export interface components {
             /** Questions */
             questions: components["schemas"]["QuizQuestion"][];
             results?: components["schemas"]["QuizResults"] | null;
+            /**
+             * Held Out Sections
+             * @default 0
+             */
+            held_out_sections: number;
         };
         /** QuizResults */
         QuizResults: {
@@ -11945,6 +12047,14 @@ export interface components {
             relevance_score: number;
             /** Global Rank */
             global_rank: number;
+        };
+        /** SectionArmResponse */
+        SectionArmResponse: {
+            /**
+             * Arm
+             * @enum {string}
+             */
+            arm: "on" | "off";
         };
         /** SectionContentItem */
         SectionContentItem: {
@@ -21879,6 +21989,38 @@ export interface operations {
             };
         };
     };
+    section_arm_study_retention__feature__sections__section_id__arm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feature: string;
+                section_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SectionArmResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     search_search_get: {
         parameters: {
             query: {
@@ -22109,6 +22251,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FlashcardResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pretest_chapter_sections__document_id__chapters__chapter_id__pretest_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+                chapter_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChapterPretest"];
                 };
             };
             /** @description Validation Error */

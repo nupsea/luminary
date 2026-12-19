@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
+from itertools import batched
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -53,6 +55,18 @@ class IdempotencyRepo:
             )
         )
         await self.session.commit()
+
+    async def forget_bodies_naming(self, ids: Sequence[str]) -> None:
+        """Drop the stored response of every write that names one of *ids* (caller commits).
+
+        The key and status stay, so a retried write is still answered and not run again (#561).
+        """
+        for chunk in batched(ids, 200, strict=False):
+            await self.session.execute(
+                update(IdempotencyKeyModel)
+                .where(or_(*(func.instr(IdempotencyKeyModel.body, f'"{i}"') > 0 for i in chunk)))
+                .values(body=None)
+            )
 
     async def prune(self, older_than: datetime) -> int:
         result = await self.session.execute(

@@ -10,6 +10,7 @@
 import { useCallback, useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 
+import { markAsked, wasAsked } from "@/lib/askedOnce"
 import {
   type ReaderPlace,
   chapterEndState,
@@ -18,25 +19,7 @@ import {
   finishedChapter,
 } from "@/lib/chapterApi"
 
-function askedKey(documentId: string) {
-  return `chapter-asked-${documentId}`
-}
-
-function readAsked(documentId: string): Set<string> {
-  try {
-    return new Set(JSON.parse(sessionStorage.getItem(askedKey(documentId)) ?? "[]") as string[])
-  } catch {
-    return new Set()
-  }
-}
-
-function rememberAsked(documentId: string, asked: Set<string>) {
-  try {
-    sessionStorage.setItem(askedKey(documentId), JSON.stringify([...asked]))
-  } catch {
-    // Without storage the offer can repeat this session; it still never repeats after "Don't ask".
-  }
-}
+const askedKey = (documentId: string) => `chapter-asked-${documentId}`
 
 // How often to look again for the questions of a chapter finished before they were written.
 const AWAIT_CARDS_MS = 30_000
@@ -60,7 +43,7 @@ export function useChapterEndOffer(documentId: string) {
       if (here === undefined || here === current.current) return
       const ended = finishedChapter(chapters, current.current, here)
       current.current = here
-      if (ended && !readAsked(documentId).has(ended.id)) setFinished(ended.id)
+      if (ended && !wasAsked(askedKey(documentId), ended.id)) setFinished(ended.id)
     },
     [data, documentId],
   )
@@ -68,11 +51,7 @@ export function useChapterEndOffer(documentId: string) {
   const { offer } = chapterEndState(data, finished)
 
   const dismiss = useCallback(() => {
-    if (finished) {
-      const asked = readAsked(documentId)
-      asked.add(finished)
-      rememberAsked(documentId, asked)
-    }
+    if (finished) markAsked(askedKey(documentId), finished)
     setFinished(null)
   }, [documentId, finished])
 

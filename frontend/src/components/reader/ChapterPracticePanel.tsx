@@ -6,10 +6,12 @@
 
 import { useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
-import { X } from "lucide-react"
+import { PenLine, X } from "lucide-react"
 
 import { ChapterPracticeSetup } from "@/components/ChapterPracticeSetup"
+import { detailFromError } from "@/lib/apiClient"
 import { type Chapter, practiceChapter } from "@/lib/chapterApi"
+import { startRecallQuiz } from "@/lib/quizApi"
 import {
   type PreparedStudySessionOutcome,
   type StudyMode,
@@ -17,7 +19,9 @@ import {
 } from "@/lib/studySessionService"
 
 import { READER_CARD_LIMIT } from "./practiceDeck"
+import { RecallQuiz } from "./RecallQuiz"
 import { RecallRunner } from "./RecallRunner"
+import { StartButton } from "./StartButton"
 
 interface ChapterPracticePanelProps {
   documentId: string
@@ -39,8 +43,21 @@ export function ChapterPracticePanel({
 }: ChapterPracticePanelProps) {
   const qc = useQueryClient()
   const [run, setRun] = useState<ChapterRun | null>(null)
-  const [starting, setStarting] = useState<StudyMode | null>(null)
+  const [quizId, setQuizId] = useState<string | null>(null)
+  const [starting, setStarting] = useState<StudyMode | "quiz" | null>(null)
   const [error, setError] = useState<string | null>(null)
+
+  async function startQuiz() {
+    setStarting("quiz")
+    setError(null)
+    try {
+      setQuizId((await startRecallQuiz(documentId, chapter.id)).id)
+    } catch (err) {
+      setError(detailFromError(err, "Could not start the quiz.").message)
+    } finally {
+      setStarting(null)
+    }
+  }
 
   async function start(mode: StudyMode, count: number) {
     setStarting(mode)
@@ -74,7 +91,7 @@ export function ChapterPracticePanel({
         <div className="mx-auto flex w-full max-w-2xl items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-xs text-muted-foreground">
-              {run ? "Testing yourself on" : "Practice the chapter"}
+              {run || quizId ? "Testing yourself on" : "Practice the chapter"}
             </p>
             <p className="line-clamp-2 text-sm font-medium text-foreground">{chapter.title}</p>
           </div>
@@ -96,14 +113,31 @@ export function ChapterPracticePanel({
           onJumpToSource={onJumpToSource}
           onDone={done}
         />
+      ) : quizId ? (
+        <div className="min-h-0 flex-1 overflow-auto p-4">
+          <div className="mx-auto w-full max-w-2xl rounded-xl border border-border bg-card p-5">
+            <RecallQuiz quizId={quizId} onJumpToSource={onJumpToSource} onDone={onClose} />
+          </div>
+        </div>
       ) : (
         <div className="min-h-0 flex-1 overflow-auto p-4">
           <div className="mx-auto w-full max-w-2xl rounded-xl border border-border bg-card p-5">
             <ChapterPracticeSetup
               chapter={chapter}
-              starting={starting}
+              starting={starting === "quiz" ? null : starting}
               onStart={(mode, count) => void start(mode, count)}
             />
+            <div className="mt-3">
+              <StartButton
+                testId="chapter-quiz"
+                icon={PenLine}
+                label="Quiz me"
+                hint="New questions, answered in your own words"
+                busy={starting === "quiz"}
+                disabled={starting !== null}
+                onClick={() => void startQuiz()}
+              />
+            </div>
             {error && <p className="mt-3 text-sm text-destructive">{error}</p>}
           </div>
         </div>
