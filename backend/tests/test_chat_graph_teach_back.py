@@ -118,7 +118,7 @@ async def test_teach_back_node_returns_card():
 
     mock_acompletion = AsyncMock(return_value=mock_response)
     with (
-        patch("app.runtime.chat_nodes.socratic.get_retriever", return_value=mock_retriever),
+        patch("app.runtime.chat_nodes.teach_back.get_retriever", return_value=mock_retriever),
         patch("app.services.llm.litellm.acompletion", new=mock_acompletion),
         patch("app.config.get_settings") as mock_settings,
     ):
@@ -159,7 +159,7 @@ async def test_teach_back_malformed_json_fallback():
 
     mock_acompletion = AsyncMock(return_value=mock_response)
     with (
-        patch("app.runtime.chat_nodes.socratic.get_retriever", return_value=mock_retriever),
+        patch("app.runtime.chat_nodes.teach_back.get_retriever", return_value=mock_retriever),
         patch("app.services.llm.litellm.acompletion", new=mock_acompletion),
         patch("app.config.get_settings") as mock_settings,
     ):
@@ -191,7 +191,7 @@ async def test_teach_back_ollama_offline():
     mock_retriever.retrieve = AsyncMock(return_value=chunks)
 
     with (
-        patch("app.runtime.chat_nodes.socratic.get_retriever", return_value=mock_retriever),
+        patch("app.runtime.chat_nodes.teach_back.get_retriever", return_value=mock_retriever),
         patch(
             "app.services.llm.litellm.acompletion",
             side_effect=_litellm.ServiceUnavailableError(
@@ -253,7 +253,7 @@ async def test_teach_back_fenced_json_parsed():
 
     mock_acompletion = AsyncMock(return_value=mock_response)
     with (
-        patch("app.runtime.chat_nodes.socratic.get_retriever", return_value=mock_retriever),
+        patch("app.runtime.chat_nodes.teach_back.get_retriever", return_value=mock_retriever),
         patch("app.services.llm.litellm.acompletion", new=mock_acompletion),
         patch("app.config.get_settings") as mock_settings,
     ):

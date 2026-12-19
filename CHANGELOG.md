@@ -14,10 +14,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **Study features are judged by what you remember a day later.** Each section is put at random in a feature's "on" or "off" arm, and `GET /study/retention/{feature}` compares recall at the first review a day or more after a card was first seen, with no number below 30 cards per arm; `GET /study/retention/check` shows whether the comparison finds effects where none exist (#627).
 - **A few questions before you read a chapter.** Opening a chapter you have not practised may ask three of its questions first: guess, then see the answer and its quote. Guessing first helps even when the guess is wrong; nothing you answer changes a card's schedule (I-91). Half the chapters, drawn at random, ask nothing, so `GET /study/retention/pretest` can show whether it helps you (#628).
+- **Study in the reader's Ask: your answer first.** With Study on, a question about the section you are reading may hold Lumen's answer until you try your own, with the cited passage as a hint; the answer is one tap away. Half the sections, drawn at random, answer at once, so `GET /study/retention/attempt_first` can show whether trying first helps you (#629).
 
 ### Fixed
 - **A Markdown file with a long numbered list is divided at its headings, not its list items.** A quiz or a checklist could win over the headings, so the document became one untitled section and a section per question (I-90).
 - **Diagrams, code, lists and tables survive in a Markdown file with few or no headings.** With no heading, one, or underlined ones, every fenced block was dropped on import, Mermaid included. A diagram above the first heading, and lines that several diagrams or listings share, were dropped too. A file imported before keeps the old text until it is re-parsed (I-90).
+
+### Removed
+- **"Quiz me" in Ask no longer swaps the answer for a generated question.** Study replaces it; the phrase is now answered as a question (#629).
 
 ## [0.21.0] - 2026-12-17
 

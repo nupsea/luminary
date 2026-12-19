@@ -917,6 +917,8 @@ function DocumentReaderBase({ documentId, onBack, initialSectionId, initialChunk
   )
   // The section the reader's own scrolling last reached; a revealed source never moves it.
   const readingSectionRef = useRef<string | null>(null)
+  // Read at send time by the docked chat's Study mode: the section a question is about.
+  const readingSectionNow = useCallback(() => readingSectionRef.current, [])
   const onReadSection = useCallback(
     (sectionId: string) => {
       if (leftTab !== "read") return
@@ -1842,6 +1844,7 @@ function DocumentReaderBase({ documentId, onBack, initialSectionId, initialChunk
               threadKey={docThreadKey(documentId)}
               pinnedDocumentId={documentId}
               onCitationInDocument={revealCitation}
+              readingSection={readingSectionNow}
             />
           </div>
           <div className={`min-h-0 flex-1 overflow-hidden ${insightsTab === "note" ? "" : "hidden"}`}>
