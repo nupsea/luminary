@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The phone reads your library, and keeps what you open for reading offline.** The list follows the computer's changes; a document's text is saved on the phone the first time you open it and re-checked by ETag after that. A revoked phone deletes everything it saved. Images follow in the next step (#454).
 
 ### Fixed
+- **A chapter found again under a new id keeps the arm its sections are counted in.** It drew afresh, so the pretest could run in sections the retention comparison counts as off (#627).
+- **A recall quiz still opens after its chapter or section is re-detected.** Reading or finishing it returned 404 (#630).
+- **With Study on, a second question can no longer start while the first is still being set up.** Two answers could stream into one thread (#629).
+- **A pretest no longer opens over the next chapter** when the reader has already scrolled past the one it was drawn for (#628).
 - **A highlight, search hit or citation at the edge of bold text no longer shows literal `**`.** Bold against a letter (`**alpha**beta`) lost its closing marker when a mark ended beside it; the mark now moves past the marker when that keeps the bold (#614).
 
 ## [0.22.0] - 2026-12-19

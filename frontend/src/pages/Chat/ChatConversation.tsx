@@ -463,6 +463,8 @@ export function ChatConversation({
     opts?: { reuseUserTurn?: boolean; suggested?: boolean },
   ) {
     if (!question.trim() || isTurnInFlight(threadKey)) return
+    // Claimed before the awaits below (session, attempt-first draw), or a second send passes the guard.
+    beginTurn(threadKey)
     setInput("")
     if (textareaRef.current) textareaRef.current.style.height = "auto"
 
@@ -524,7 +526,6 @@ export function ChatConversation({
       const userMsg: ChatMessage = { id: crypto.randomUUID(), role: "user", text: question }
       setMessages((m) => [...m, userMsg, assistantMsg])
     }
-    beginTurn(threadKey)
     // The turn stays in flight until its answer is saved, so a remount that
     // reloads the session finds the answer, not a question without one.
     let saved: Promise<unknown> = Promise.resolve()

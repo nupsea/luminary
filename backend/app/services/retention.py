@@ -253,6 +253,12 @@ async def assign_arm(
     repo = RetentionRepo(session)
     arm = await repo.unit_arm(feature, unit_id)
     if arm is None:
+        # A re-detected chapter gets a new unit id while its sections keep their stored arm;
+        # a fresh draw would act on one arm while the comparison counts them in the other.
+        stored = await repo.section_arms(feature, section_ids)
+        if stored:
+            arm = max(ARMS, key=stored.count)
+    if arm is None:
         arm = (rng or random.SystemRandom()).choice(ARMS)
     await repo.store_arm(
         feature, document_id, unit_id, section_ids, arm, datetime.now(UTC).replace(tzinfo=None)

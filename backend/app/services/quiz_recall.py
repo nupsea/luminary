@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.exceptions import DependencyUnavailable
+from app.exceptions import DependencyUnavailable, NotFound
 from app.models import ChunkModel, QuizItemModel, QuizModel, QuizOptionModel
 from app.repos.quiz_repo import QuizRepo
 from app.repos.retention_repo import RetentionRepo
@@ -132,12 +132,16 @@ async def held_out(session: AsyncSession, quiz: QuizModel) -> int:
     """How many sections in a recall quiz's scope it may not ask about (drawn off); 0 otherwise."""
     if quiz.question_kinds != "recall":
         return 0
-    sections = await quiz_builder.scope_sections(
-        session,
-        quiz.document_id,
-        quiz.scope_type,  # type: ignore[arg-type]
-        quiz.scope_ref,
-    )
+    try:
+        sections = await quiz_builder.scope_sections(
+            session,
+            quiz.document_id,
+            quiz.scope_type,  # type: ignore[arg-type]
+            quiz.scope_ref,
+        )
+    except NotFound:
+        # A re-parse or re-detection can retire the scope; the quiz and its results still stand.
+        return 0
     return await RetentionRepo(session).count_off("free_recall", quiz.document_id, sections)
 
 
