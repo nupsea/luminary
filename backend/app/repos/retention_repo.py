@@ -90,6 +90,17 @@ class RetentionRepo:
         )
         return result.scalar_one_or_none()
 
+    async def section_arms(self, feature: str, section_ids: list[str]) -> list[str]:
+        """The arms already stored for any of *section_ids*, one per section that has one."""
+        if not section_ids:
+            return []
+        result = await self.session.execute(
+            select(StudyArmModel.arm).where(
+                StudyArmModel.feature == feature, StudyArmModel.section_id.in_(section_ids)
+            )
+        )
+        return list(result.scalars().all())
+
     async def store_arm(
         self,
         feature: str,

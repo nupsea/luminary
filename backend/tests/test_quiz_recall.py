@@ -6,7 +6,7 @@ from unittest.mock import patch
 import pytest
 from sqlalchemy import select
 
-from app.models import ChunkModel, QuizItemModel, StudyArmModel
+from app.models import ChunkModel, QuizItemModel, QuizModel, StudyArmModel
 from app.services import quiz_service, retention, teachback_service
 from app.services.quiz_recall import PASSAGE_RUN, credited, on_question, outcome_for
 from tests.test_quiz_api import (  # noqa: F401 -- fixtures
@@ -295,6 +295,37 @@ async def test_a_scope_held_out_whole_says_so(library, stub, private_mode):  # n
     quiz = (await _call("GET", f"/study/quizzes/{resp.json()['id']}")).json()
     assert quiz["status"] == "error" and "held out" in quiz["error"]
     assert stub.calls == 0
+
+
+@pytest.mark.asyncio
+async def test_a_quiz_whose_scope_was_retired_still_opens(
+    library,  # noqa: F811
+    stub,  # noqa: F811
+    private_mode,
+    all_on,
+):
+    section = next(s for s in library["sections"] if s.heading == "Replication")
+    body = {
+        "document_id": library["doc"].id,
+        "question_kinds": "recall",
+        "scope_type": "section",
+        "scope_ref": section.id,
+        "question_count": 1,
+    }
+    resp = await _call("POST", "/study/quizzes", json=body)
+    assert resp.status_code == 201, resp.text
+    quiz_id = resp.json()["id"]
+    await _settle()
+    # A re-parse gives the section a new id; the quiz keeps the old one.
+    async with library["factory"]() as session:
+        quiz = await session.get(QuizModel, quiz_id)
+        quiz.scope_ref = "retired-section"
+        await session.commit()
+
+    got = await _call("GET", f"/study/quizzes/{quiz_id}")
+
+    assert got.status_code == 200, got.text
+    assert got.json()["held_out_sections"] == 0
 
 
 @pytest.mark.asyncio

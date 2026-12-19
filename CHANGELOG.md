@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **A chapter found again under a new id keeps the arm its sections are counted in.** It drew afresh, so the pretest could run in sections the retention comparison counts as off (#627).
+- **A recall quiz still opens after its chapter or section is re-detected.** Reading or finishing it returned 404 (#630).
+- **With Study on, a second question can no longer start while the first is still being set up.** Two answers could stream into one thread (#629).
+- **A pretest no longer opens over the next chapter** when the reader has already scrolled past the one it was drawn for (#628).
+
 ## [0.22.0] - 2026-12-19
 
 Pedagogy, measured: study features are judged by what you remember a day later.
