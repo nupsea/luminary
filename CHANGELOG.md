@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-19
+
+Pedagogy, measured: study features are judged by what you remember a day later.
+
 ### Security
 - **Installing a connector no longer hands it your API keys.** `uv sync` ran with the backend's whole environment, so a dependency's build script could read a provider key set in Docker's `.env`; it now gets what a connector run gets, plus uv's own settings (#560).
 - **Deleting a note removes its text from stored retry responses.** A write sent with `Idempotency-Key` kept its response, note text included, for 30 days after the note was deleted; the key stays, so a retried write is still not run twice (#561).
@@ -23,6 +27,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 - **"Quiz me" in Ask no longer swaps the answer for a generated question.** Study replaces it; the phrase is now answered as a question (#629).
+
+### Known issues
+- **No feature's retention effect is reported yet.** The comparison needs recall at a review a day or more later, and at least 30 cards per arm; until then it shows no number.
+- **The phone app still pairs and shows the desktop's version, nothing more.** Reading cached documents (#454) and notes written offline (#455) follow.
+- **Advisories with no fix to take**, as in 0.21.0: orjson, lxml-html-clean (held by justext), KaTeX, and Rust crates under Tauri; chrono (RUSTSEC-2026-0543) has no fixed release.
+- **The Windows CI worker exit** (#211, #476) still fails a run now and then; a re-run passes.
+
+### Not exercised in this release
+- The pretest, attempt-first and recall quiz together in the desktop app: each ran with a real model on its own branch, and the merged build passed CI only.
 
 ## [0.21.0] - 2026-12-17
 
