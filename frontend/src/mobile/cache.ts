@@ -34,6 +34,14 @@ export interface CachedContent {
   savedAt: string
 }
 
+/** An image a document's text names, kept as bytes: older WebKit cannot store a Blob in IndexedDB. */
+export interface CachedImage {
+  documentId: string
+  path: string
+  type: string
+  bytes: ArrayBuffer
+}
+
 /** Where the change feed left off, and for which server: another server's cursor means nothing. */
 export interface Cursor {
   server: string
@@ -44,8 +52,15 @@ export interface Cursor {
 const DB_NAME = "luminary-reading"
 const DOCUMENTS = "documents"
 const CONTENT = "content"
+const IMAGES = "images"
 const META = "meta"
 const CURSOR_KEY = "cursor"
+const ALL = [DOCUMENTS, CONTENT, IMAGES, META]
+
+/** Every image key of one document: keys are [documentId, path]. */
+function imagesOf(documentId: string): IDBKeyRange {
+  return IDBKeyRange.bound([documentId], [documentId, []])
+}
 
 function settle<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -70,12 +85,15 @@ export class ReadingCache {
   }
 
   static async open(): Promise<ReadingCache> {
-    const request = indexedDB.open(DB_NAME, 1)
-    request.onupgradeneeded = () => {
+    const request = indexedDB.open(DB_NAME, 2)
+    request.onupgradeneeded = (event) => {
       const db = request.result
-      db.createObjectStore(DOCUMENTS, { keyPath: "id" })
-      db.createObjectStore(CONTENT, { keyPath: "documentId" })
-      db.createObjectStore(META)
+      if (event.oldVersion < 1) {
+        db.createObjectStore(DOCUMENTS, { keyPath: "id" })
+        db.createObjectStore(CONTENT, { keyPath: "documentId" })
+        db.createObjectStore(META)
+      }
+      if (event.oldVersion < 2) db.createObjectStore(IMAGES, { keyPath: ["documentId", "path"] })
     }
     return new ReadingCache(await settle(request))
   }
@@ -112,33 +130,61 @@ export class ReadingCache {
     await committed(tx)
   }
 
+  async images(documentId: string): Promise<CachedImage[]> {
+    const tx = this.db.transaction(IMAGES, "readonly")
+    return (await settle(tx.objectStore(IMAGES).getAll(imagesOf(documentId)))) as CachedImage[]
+  }
+
+  async imagePaths(documentId: string): Promise<Set<string>> {
+    const tx = this.db.transaction(IMAGES, "readonly")
+    const keys = (await settle(tx.objectStore(IMAGES).getAllKeys(imagesOf(documentId)))) as [string, string][]
+    return new Set(keys.map(([, path]) => path))
+  }
+
+  async putImage(image: CachedImage): Promise<void> {
+    const tx = this.db.transaction(IMAGES, "readwrite")
+    tx.objectStore(IMAGES).put(image)
+    await committed(tx)
+  }
+
+  async dropImages(documentId: string, paths: Iterable<string>): Promise<void> {
+    const tx = this.db.transaction(IMAGES, "readwrite")
+    for (const path of paths) tx.objectStore(IMAGES).delete([documentId, path])
+    await committed(tx)
+  }
+
   /** A feed delta and its cursor in one transaction, so a crash never skips or replays half. */
   async applyChanges(upserts: CachedDocument[], deletes: Iterable<string>, cursor: Cursor): Promise<void> {
-    const tx = this.db.transaction([DOCUMENTS, CONTENT, META], "readwrite")
+    const tx = this.db.transaction(ALL, "readwrite")
     for (const doc of upserts) tx.objectStore(DOCUMENTS).put(doc)
     for (const id of deletes) {
       tx.objectStore(DOCUMENTS).delete(id)
       tx.objectStore(CONTENT).delete(id)
+      tx.objectStore(IMAGES).delete(imagesOf(id))
     }
     tx.objectStore(META).put(cursor, CURSOR_KEY)
     await committed(tx)
   }
 
-  /** The whole library from scratch; text stays only for documents still in it. */
+  /** The whole library from scratch; text and images stay only for documents still in it. */
   async replaceDocuments(docs: CachedDocument[], cursor: Cursor): Promise<void> {
     const keep = new Set(docs.map((d) => d.id))
     const saved = await this.savedIds()
-    const tx = this.db.transaction([DOCUMENTS, CONTENT, META], "readwrite")
+    const tx = this.db.transaction(ALL, "readwrite")
     tx.objectStore(DOCUMENTS).clear()
     for (const doc of docs) tx.objectStore(DOCUMENTS).put(doc)
-    for (const id of saved) if (!keep.has(id)) tx.objectStore(CONTENT).delete(id)
+    for (const id of saved) {
+      if (keep.has(id)) continue
+      tx.objectStore(CONTENT).delete(id)
+      tx.objectStore(IMAGES).delete(imagesOf(id))
+    }
     tx.objectStore(META).put(cursor, CURSOR_KEY)
     await committed(tx)
   }
 
   async clear(): Promise<void> {
-    const tx = this.db.transaction([DOCUMENTS, CONTENT, META], "readwrite")
-    for (const name of [DOCUMENTS, CONTENT, META]) tx.objectStore(name).clear()
+    const tx = this.db.transaction(ALL, "readwrite")
+    for (const name of ALL) tx.objectStore(name).clear()
     await committed(tx)
   }
 }
