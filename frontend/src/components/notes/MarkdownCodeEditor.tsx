@@ -9,6 +9,13 @@ import {
   placeholder as cmPlaceholder,
 } from "@codemirror/view"
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands"
+import {
+  closeSearchPanel,
+  openSearchPanel,
+  search,
+  searchKeymap,
+  searchPanelOpen,
+} from "@codemirror/search"
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language"
 import {
   deleteMarkupBackward,
@@ -66,6 +73,8 @@ export interface MarkdownEditorHandle {
   topSourceLine: () => number | null
   /** Scroll (without moving the caret) so `line` sits at the top of the viewport. */
   scrollToSourceLine: (line: number) => void
+  /** Open find and replace, for Cmd+F pressed outside the editor (#635). */
+  openFind: () => void
 }
 
 /**
@@ -134,6 +143,33 @@ const editorTheme = EditorView.theme({
   },
   ".cm-selectionMatch": {
     backgroundColor: "hsl(var(--primary) / 0.2) !important",
+  },
+  // Find and replace (#635), on the token layer: CM's own panel is a light grey box.
+  ".cm-searchMatch": { backgroundColor: "hsl(var(--lum-mark-yellow) / 0.6)" },
+  ".cm-searchMatch-selected": { outline: "2px solid hsl(var(--lum-focus))" },
+  ".cm-panels": {
+    backgroundColor: "hsl(var(--lum-raised))",
+    color: "hsl(var(--lum-ink-1))",
+  },
+  ".cm-panels-top": { borderBottom: "1px solid hsl(var(--lum-hairline))" },
+  ".cm-panel.cm-search": { padding: "6px 12px", fontFamily: "var(--font-sans)", fontSize: "12px" },
+  ".cm-panel.cm-search input, .cm-panel.cm-search button": {
+    fontFamily: "inherit",
+    fontSize: "inherit",
+    color: "hsl(var(--lum-ink-1))",
+    backgroundColor: "hsl(var(--lum-sunken))",
+    backgroundImage: "none",
+    border: "1px solid hsl(var(--lum-hairline))",
+    borderRadius: "6px",
+    padding: "2px 8px",
+  },
+  ".cm-panel.cm-search button:hover": { backgroundColor: "hsl(var(--lum-hover))" },
+  ".cm-panel.cm-search input:focus": { outline: "2px solid hsl(var(--lum-focus))", outlineOffset: "-1px" },
+  ".cm-panel.cm-search label": { color: "hsl(var(--lum-ink-2))" },
+  ".cm-panel.cm-search [name=close]": {
+    color: "hsl(var(--lum-ink-2))",
+    border: "none",
+    backgroundColor: "transparent",
   },
   // Completion popup restyled to the app's popover look (the CM default is a
   // stark blue box that clashes with the rest of the UI).
@@ -534,7 +570,7 @@ export function noteEditorKeymaps(latest: {
     ),
     // Default precedence: at Prec.highest the stock arrow bindings
     // shadow the live editor's widget-aware ArrowUp/ArrowDown.
-    keymap.of([...defaultKeymap, ...historyKeymap]),
+    keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap]),
   ]
 }
 
@@ -599,6 +635,7 @@ export const MarkdownCodeEditor = forwardRef<MarkdownEditorHandle, MarkdownCodeE
             ),
             liveRoom.of(live ? liveExtension() : []),
             cmPlaceholder(placeholder ?? ""),
+            search({ top: true }),
             autocompletion({
               override: [
                 slashCommandSource(() => latest.current.slashCommands),
@@ -713,13 +750,14 @@ export const MarkdownCodeEditor = forwardRef<MarkdownEditorHandle, MarkdownCodeE
       // Radix dialogs grab Escape at document capture -- before CM's own
       // handler -- so an open completion popup would either not close or take
       // the whole sheet with it. Window capture runs first; consume the key
-      // and close just the popup.
+      // and close just the popup, or else just the find panel.
       function onEscapeCapture(e: KeyboardEvent) {
         if (e.key !== "Escape") return
-        if (completionStatus(view.state) === null) return
+        if (completionStatus(view.state) !== null) closeCompletion(view)
+        else if (searchPanelOpen(view.state)) closeSearchPanel(view)
+        else return
         e.preventDefault()
         e.stopPropagation()
-        closeCompletion(view)
       }
       window.addEventListener("keydown", onEscapeCapture, { capture: true })
       return () => {
@@ -818,6 +856,9 @@ export const MarkdownCodeEditor = forwardRef<MarkdownEditorHandle, MarkdownCodeE
           const block = v.lineBlockAt(v.state.doc.line(whole).from)
           const target = block.top + (clamped - whole) * block.height
           v.scrollDOM.scrollTop += target - docHeightAtViewportTop(v)
+        },
+        openFind: () => {
+          if (viewRef.current) openSearchPanel(viewRef.current)
         },
       }),
       [],

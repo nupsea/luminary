@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A recall quiz still opens after its chapter or section is re-detected.** Reading or finishing it returned 404 (#630).
 - **With Study on, a second question can no longer start while the first is still being set up.** Two answers could stream into one thread (#629).
 - **A pretest no longer opens over the next chapter** when the reader has already scrolled past the one it was drawn for (#628).
+- **A highlight, search hit or citation at the edge of bold text no longer shows literal `**`.** Bold against a letter (`**alpha**beta`) lost its closing marker when a mark ended beside it; the mark now moves past the marker when that keeps the bold (#614).
 
 ## [0.22.0] - 2026-12-19
 
@@ -28,6 +29,7 @@ Pedagogy, measured: study features are judged by what you remember a day later.
 - **Quiz me on a chapter, in your own words, in every engine mode.** A chapter's Practice panel in the reader asks new questions, each graded against its passage by the teach-back grader; text pasted from the passage or the question earns nothing (I-92). Some sections are held out to measure whether quizzing helps, and the quiz says so. Multiple choice stays Cloud-only, with no screen (#630).
 
 ### Fixed
+- **Cmd+F works in Notes.** The desktop app has no find of its own, so it did nothing there; a note now opens find and replace, and the notes list focuses its search box (#635).
 - **A Markdown file with a long numbered list is divided at its headings, not its list items.** A quiz or a checklist could win over the headings, so the document became one untitled section and a section per question (I-90).
 - **Diagrams, code, lists and tables survive in a Markdown file with few or no headings.** With no heading, one, or underlined ones, every fenced block was dropped on import, Mermaid included. A diagram above the first heading, and lines that several diagrams or listings share, were dropped too. A file imported before keeps the old text until it is re-parsed (I-90).
 

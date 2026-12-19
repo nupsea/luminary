@@ -713,6 +713,22 @@ export default function NotesPage() {
   const [showGapDetect, setShowGapDetect] = useState(false)
   const [showCreateCollection, setShowCreateCollection] = useState(false)
   const [searchQuery, setSearchQuery] = useState("")
+  const searchInputRef = useRef<HTMLInputElement>(null)
+  // The desktop webview has no find of its own, so Cmd+F goes to the search box (#635).
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.key !== "f" || e.defaultPrevented) return
+      // An open dialog (the quick-note composer) owns the keyboard; the list is behind it.
+      if (e.target instanceof Element && e.target.closest('[role="dialog"]')) return
+      const input = searchInputRef.current
+      if (!input) return
+      e.preventDefault()
+      input.focus()
+      input.select()
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [])
   const [isClusterQueued, setIsClusterQueued] = useState(false)
   const [showOrgPlan, setShowOrgPlan] = useState(false)
   const debouncedQuery = useDebounce(searchQuery, 300)
@@ -1378,6 +1394,7 @@ export default function NotesPage() {
             <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
               <div className="relative min-w-0 flex-1 sm:flex-none">
                 <input
+                  ref={searchInputRef}
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
