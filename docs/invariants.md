@@ -71,6 +71,14 @@ An empty heading means the source gave none; only the contents panel derives a l
 (`sectionTitle()`). Empty-bodied sections are dropped. `tests/test_universal_parser.py` and
 `sectionTitle.test.ts` fail CI if a heading is invented.
 
+**I-90. A Markdown file's headings divide it, and its fenced blocks reach the reader as written.**
+Structure is otherwise inferred from line shape, and a quiz of twenty numbered questions counts up
+more regularly than headings do: it won, and cut the document at its list items. So three or more
+authored headings win outright, read from the whole file. A section body is source lines, never text
+rebuilt from parsed inline tokens, which hold no fence, list marker or table rule: that rebuild
+dropped every Mermaid diagram from a file with fewer headings. Lines inside a fence are not scrape
+furniture however often they recur. `tests/test_markdown_import.py` fails CI on any of the three.
+
 **I-67. Injected HTML is one `{__html}` object per string, never an object literal in JSX.**
 React 19 compares `dangerouslySetInnerHTML` by identity and assigns `innerHTML` whenever the object
 is new, so an inline literal re-parses the markup on every render: the EPUB reader rewrote a 4.5 MB
@@ -85,7 +93,7 @@ A node that cannot serve its intent returns `{"intent": "factual"}` and falls th
 `search_node`, never a placeholder.
 
 **I-26. The LLM intent classifier picks a retrieval strategy, never an interactive mode.**
-`teach_back`, `socratic`, `notes` and `notes_gap` are right only when the phrasing asks for them, and
+`teach_back`, `notes` and `notes_gap` are right only when the phrasing asks for them, and
 `classify_intent_heuristic` catches that at 0.95 without the LLM, so a mode the LLM names is a
 misfire. `_llm_classify_fallback` chooses from `_LLM_SELECTABLE_INTENTS`; anything else is `factual`.
 A new mode needs keywords, not a looser whitelist.
@@ -272,6 +280,24 @@ the right answers with the material. Without the entailment model no question is
 refusal is counted as `quiz_reject_<kind>`, each dropped wrong answer as `quiz_drop_<kind>`.
 `tests/test_quiz_parsers.py` fires every structural gate; `tests/test_quiz_api.py` the entailment
 drop, the missing model, the judge and its self-judging refusal.
+
+**I-91. A chapter pretest is never a review: it releases no held card, writes no review event and moves no schedule.**
+A pretest asks a chapter's unpractised cards before the chapter is read, when a wrong answer is
+expected and still helps. Rated as a review, those misses would reset cards the learner never
+studied, and a released card would count as first seen at the pretest, so the retention
+comparison (`services/retention.py`) would measure the pretest against itself. The pretest route
+returns cards and stores only the chapter's arm; the reader sends no answer.
+`tests/test_chapter_pretest.py` fails CI if a pretest changes a card's schedule, adds a review
+event or a card state event.
+
+**I-92. A recall answer earns credit only for the learner's own words: text the passage or the question supplied is cut before the grader reads it.**
+The grader judges an answer against the passage, so the passage itself, pasted, is a perfect answer
+to it: the product's own text would set the score.
+`quiz_recall.credited` cuts every run of 15 or more words copied from the item's passage (a
+definition recalled word for word runs to about a dozen) and of 5 or more from its question; an
+answer with nothing left is refused without a call, and the grader reads only what is left. The
+attempt keeps the whole answer, what was credited and how many words were cut.
+`tests/test_quiz_recall.py` fails CI if a pasted passage is graded or reaches the grader.
 
 **I-70. A section scope that names no section of the document is an error, never the whole document.**
 Displays tidy headings (`_clean_title` drops a trailing colon) and two sections can share one, so

@@ -35,8 +35,26 @@ class QuizOption(BaseModel):
     trap: str | None = None
 
 
+class QuizRecallGrading(BaseModel):
+    """The grader's verdict on a recall answer, over the part of it that was the learner's own."""
+
+    # Why nothing was graded: `supplied` when the answer was only text the item supplied.
+    refused: str | None = None
+    # What the grader read: the answer less every run copied from the passage or the question.
+    credited: str = ""
+    supplied_words: int = 0
+    score: int = 0
+    correct_points: list[str] = []
+    missing_points: list[str] = []
+    misconceptions: list[str] = []
+    # A sentence of the passage the grader quoted, kept only when it is really there.
+    evidence: str = ""
+
+
 class QuizAnswerView(BaseModel):
     selected_option_ids: list[str]
+    answer_text: str | None = None
+    grading: QuizRecallGrading | None = None
     confidence: QuizConfidence | None
     outcome: QuizOutcome
     score: float
@@ -46,7 +64,8 @@ class QuizQuestion(BaseModel):
     position: int
     item_id: str
     kind: QuizKind
-    level: QuizLevel
+    # None on a recall item: a level is what its wrong options do, and it has none.
+    level: QuizLevel | None
     stem: str
     # How many to pick, shown on a multi-answer question except at hard.
     select_count: int | None
@@ -54,6 +73,7 @@ class QuizQuestion(BaseModel):
     support_check: str
     section_id: str | None
     revealed: bool
+    # A recall item's one option is its answer, so it is listed only once revealed.
     options: list[QuizOption]
     answer: QuizAnswerView | None = None
 
@@ -103,11 +123,15 @@ class QuizResponse(BaseModel):
     completed_at: datetime | None
     questions: list[QuizQuestion]
     results: QuizResults | None = None
+    # Recall: sections in scope drawn off for the free_recall comparison, which it never asks about.
+    held_out_sections: int = 0
 
 
 class QuizAnswerRequest(BaseModel):
     position: int = Field(ge=0)
-    selected_option_ids: list[str] = Field(min_length=1)
+    # A choice question takes options, a recall question the learner's own words.
+    selected_option_ids: list[str] = []
+    answer_text: str | None = Field(None, max_length=4000)
     confidence: QuizConfidence | None = None
     time_ms: int | None = Field(None, ge=0)
 

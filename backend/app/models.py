@@ -1768,7 +1768,8 @@ class QuizModel(Base):
         ),
         CheckConstraint("mode IN ('practice', 'exam')", name="ck_quizzes_mode"),
         CheckConstraint(
-            "question_kinds IN ('single', 'multi', 'mixed')", name="ck_quizzes_question_kinds"
+            "question_kinds IN ('single', 'multi', 'mixed', 'recall')",
+            name="ck_quizzes_question_kinds",
         ),
         CheckConstraint(
             "status IN ('building', 'ready', 'complete', 'error')", name="ck_quizzes_status"
@@ -1799,7 +1800,7 @@ class QuizItemModel(Base):
 
     __tablename__ = "quiz_items"
     __table_args__ = (
-        CheckConstraint("kind IN ('single', 'multi')", name="ck_quiz_items_kind"),
+        CheckConstraint("kind IN ('single', 'multi', 'recall')", name="ck_quiz_items_kind"),
         CheckConstraint(
             "difficulty IN ('easy', 'medium', 'hard')", name="ck_quiz_items_difficulty"
         ),
@@ -1817,7 +1818,8 @@ class QuizItemModel(Base):
     )
     section_id: Mapped[str | None] = mapped_column(String, nullable=True)
     kind: Mapped[str] = mapped_column(String, nullable=False)
-    difficulty: Mapped[str] = mapped_column(String, nullable=False)
+    # A level is what the wrong options do; a recall item has none and no level.
+    difficulty: Mapped[str | None] = mapped_column(String, nullable=True)
     stem: Mapped[str] = mapped_column(Text, nullable=False)
     # The chunks that reached the prompt (I-35).
     source_chunk_ids: Mapped[list] = mapped_column(JSON, nullable=False)
@@ -1893,11 +1895,41 @@ class QuizAttemptModel(Base):
         String, ForeignKey("quiz_items.id", ondelete="CASCADE"), nullable=False, index=True
     )
     selected_option_ids: Mapped[list] = mapped_column(JSON, nullable=False)
+    # A recall answer: what the learner wrote, and the grader's verdict on the part of it that
+    # was theirs (correct, missing and wrong points, the quote, what was set aside as supplied).
+    answer_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    grading: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     confidence: Mapped[str | None] = mapped_column(String, nullable=True)
     outcome: Mapped[str] = mapped_column(String, nullable=False)
     score: Mapped[float] = mapped_column(Float, nullable=False)
     time_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     answered_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
+
+
+class StudyArmModel(Base):
+    """Which arm of a study feature a section was put in, at random, once (#627).
+
+    Never reassigned: a section that changed arm would count its cards on both sides. `unit_id`
+    is what the arm was drawn for (a chapter, or the section itself): sections drawn together
+    are one unit of variance.
+    """
+
+    __tablename__ = "study_arms"
+    __table_args__ = (
+        CheckConstraint("arm IN ('on', 'off')", name="ck_study_arms_arm"),
+        Index("ix_study_arms_document", "document_id"),
+    )
+
+    feature: Mapped[str] = mapped_column(String(32), primary_key=True)
+    section_id: Mapped[str] = mapped_column(String, primary_key=True)
+    unit_id: Mapped[str] = mapped_column(String, nullable=False)
+    document_id: Mapped[str] = mapped_column(
+        String, ForeignKey("documents.id", ondelete="CASCADE"), nullable=False
+    )
+    arm: Mapped[str] = mapped_column(String(3), nullable=False)
+    assigned_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=lambda: datetime.now(UTC)
+    )
 
 
 class CardStateEventModel(Base):

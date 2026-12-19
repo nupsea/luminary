@@ -10,6 +10,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The phone reads your library, and keeps what you open for reading offline.** The list follows the computer's changes; a document's text is saved on the phone the first time you open it and re-checked by ETag after that. A revoked phone deletes everything it saved (#454).
 - **A document's images read offline too.** Images the text names are saved with it, and the reader says when one could not be (#454).
 
+### Fixed
+- **A highlight, search hit or citation at the edge of bold text no longer shows literal `**`.** Bold against a letter (`**alpha**beta`) lost its closing marker when a mark ended beside it; the mark now moves past the marker when that keeps the bold (#614).
+
+## [0.22.0] - 2026-12-19
+
+Pedagogy, measured: study features are judged by what you remember a day later.
+
+### Security
+- **Installing a connector no longer hands it your API keys.** `uv sync` ran with the backend's whole environment, so a dependency's build script could read a provider key set in Docker's `.env`; it now gets what a connector run gets, plus uv's own settings (#560).
+- **Deleting a note removes its text from stored retry responses.** A write sent with `Idempotency-Key` kept its response, note text included, for 30 days after the note was deleted; the key stays, so a retried write is still not run twice (#561).
+- **The connector SDK's client keeps a login on the site it was given for.** A redirect to another scheme, host or port drops `Authorization`, `Cookie` and `Proxy-Authorization`, and a redirect from https to http is refused (#562).
+
+### Added
+- **Study features are judged by what you remember a day later.** Each section is put at random in a feature's "on" or "off" arm, and `GET /study/retention/{feature}` compares recall at the first review a day or more after a card was first seen, with no number below 30 cards per arm; `GET /study/retention/check` shows whether the comparison finds effects where none exist (#627).
+- **A few questions before you read a chapter.** Opening a chapter you have not practised may ask three of its questions first: guess, then see the answer and its quote. Guessing first helps even when the guess is wrong; nothing you answer changes a card's schedule (I-91). Half the chapters, drawn at random, ask nothing, so `GET /study/retention/pretest` can show whether it helps you (#628).
+- **Study in the reader's Ask: your answer first.** With Study on, a question about the section you are reading may hold Lumen's answer until you try your own, with the cited passage as a hint; the answer is one tap away. Half the sections, drawn at random, answer at once, so `GET /study/retention/attempt_first` can show whether trying first helps you (#629).
+- **Quiz me on a chapter, in your own words, in every engine mode.** A chapter's Practice panel in the reader asks new questions, each graded against its passage by the teach-back grader; text pasted from the passage or the question earns nothing (I-92). Some sections are held out to measure whether quizzing helps, and the quiz says so. Multiple choice stays Cloud-only, with no screen (#630).
+
+### Fixed
+- **Cmd+F works in Notes.** The desktop app has no find of its own, so it did nothing there; a note now opens find and replace, and the notes list focuses its search box (#635).
+- **A Markdown file with a long numbered list is divided at its headings, not its list items.** A quiz or a checklist could win over the headings, so the document became one untitled section and a section per question (I-90).
+- **Diagrams, code, lists and tables survive in a Markdown file with few or no headings.** With no heading, one, or underlined ones, every fenced block was dropped on import, Mermaid included. A diagram above the first heading, and lines that several diagrams or listings share, were dropped too. A file imported before keeps the old text until it is re-parsed (I-90).
+
+### Removed
+- **"Quiz me" in Ask no longer swaps the answer for a generated question.** Study replaces it; the phrase is now answered as a question (#629).
+
+### Known issues
+- **No feature's retention effect is reported yet.** The comparison needs recall at a review a day or more later, and at least 30 cards per arm; until then it shows no number.
+- **The phone app still pairs and shows the desktop's version, nothing more.** Reading cached documents (#454) and notes written offline (#455) follow.
+- **Advisories with no fix to take**, as in 0.21.0: orjson, lxml-html-clean (held by justext), KaTeX, and Rust crates under Tauri; chrono (RUSTSEC-2026-0543) has no fixed release.
+- **The Windows CI worker exit** (#211, #476) still fails a run now and then; a re-run passes.
+
+### Not exercised in this release
+- The pretest, attempt-first and recall quiz together in the desktop app: each ran with a real model on its own branch, and the merged build passed CI only.
+
 ## [0.21.0] - 2026-12-17
 
 Mobile phase 1, step one: a phone pairs with the desktop over Tailscale.

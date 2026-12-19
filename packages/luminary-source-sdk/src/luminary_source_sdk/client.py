@@ -11,8 +11,36 @@ import time
 import urllib.error
 import urllib.request
 from typing import Any
+from urllib.parse import urlsplit
 
 from luminary_source_sdk.connector import ConnectorError
+
+# urllib stores a header name capitalized ("Proxy-authorization").
+_CREDENTIAL_HEADERS = ("Authorization", "Cookie", "Proxy-authorization")
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+
+
+def _origin(url: str) -> tuple[str, str | None, int | None]:
+    parts = urlsplit(url)
+    return parts.scheme, parts.hostname, parts.port or _DEFAULT_PORTS.get(parts.scheme)
+
+
+class _CredentialsStayHome(urllib.request.HTTPRedirectHandler):
+    """The standard redirect copies every header but the content ones to any host, a login
+    included (#562). Credentials follow a redirect only within one scheme, host and port, and
+    no redirect leaves https for http."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[no-untyped-def]
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is None:
+            return None
+        before, after = _origin(req.full_url), _origin(new.full_url)
+        if before[0] == "https" and after[0] != "https":
+            raise ConnectorError("source", f"{req.full_url} redirected to plain http: {newurl}")
+        if before != after:
+            for name in _CREDENTIAL_HEADERS:
+                new.remove_header(name)
+        return new
 
 
 class PoliteClient:
@@ -20,7 +48,8 @@ class PoliteClient:
 
     A connection that drops or times out is retried `retries` times, `backoff_s` longer each
     time; an HTTP answer (403, 404) is never retried. `messages` replaces the text of an HTTP
-    status the user should read differently ("the page is missing or not public").
+    status the user should read differently ("the page is missing or not public"). A login
+    passed in `headers` is sent only to the origin it was given for.
     """
 
     def __init__(
@@ -40,14 +69,15 @@ class PoliteClient:
         self.timeout_s = timeout_s
         self.messages = messages or {}
         self._last = 0.0
+        self._opener = urllib.request.build_opener(_CredentialsStayHome())
 
-    def get_text(self, url: str) -> tuple[str, str]:
+    def get_text(self, url: str, *, headers: dict[str, str] | None = None) -> tuple[str, str]:
         """(the URL after redirects, the body decoded by its charset)."""
-        final, body, charset = self._get(url, {})
+        final, body, charset = self._get(url, headers or {})
         return final, body.decode(charset or "utf-8", errors="replace")
 
-    def get_json(self, url: str) -> Any:
-        _, body, charset = self._get(url, {"Accept": "application/json"})
+    def get_json(self, url: str, *, headers: dict[str, str] | None = None) -> Any:
+        _, body, charset = self._get(url, {"Accept": "application/json", **(headers or {})})
         try:
             return json.loads(body.decode(charset or "utf-8"))
         except ValueError as exc:
@@ -71,7 +101,7 @@ class PoliteClient:
             time.sleep(wait)
         req = urllib.request.Request(url, headers={"User-Agent": self.user_agent, **headers})
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout_s) as resp:
+            with self._opener.open(req, timeout=self.timeout_s) as resp:
                 return resp.geturl(), resp.read(), resp.headers.get_content_charset()
         finally:
             self._last = time.monotonic()

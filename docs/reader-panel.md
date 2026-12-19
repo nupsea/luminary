@@ -51,6 +51,14 @@ picker, which is why Ask stays on the nav rail for questions across the library.
 are addressed the same way (`preloadIsFor`), so an `autoSubmit` question cannot land in the wrong
 thread.
 
+**Study asks for the learner's answer first, in half the sections (#629).** The `Study` chip on
+a docked conversation draws the section being read into the `attempt_first` arm, once
+(`POST /study/retention/attempt_first/sections/{id}/arm`). In the `on` arm the answer streams as
+usual but waits behind `AttemptFirstPanel`: the learner's attempt, a hint that is the opening sentence
+of the first cited passage (the whole chunk is usually the answer), then the answer, one tap away throughout. It is the same `/qa` request in both arms, so
+citations and grounding cannot differ; only when the answer is shown does. A Direct question, a
+card, an error and "not found" are never held (`attemptFirst.isHeld`).
+
 ## The note composer
 
 `NoteComposer` holds the capture. `variant="sheet"` is for a page with no room beside it
@@ -107,6 +115,10 @@ at mount.
 
 Practice opens on the deck for what is being read (what is here, what is due), with `CardGenerator`
 below it. `ExplanationPanel`, `PracticePanel` and `FeynmanPanel` are faces, not modals.
+
+- A chapter's panel also offers "Quiz me" (`RecallQuiz`, #630): new questions answered in the
+  learner's own words, graded against the passage, in only the sections drawn on (`quiz.md`,
+  Recall). The answer is not listed until the learner commits, as with a card.
 
 - **The answer is not rendered until the learner commits**: a three-point confidence prediction or a
   typed explanation. Hidden behind a class, it could be read ahead.

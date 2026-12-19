@@ -12,7 +12,7 @@ import { deleteNote } from "@/lib/notesApi"
 import { logger } from "@/lib/logger"
 import { toggleDocumentFavorite } from "@/pages/Learning/api"
 import { useTimeOnTask } from "@/lib/useTimeOnTask"
-import type { Chapter } from "@/lib/chapterApi"
+import type { Chapter, ReaderPlace as ChapterPlace } from "@/lib/chapterApi"
 import { cn, stripMarkdown } from "@/lib/utils"
 import { useAppStore } from "@/store"
 import { Button, IconButton } from "@/components/ui/button"
@@ -27,6 +27,8 @@ const ROW_BUTTON = "h-auto min-w-0 flex-1 justify-start whitespace-normal px-3 t
 
 import { ChapterGoalsPanel } from "./ChapterGoalsPanel"
 import { ChapterEndPrompt } from "./ChapterEndPrompt"
+import { ChapterPretest } from "./ChapterPretest"
+import { useChapterPretest } from "./useChapterPretest"
 import { ChapterPracticePanel } from "./ChapterPracticePanel"
 import { useChapterEndOffer } from "./useChapterEndOffer"
 import { PracticePanel } from "./PracticePanel"
@@ -903,9 +905,20 @@ function DocumentReaderBase({ documentId, onBack, initialSectionId, initialChunk
   // Track reading progress via IntersectionObserver (3-second dwell per section)
   useReadingProgress(documentId, doc?.sections.length ?? 0, readerContainerRef)
   const chapterEnd = useChapterEndOffer(documentId)
-  const { reach: reachPlace } = chapterEnd
+  const chapterPretest = useChapterPretest(documentId)
+  const { reach: reachChapterEnd } = chapterEnd
+  const { reach: reachChapterStart } = chapterPretest
+  const reachPlace = useCallback(
+    (place: ChapterPlace) => {
+      reachChapterEnd(place)
+      reachChapterStart(place)
+    },
+    [reachChapterEnd, reachChapterStart],
+  )
   // The section the reader's own scrolling last reached; a revealed source never moves it.
   const readingSectionRef = useRef<string | null>(null)
+  // Read at send time by the docked chat's Study mode: the section a question is about.
+  const readingSectionNow = useCallback(() => readingSectionRef.current, [])
   const onReadSection = useCallback(
     (sectionId: string) => {
       if (leftTab !== "read") return
@@ -1423,6 +1436,14 @@ function DocumentReaderBase({ documentId, onBack, initialSectionId, initialChunk
               onDismiss={chapterEnd.dismiss}
             />
           )}
+          {/* One dialog at a time: the end of the last chapter outranks the start of this one. */}
+          {!chapterEnd.offer && chapterPretest.pretest && (
+            <ChapterPretest
+              pretest={chapterPretest.pretest}
+              onJumpToSource={revealCardSource}
+              onClose={chapterPretest.close}
+            />
+          )}
 
           {/* Document header — hidden in PDF/Book view to maximise canvas area.
               The ingestion diagnostics grid (chunk/vector/entity counts) is a
@@ -1823,6 +1844,7 @@ function DocumentReaderBase({ documentId, onBack, initialSectionId, initialChunk
               threadKey={docThreadKey(documentId)}
               pinnedDocumentId={documentId}
               onCitationInDocument={revealCitation}
+              readingSection={readingSectionNow}
             />
           </div>
           <div className={`min-h-0 flex-1 overflow-hidden ${insightsTab === "note" ? "" : "hidden"}`}>
