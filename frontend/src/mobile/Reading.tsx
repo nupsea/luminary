@@ -9,8 +9,16 @@ import { detailFromError } from "@/lib/apiClient"
 import { cn } from "@/lib/utils"
 
 import { type CachedContent, type CachedDocument, ReadingCache } from "./cache"
+import { withLocalImages } from "./images"
 import type { Pairing } from "./server"
-import { isRevoked, isUnreachable, saveDocumentText, sectionsOf, syncLibrary } from "./sync"
+import {
+  isRevoked,
+  isUnreachable,
+  saveDocumentImages,
+  saveDocumentText,
+  sectionsOf,
+  syncLibrary,
+} from "./sync"
 
 const REVOKED = "This phone's pairing was revoked, and what it saved is gone. Forget it, then pair again."
 const OFFLINE = "Offline. Documents you opened before still read."
@@ -180,6 +188,8 @@ function Reader({
   onRevoked: () => void
 }) {
   const [state, setState] = useState<ReaderState>({ kind: "loading" })
+  const [imagesSaved, setImagesSaved] = useState(0)
+  const imageUrls = useHeldImages(cache, doc.id, imagesSaved)
 
   useEffect(() => {
     let live = true
@@ -187,8 +197,9 @@ function Reader({
       const held = await cache.content(doc.id)
       if (!live) return
       if (held) setState({ kind: "ready", content: held })
+      let fresh: CachedContent
       try {
-        const fresh = await saveDocumentText(cache, doc.id)
+        fresh = await saveDocumentText(cache, doc.id)
         if (!live) return
         setState({ kind: "ready", content: fresh })
         onSaved()
@@ -200,7 +211,22 @@ function Reader({
           : detailFromError(err, "The server could not send this document.").message
         if (held) setState({ kind: "ready", content: held, note: `${why}: showing the copy saved on this phone.` })
         else setState({ kind: "missing", message: `${why}. Open it once while connected to save it here.` })
+        return
       }
+      let note: string | undefined
+      try {
+        const missing = await saveDocumentImages(cache, fresh)
+        if (missing > 0) note = `${missing} image${missing === 1 ? "" : "s"} could not be saved.`
+      } catch (err) {
+        if (isRevoked(err)) {
+          if (live) onRevoked()
+          return
+        }
+        note = "Some images could not be saved. Open it again while connected."
+      }
+      if (!live) return
+      setImagesSaved((n) => n + 1)
+      if (note) setState({ kind: "ready", content: fresh, note })
     })()
     return () => {
       live = false
@@ -228,7 +254,7 @@ function Reader({
                 </h3>
               )}
               <MarkdownRenderer documentId={doc.id} bracketMath={false}>
-                {section.content}
+                {withLocalImages(section.content, doc.id, imageUrls)}
               </MarkdownRenderer>
             </section>
           ))}
@@ -236,6 +262,30 @@ function Reader({
       )}
     </article>
   )
+}
+
+/** Object URLs for the images the phone holds for a document, revoked when they change. */
+function useHeldImages(cache: ReadingCache, documentId: string, revision: number): Map<string, string> {
+  const [urls, setUrls] = useState<Map<string, string>>(new Map())
+  useEffect(() => {
+    let live = true
+    const made: string[] = []
+    void cache.images(documentId).then((images) => {
+      if (!live) return
+      const next = new Map<string, string>()
+      for (const image of images) {
+        const url = URL.createObjectURL(new Blob([image.bytes], { type: image.type }))
+        made.push(url)
+        next.set(image.path, url)
+      }
+      setUrls(next)
+    })
+    return () => {
+      live = false
+      for (const url of made) URL.revokeObjectURL(url)
+    }
+  }, [cache, documentId, revision])
+  return urls
 }
 
 function ServerFooter({ pairing, onForget }: { pairing: Pairing; onForget: () => Promise<void> }) {

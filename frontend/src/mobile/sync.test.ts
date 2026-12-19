@@ -1,10 +1,18 @@
-import { IDBFactory } from "fake-indexeddb"
+import { IDBFactory, IDBKeyRange } from "fake-indexeddb"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { configureTransport } from "@/lib/apiClient"
 
 import { ReadingCache, type SectionText } from "./cache"
-import { CONTENT_PAGE, isRevoked, isUnreachable, saveDocumentText, sectionsOf, syncLibrary } from "./sync"
+import {
+  CONTENT_PAGE,
+  isRevoked,
+  isUnreachable,
+  saveDocumentImages,
+  saveDocumentText,
+  sectionsOf,
+  syncLibrary,
+} from "./sync"
 
 const ORIGIN = "https://mac.tail1234.ts.net"
 
@@ -22,6 +30,7 @@ class FakeServer {
   revoked = false
   offline = false
   inlineLimit = 1000
+  files = new Map<string, { type: string; body: string }>()
   requests: { path: string; ifNoneMatch: string | null }[] = []
 
   put(doc: Doc) {
@@ -69,6 +78,8 @@ class FakeServer {
       if (ifNoneMatch === etag) return new Response(null, { status: 304 })
       return new Response(body, { status: 200, headers: { ETag: etag, "Content-Type": "application/json" } })
     }
+    const file = this.files.get(path)
+    if (file) return new Response(file.body, { status: 200, headers: { "Content-Type": file.type } })
     return json({}, 404)
   }
 
@@ -135,6 +146,7 @@ beforeEach(async () => {
   // The phone app's own origin; apiClient resolves query URLs against it.
   vi.stubGlobal("window", { location: { origin: "tauri://localhost" } })
   globalThis.indexedDB = new IDBFactory()
+  vi.stubGlobal("IDBKeyRange", IDBKeyRange)
   server = new FakeServer()
   configureTransport({ baseUrl: `${ORIGIN}/api`, fetch: server.fetch })
   cache = await ReadingCache.open()
@@ -249,5 +261,89 @@ describe("saveDocumentText", () => {
     const changed = await saveDocumentText(cache, "1")
     expect(sectionsOf(changed)[0].content).toBe("Second.")
     expect(sectionsOf((await cache.content("1"))!)[0].content).toBe("Second.")
+  })
+})
+
+describe("saveDocumentImages", () => {
+  const ARTICLE_IMAGE = "/images/local/1/fig.png"
+  const BOOK_IMAGE = "/documents/1/asset/OEBPS/cover.jpg"
+  const illustrated =
+    "![Figure](__LUMINARY_IMG__/1/fig.png)\n\n" +
+    '<img alt="cover" src="./OEBPS/cover.jpg">\n\n' +
+    "![Elsewhere](https://example.org/x.png)"
+
+  async function savedWith(text: string) {
+    server.put({ id: "1", title: "Book 1", sections: [{ id: "1-s0", text }] })
+    await syncLibrary(cache, ORIGIN)
+    return saveDocumentImages(cache, await saveDocumentText(cache, "1"))
+  }
+
+  const heldPaths = async (id = "1") => [...(await cache.imagePaths(id))].sort()
+
+  beforeEach(() => {
+    server.files.set(ARTICLE_IMAGE, { type: "image/png", body: "png-bytes" })
+    server.files.set(BOOK_IMAGE, { type: "image/jpeg", body: "jpg-bytes" })
+  })
+
+  it("saves the server's images the text names, in both forms, and leaves other sites alone", async () => {
+    expect(await savedWith(illustrated)).toBe(0)
+    expect(await heldPaths()).toEqual([BOOK_IMAGE, ARTICLE_IMAGE])
+    expect(server.requests.some((r) => r.path.includes("example.org"))).toBe(false)
+
+    server.offline = true
+    const [image] = (await cache.images("1")).filter((i) => i.path === ARTICLE_IMAGE)
+    expect(image.type).toBe("image/png")
+    expect(new TextDecoder().decode(image.bytes)).toBe("png-bytes")
+  })
+
+  it("fetches a held image once, and drops one the text stopped naming", async () => {
+    await savedWith(illustrated)
+    server.requests = []
+    await saveDocumentImages(cache, await saveDocumentText(cache, "1"))
+    expect(server.requests.filter((r) => r.path === ARTICLE_IMAGE)).toHaveLength(0)
+
+    server.docs.get("1")!.sections[0].text = "![Figure](__LUMINARY_IMG__/1/fig.png)"
+    await saveDocumentImages(cache, await saveDocumentText(cache, "1"))
+    expect(await heldPaths()).toEqual([ARTICLE_IMAGE])
+  })
+
+  it("counts an image the server could not send, or sent as something else", async () => {
+    server.files.delete(BOOK_IMAGE)
+    server.files.set(ARTICLE_IMAGE, { type: "text/html", body: "<html>" })
+    expect(await savedWith(illustrated)).toBe(2)
+    expect(await heldPaths()).toEqual([])
+  })
+
+  it("passes a revoked pairing up instead of counting it as missing", async () => {
+    server.put({ id: "1", title: "Book 1", sections: [{ id: "1-s0", text: illustrated }] })
+    await syncLibrary(cache, ORIGIN)
+    const content = await saveDocumentText(cache, "1")
+    server.revoked = true
+    await expect(saveDocumentImages(cache, content)).rejects.toSatisfy(isRevoked)
+  })
+
+  it("forgets a document's images with the document, and all of them on clear", async () => {
+    await savedWith(illustrated)
+    server.put(book("2", 1, "![Figure](__LUMINARY_IMG__/2/fig.png)"))
+    server.files.set("/images/local/2/fig.png", { type: "image/png", body: "two" })
+    await syncLibrary(cache, ORIGIN)
+    await saveDocumentImages(cache, await saveDocumentText(cache, "2"))
+
+    server.remove("1")
+    await syncLibrary(cache, ORIGIN)
+    expect(await heldPaths("1")).toEqual([])
+    expect(await heldPaths("2")).toEqual(["/images/local/2/fig.png"])
+
+    server.epoch = "e2"
+    server.docs.delete("2")
+    await syncLibrary(cache, ORIGIN)
+    expect(await heldPaths("2")).toEqual([])
+
+    server.put(book("3", 1, "![Figure](__LUMINARY_IMG__/3/fig.png)"))
+    server.files.set("/images/local/3/fig.png", { type: "image/png", body: "three" })
+    await syncLibrary(cache, ORIGIN)
+    await saveDocumentImages(cache, await saveDocumentText(cache, "3"))
+    await cache.clear()
+    expect(await heldPaths("3")).toEqual([])
   })
 })

@@ -1,6 +1,7 @@
 import { ApiError, apiFetch, apiGet } from "@/lib/apiClient"
 
 import type { CachedContent, CachedDocument, ContentPage, ReadingCache, SectionText } from "./cache"
+import { imagePathsIn } from "./images"
 
 interface Change {
   entity: "document" | "note"
@@ -156,6 +157,42 @@ export async function saveDocumentText(cache: ReadingCache, documentId: string):
   const content = { documentId, pages, savedAt: new Date().toISOString() }
   await cache.putContent(content)
   return content
+}
+
+const IMAGE_FETCHES = 4
+
+/**
+ * Save the images a document's saved text names, and drop the ones it no longer names. An image
+ * already held is not fetched again: its path names one file. Returns how many the server could
+ * not send, so the reader can say the copy is incomplete.
+ */
+export async function saveDocumentImages(cache: ReadingCache, content: CachedContent): Promise<number> {
+  const { documentId } = content
+  const wanted = imagePathsIn(
+    sectionsOf(content).map((s) => s.content),
+    documentId,
+  )
+  const held = await cache.imagePaths(documentId)
+  const queue = [...wanted].filter((path) => !held.has(path))
+  let missing = 0
+  async function worker() {
+    for (let path = queue.shift(); path !== undefined; path = queue.shift()) {
+      const res = await apiFetch(path)
+      if (res.status === 401) throw new ApiError(res.status, res.statusText, await res.text().catch(() => ""))
+      const type = res.headers.get("Content-Type") ?? ""
+      if (!res.ok || !type.startsWith("image/")) {
+        missing++
+        continue
+      }
+      await cache.putImage({ documentId, path, type, bytes: await res.arrayBuffer() })
+    }
+  }
+  await Promise.all(Array.from({ length: IMAGE_FETCHES }, worker))
+  await cache.dropImages(
+    documentId,
+    [...held].filter((path) => !wanted.has(path)),
+  )
+  return missing
 }
 
 export function sectionsOf(content: CachedContent): SectionText[] {

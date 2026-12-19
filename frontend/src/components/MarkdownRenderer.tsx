@@ -11,7 +11,7 @@ import {
 } from "react"
 import type { Root, RootContent } from "hast"
 import { FileText, Highlighter, Pencil } from "lucide-react"
-import ReactMarkdown from "react-markdown"
+import ReactMarkdown, { defaultUrlTransform, type UrlTransform } from "react-markdown"
 import remarkGfm from "remark-gfm"
 import remarkMath from "remark-math"
 import rehypeHighlight from "rehype-highlight"
@@ -233,6 +233,10 @@ function rehypeCleanTableWhitespace() {
   }
 }
 
+/** The default blanks `blob:`; an image's object URL names only what this page made (the phone's saved images). */
+const imageAwareUrlTransform: UrlTransform = (url, key, node) =>
+  key === "src" && node.tagName === "img" && url.startsWith("blob:") ? url : defaultUrlTransform(url)
+
 function resolveImageUrl(src?: string, documentId?: string): string {
   if (!src) return ""
   if (
@@ -446,6 +450,7 @@ function MarkdownBody({
           remarkPlugins={[remarkGfm, remarkMath]}
           rehypePlugins={rehypePlugins}
           components={STABLE_MARKDOWN_COMPONENTS}
+          urlTransform={imageAwareUrlTransform}
         >
           {processed}
         </ReactMarkdown>
