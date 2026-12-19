@@ -34,9 +34,11 @@ export function useChapterPretest(documentId: string) {
   })
   const [pretest, setPretest] = useState<OpenPretest | null>(null)
   const current = useRef<number | undefined>(undefined)
+  const latest = useRef<ReaderPlace | null>(null)
 
   const reach = useCallback(
     (place: ReaderPlace) => {
+      latest.current = place
       const chapters = data?.chapters ?? []
       const opened = chapterOpened(chapters, current.current, place)
       current.current = chapterIndexAt(chapters, place) ?? current.current
@@ -45,6 +47,9 @@ export function useChapterPretest(documentId: string) {
       markAsked(askedKey(documentId), opened.id)
       startPretest(documentId, opened.id)
         .then((got) => {
+          // The reader may have read on while this was drawn; a pretest after reading is not one.
+          const place = latest.current
+          if (place && !stillBefore(chapters, place, opened.id)) return
           if (got.arm === "on" && got.cards.length > 0) setPretest({ chapter: opened, cards: got.cards })
         })
         // A pretest that cannot start leaves reading as it was; nothing to tell the reader.

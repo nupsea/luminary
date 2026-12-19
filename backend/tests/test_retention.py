@@ -296,6 +296,23 @@ async def test_every_section_of_a_chapter_takes_the_chapter_arm(memory_db):
     }
 
 
+async def test_a_re_detected_chapter_keeps_the_arm_its_sections_were_counted_in(memory_db):
+    await _library(memory_db.factory)
+    async with memory_db.factory() as s:
+        first = await retention.assign_arm(s, "pretest", "d1", "ch1", ["s1", "s2"])
+        other = "off" if first == "on" else "on"
+        # Every seed that would draw the other arm for the new unit id.
+        seeds = [n for n in range(20) if random.Random(n).choice(retention.ARMS) == other]
+        for seed in seeds[:3]:
+            got = await retention.assign_arm(
+                s, "pretest", "d1", "ch1-redetected", ["s1", "s2"], random.Random(seed)
+            )
+            assert got == first
+        await s.commit()
+        rows = (await s.execute(select(StudyArmModel))).scalars().all()
+    assert {r.arm for r in rows} == {first}
+
+
 async def test_an_unknown_feature_stores_nothing(memory_db):
     await _library(memory_db.factory)
     async with memory_db.factory() as s:
