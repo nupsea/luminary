@@ -7,5 +7,5 @@ this package so external imports
 
 Shared constants and helpers live in `_shared.py`. Each node body
 has its own module: summary.py, graph.py, comparative.py, search.py,
-notes.py, socratic.py, synthesize.py, confidence.py.
+notes.py, teach_back.py, synthesize.py, confidence.py.
 """

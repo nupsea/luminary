@@ -313,7 +313,37 @@ async def test_deleting_the_document_deletes_its_arms(memory_db):
         assert (await s.execute(select(StudyArmModel))).first() is None
 
 
+async def test_a_section_arm_is_filed_under_the_sections_own_document(memory_db):
+    await _library(memory_db.factory)
+    async with memory_db.factory() as s:
+        arm = await retention.assign_section_arm(s, "attempt_first", "s1", random.Random(0))
+        rows = (await s.execute(select(StudyArmModel))).scalars().all()
+    assert [(r.feature, r.section_id, r.unit_id, r.document_id, r.arm) for r in rows] == [
+        ("attempt_first", "s1", "s1", "d1", arm)
+    ]
+
+
+async def test_a_section_that_does_not_exist_takes_no_arm(memory_db):
+    await _library(memory_db.factory)
+    async with memory_db.factory() as s:
+        with pytest.raises(NotFound):
+            await retention.assign_section_arm(s, "attempt_first", "nowhere")
+        assert (await s.execute(select(StudyArmModel))).first() is None
+
+
 # -------------------------------------------------------------------------- the wire
+
+
+async def test_the_section_arm_on_the_wire(memory_db):
+    await _library(memory_db.factory)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as c:
+        first = await c.post("/study/retention/attempt_first/sections/s1/arm")
+        again = await c.post("/study/retention/attempt_first/sections/s1/arm")
+        missing = await c.post("/study/retention/attempt_first/sections/nowhere/arm")
+        unknown = await c.post("/study/retention/telepathy/sections/s1/arm")
+    assert first.status_code == 200, first.text
+    assert first.json()["arm"] in ("on", "off") and again.json() == first.json()
+    assert (missing.status_code, unknown.status_code) == (404, 404)
 
 
 async def test_the_report_and_the_check_answer(memory_db):

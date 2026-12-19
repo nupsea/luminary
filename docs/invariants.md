@@ -93,7 +93,7 @@ A node that cannot serve its intent returns `{"intent": "factual"}` and falls th
 `search_node`, never a placeholder.
 
 **I-26. The LLM intent classifier picks a retrieval strategy, never an interactive mode.**
-`teach_back`, `socratic`, `notes` and `notes_gap` are right only when the phrasing asks for them, and
+`teach_back`, `notes` and `notes_gap` are right only when the phrasing asks for them, and
 `classify_intent_heuristic` catches that at 0.95 without the LLM, so a mode the LLM names is a
 misfire. `_llm_classify_fallback` chooses from `_LLM_SELECTABLE_INTENTS`; anything else is `factual`.
 A new mode needs keywords, not a looser whitelist.

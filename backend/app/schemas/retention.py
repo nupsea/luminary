@@ -28,6 +28,10 @@ class RetentionComparison(BaseModel):
     basis: str
 
 
+class SectionArmResponse(BaseModel):
+    arm: Literal["on", "off"]
+
+
 class RetentionCheck(BaseModel):
     """Random splits of the library with nothing applied, and how many read a difference."""
 

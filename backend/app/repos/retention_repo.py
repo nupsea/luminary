@@ -13,6 +13,7 @@ from app.models import (
     ChunkModel,
     FlashcardModel,
     ReviewEventModel,
+    SectionModel,
     StudyArmModel,
     StudySessionModel,
 )
@@ -74,6 +75,12 @@ class RetentionRepo:
             ).where(StudyArmModel.feature == feature)
         )
         return [SectionArm(*row) for row in result.all()]
+
+    async def section_document(self, section_id: str) -> str | None:
+        result = await self.session.execute(
+            select(SectionModel.document_id).where(SectionModel.id == section_id)
+        )
+        return result.scalar_one_or_none()
 
     async def unit_arm(self, feature: str, unit_id: str) -> str | None:
         result = await self.session.execute(

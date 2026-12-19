@@ -21,22 +21,21 @@ _VALID_INTENTS: frozenset[str] = frozenset(
         "exploratory",
         "notes",
         "notes_gap",
-        "socratic",
         "teach_back",
     }
 )
 
 # Intents the LLM classifier may not choose. Each of these switches the chat out
 # of question-answering and into an interactive mode: teach_back grades the
-# message as a learner's explanation, socratic answers with a question, and the
-# notes modes read personal notes instead of the document. A mode is only right
-# when the user's own phrasing asks for it -- which the heuristic already detects
+# message as a learner's explanation, and the notes modes read personal notes
+# instead of the document. A mode is only right when the user's own phrasing
+# asks for it -- which the heuristic already detects
 # at 0.95 and returns without ever consulting the LLM. So by construction the LLM
 # is only asked about questions that are NOT a mode request, and any mode answer
 # it gives is a misfire: a plain question ("To what extent can Lloyd's algorithm
 # ...") came back as teach_back and was graded as an explanation the user never
 # wrote, producing an empty "what you got right / misconceptions / gaps" card.
-_MODE_INTENTS: frozenset[str] = frozenset({"teach_back", "socratic", "notes", "notes_gap"})
+_MODE_INTENTS: frozenset[str] = frozenset({"teach_back", "notes", "notes_gap"})
 
 _LLM_SELECTABLE_INTENTS: frozenset[str] = _VALID_INTENTS - _MODE_INTENTS
 
@@ -52,19 +51,6 @@ _TEACH_BACK_KWS: frozenset[str] = frozenset(
         "i believe that",
         "if i understand correctly",
         "here is my understanding",
-    }
-)
-
-_SOCRATIC_KWS: frozenset[str] = frozenset(
-    {
-        "quiz me",
-        "test me",
-        "ask me a question",
-        "ask me questions",
-        "socratic mode",
-        "give me a question",
-        "question me",
-        "what should i know",
     }
 )
 
@@ -588,7 +574,7 @@ def classify_intent_heuristic(question: str) -> tuple[str, float]:
 
     Rules in priority order (first match wins). At or above LLM_FALLBACK_BELOW
     the heuristic decides; below it the LLM does, where the host can afford it.
-      teach_back / socratic / notes_gap / notes  0.95
+      teach_back / notes_gap / notes             0.95
       summary                                    0.9
       relational / comparative keyword           0.85
       comparative / relational shape             0.8
@@ -604,8 +590,6 @@ def classify_intent_heuristic(question: str) -> tuple[str, float]:
 
     if any(kw in q for kw in _TEACH_BACK_KWS):
         return ("teach_back", 0.95)
-    if any(kw in q for kw in _SOCRATIC_KWS):
-        return ("socratic", 0.95)
     if any(kw in q for kw in _NOTES_GAP_KWS):
         return ("notes_gap", 0.95)
     if any(kw in q for kw in _NOTES_KWS):

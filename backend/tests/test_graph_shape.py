@@ -19,7 +19,6 @@ CHAT_EDGES = {
         for strategy in (
             "direct_node",
             "teach_back_node",
-            "socratic_node",
             "notes_gap_node",
             "notes_node",
             "summary_node",
@@ -37,7 +36,6 @@ CHAT_EDGES = {
     ("search_node", "synthesize_node", False),
     ("direct_node", END, False),
     ("teach_back_node", END, False),
-    ("socratic_node", END, False),
     ("notes_gap_node", END, False),
     ("synthesize_node", "confidence_gate_node", False),
     ("confidence_gate_node", END, True),

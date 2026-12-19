@@ -47,15 +47,7 @@ export interface TransparencyInfo {
 
 export type Confidence = "high" | "medium" | "low"
 
-export interface QuizCardData {
-  type: "quiz_question"
-  question: string
-  context_hint: string
-  document_id: string
-  error?: string
-}
-
-export type AnyCardData = GapCardData | QuizCardData | TeachBackCardData
+export type AnyCardData = GapCardData | TeachBackCardData
 
 // What the answer cost and what left the machine. The Settings routing table says
 // where work runs in general; this says what happened for this answer, which is the
@@ -102,6 +94,8 @@ export interface ChatMessage {
   /** Why it failed, from the server; "model_missing" offers the model choice in place. */
   errorReason?: string
   failedQuestion?: string
+  /** Waiting behind the learner's own attempt (attempt first, #629) until they reveal it. */
+  held?: boolean
 }
 
 
