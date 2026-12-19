@@ -35,6 +35,40 @@ export function chapterStatus(chapter: Chapter): string {
 export const setAskAtChapterEnd = (documentId: string, ask: boolean) =>
   apiPut<void>(`/sections/${documentId}/chapters/prompt`, { ask_at_chapter_end: ask })
 
+export type ChapterPretest = components["schemas"]["ChapterPretest"]
+
+/** Draws the chapter's pretest arm the first time (#628); its questions come only in the on arm. */
+export const startPretest = (documentId: string, chapterId: string) =>
+  apiPost<ChapterPretest>(`/sections/${documentId}/chapters/${chapterId}/pretest`)
+
+/**
+ * The chapter whose opening the reader just reached from another place, while none of its
+ * questions has been practised. Only the opening counts: a pretest is for before reading, and a
+ * resumed place mid-chapter is not before.
+ */
+export function chapterOpened(
+  chapters: Chapter[],
+  fromIndex: number | undefined,
+  place: ReaderPlace,
+): Chapter | null {
+  const here = chapterIndexAt(chapters, place)
+  if (here === undefined || here === fromIndex) return null
+  const chapter = chapters[here]
+  const atOpening =
+    "sectionId" in place ? chapter.section_ids[0] === place.sectionId : place.page === chapter.page_start
+  const unpractised = chapter.cards > 0 && chapter.held === chapter.cards
+  return atOpening && unpractised ? chapter : null
+}
+
+/**
+ * Whether a pretest still waiting (behind the last chapter's end prompt) is still before its
+ * chapter: once the reader is in another chapter, it no longer is.
+ */
+export function stillBefore(chapters: Chapter[], place: ReaderPlace, chapterId: string): boolean {
+  const here = chapterIndexAt(chapters, place)
+  return here !== undefined && chapters[here].id === chapterId
+}
+
 /** Where the reader is, as each view knows it: the Read view by section, the PDF view by page. */
 export type ReaderPlace = { sectionId: string } | { page: number }
 

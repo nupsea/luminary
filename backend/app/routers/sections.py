@@ -13,6 +13,7 @@ from app.runtime.cached_json import cached_json
 from app.runtime.request_auth import device_scope
 from app.schemas.flashcards import FlashcardResponse
 from app.services.chapter_cards import chapter_overview, practise_chapter
+from app.services.chapter_pretest import pretest_for_chapter
 from app.services.flashcards_router_service import to_response
 
 logger = logging.getLogger(__name__)
@@ -349,3 +350,23 @@ async def practice_chapter(
             document_id, chapter_id, body.count if body else None, session
         )
     return [to_response(c) for c in cards]
+
+
+class ChapterPretest(BaseModel):
+    # None: the chapter has no question to ask, so it takes no part in the comparison.
+    arm: Literal["on", "off"] | None
+    cards: list[FlashcardResponse]
+
+
+@router.post("/{document_id}/chapters/{chapter_id}/pretest", response_model=ChapterPretest)
+async def pretest_chapter(document_id: str, chapter_id: str) -> ChapterPretest:
+    """A few of the chapter's questions before it is read, in the on arm; nothing in the off.
+
+    Draws the chapter's arm the first time (#628). Never a review: no schedule moves (I-91).
+    """
+    async with get_session_factory()() as session:
+        pretest = await pretest_for_chapter(document_id, chapter_id, session)
+    return ChapterPretest(
+        arm=pretest.arm,
+        cards=[to_response(c, section_id=pretest.section_of.get(c.id)) for c in pretest.cards],
+    )
