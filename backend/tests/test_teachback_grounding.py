@@ -23,7 +23,7 @@ from app.services.teachback_service import (
     _CORRECTION_USER_TMPL,
     _TEACHBACK_SYSTEM,
     _TEACHBACK_USER_TMPL,
-    _verified_evidence,
+    verified_evidence,
 )
 
 _PASSAGE = "Penelope undid her weaving each night for three years, so it was never finished."
@@ -88,18 +88,18 @@ def test_the_model_is_not_asked_for_a_score():
 
 class TestEvidenceIsVerified:
     def test_a_real_quote_survives(self):
-        assert _verified_evidence({"evidence": "undid her weaving each night"}, _PASSAGE)
+        assert verified_evidence({"evidence": "undid her weaving each night"}, _PASSAGE)
 
     def test_an_invented_quote_is_dropped(self):
-        assert _verified_evidence({"evidence": "she wove for ten years"}, _PASSAGE) == ""
+        assert verified_evidence({"evidence": "she wove for ten years"}, _PASSAGE) == ""
 
     def test_a_missing_quote_is_not_an_error(self):
-        assert _verified_evidence({}, _PASSAGE) == ""
+        assert verified_evidence({}, _PASSAGE) == ""
 
     def test_nothing_is_verified_when_there_is_no_passage(self):
         """With no source there is nothing to check against, so the quote cannot be
         presented as verified -- the same rule `grounding_state` follows."""
-        assert _verified_evidence({"evidence": "undid her weaving each night"}, "") == ""
+        assert verified_evidence({"evidence": "undid her weaving each night"}, "") == ""
 
 
 @pytest.mark.parametrize("field", ["correct_points", "missing_points", "misconceptions"])

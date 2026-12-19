@@ -71,16 +71,18 @@ class QuizRepo:
         self,
         document_id: str,
         section_ids: Collection[str] | None,
-        level: str,
+        level: str | None,
         kind: str,
         exclude: Collection[str],
         limit: int,
     ) -> list[QuizItemModel]:
-        """Banked items at *level* and *kind* that nobody has answered yet, oldest first."""
+        """Banked items at *level* (None: with no level) and *kind* that nobody has answered yet,
+        oldest first."""
         answered = select(QuizAttemptModel.item_id).distinct()
+        difficulty = QuizItemModel.difficulty
         stmt = select(QuizItemModel).where(
             QuizItemModel.document_id == document_id,
-            QuizItemModel.difficulty == level,
+            difficulty.is_(None) if level is None else difficulty == level,
             QuizItemModel.kind == kind,
             QuizItemModel.support_check != "unsupported",
             QuizItemModel.id.not_in(answered),

@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import contextlib
+import http.server
 import json
 import shutil
+import threading
 import time
 from pathlib import Path
 
@@ -55,6 +58,74 @@ def test_a_dropped_connection_is_retried_then_reported(sdk):
     with pytest.raises(sdk.ConnectorError) as failed:
         client.get_text(f"{base}/x")
     assert failed.value.code == "source" and len(attempts) == 3
+
+
+@contextlib.contextmanager
+def _server(handle):
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802 -- the stdlib's name
+            handle(self)
+
+        def log_message(self, *args) -> None:
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        yield f"http://127.0.0.1:{server.server_port}"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def _answer(handler, status: int, location: str | None = None) -> None:
+    handler.send_response(status)
+    if location:
+        handler.send_header("Location", location)
+    handler.send_header("Content-Length", "2")
+    handler.end_headers()
+    handler.wfile.write(b"ok")
+
+
+LOGIN = {"Authorization": "Bearer s3cret", "Cookie": "session=s3cret"}
+
+
+@pytest.mark.parametrize("same_origin", [True, False])
+def test_a_login_follows_a_redirect_only_within_its_origin(sdk, same_origin):
+    """#562: urllib's own redirect copies Authorization and Cookie to any host."""
+    from luminary_source_sdk.client import PoliteClient
+
+    received: dict[str, str | None] = {}
+
+    def record(h):
+        if h.path == "/start":
+            return _answer(h, 302, f"{target}/landing")
+        received.update({k: h.headers.get(k) for k in (*LOGIN, "User-Agent")})
+        _answer(h, 200)
+
+    def elsewhere(h):
+        received.update({k: h.headers.get(k) for k in (*LOGIN, "User-Agent")})
+        _answer(h, 200)
+
+    with _server(record) as home, _server(elsewhere) as other:
+        target = home if same_origin else other
+        final, _ = PoliteClient("ua").get_text(f"{home}/start", headers=LOGIN)
+
+    assert final == f"{target}/landing" and received["User-Agent"] == "ua"
+    expected = LOGIN if same_origin else dict.fromkeys(LOGIN)
+    assert {k: received[k] for k in LOGIN} == expected
+
+
+def test_a_redirect_from_https_to_http_is_refused(sdk):
+    import urllib.request
+
+    from luminary_source_sdk.client import _CredentialsStayHome
+
+    req = urllib.request.Request("https://books.example/start", headers=LOGIN)
+    with pytest.raises(sdk.ConnectorError, match="plain http"):
+        _CredentialsStayHome().redirect_request(
+            req, None, 302, "Found", {}, "http://books.example/landing"
+        )
 
 
 def test_main_html_keeps_the_main_and_the_title(sdk):

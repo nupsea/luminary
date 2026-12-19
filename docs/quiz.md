@@ -1,10 +1,12 @@
 # Quiz
 
-A multiple-choice quiz written from the learner's own documents: single-answer (radio) and
-multi-answer (checkbox) questions, at a level that sets how close the wrong options sit to the
-truth. Backend only, and **written only in Cloud mode**: `POST /study/quizzes` answers 409
-naming the engine mode in `private` and `hybrid` (`quiz_service.QUIZ_MODES`), because no
-on-device writer met the review bar (Measured, below). No screen ships yet.
+A quiz written from the learner's own documents: single-answer (radio) and multi-answer
+(checkbox) questions, at a level that sets how close the wrong options sit to the truth, and
+free-recall questions answered in the learner's own words (Recall, below). Backend only. **Multiple
+choice is written only in Cloud mode**: `POST /study/quizzes` answers 409 naming the engine mode in
+`private` and `hybrid` (`quiz_service.QUIZ_MODES`), because no on-device writer met the review bar
+(Measured, below). Recall runs in every mode. The only screen is a chapter's recall quiz in the
+reader (`components/reader/RecallQuiz.tsx`); multiple choice has none.
 
 Code lives in `services/quiz_builder.py` (writing items), `quiz_material.py` (passages and key
 sentences, pure), `quiz_parsers.py` (the structural gates), `quiz_nli.py` (entailment),
@@ -111,6 +113,31 @@ options scored at least 0.84 and false ones at most 0.68 (25 items, 101 options)
 answers at least 0.90 and answers adding a claim at most 0.46 (92 answers). Another model needs
 its own brackets.
 
+## Recall
+
+`question_kinds: "recall"` (#630). Free recall is generative retrieval, and with no wrong options
+it has no wall to hit: nothing that tempts and could be true.
+
+- **Writing:** a key sentence picked as for a single-answer question, then the question call and
+  its gates (`quiz_builder._compose_recall`); no wrong-answer, judge or guess call. The item keeps
+  one option, the model's answer with its key as `evidence_quote`, and no level
+  (`difficulty` is null; a level is what wrong options do). Without a model, a grounded card in
+  scope is asked as it is (`origin='cards'`).
+- **Hidden:** that option is the answer, so a recall question lists no option until revealed.
+- **Grading:** `answer_text`, graded against the item's passage by the teach-back grader
+  (`teachback_service.grade`, I-92). A correct point counts only if it shares a term with the
+  question or its answer (`quiz_recall.on_question`). Passing (60) is `correct`. A score whose
+  named points all fall off the question is `wrong` at 0, and a score with no correct point is
+  `wrong`. Anything between is `partial`. The verdict is stored on the attempt (`grading`). A
+  miss resets a tied card as any miss does (I-84).
+- **Only on sections drawn on:** retention is the evidence (`metrics.md`), so a recall quiz draws
+  every section in its scope into the `free_recall` arm, once, and asks only in those drawn on. A
+  scope drawn off whole ends in an error that says so. `held_out_sections` counts the ones drawn
+  off, and the screen says why they are not asked about.
+- **Screen:** "Quiz me" in a chapter's Practice panel asks 5 questions (fewer when sections are
+  held out): an answer, then the verdict, what was right, missing and contradicted, and the
+  reference answer with its quote.
+
 ## Scoring and the learner record
 
 - Single: right or wrong. Multi: `max(0, (hits - false picks) / right options)`; `correct` only
@@ -126,9 +153,9 @@ its own brackets.
 
 | Route | Does |
 |---|---|
-| `POST /study/quizzes` | create; 201 while `building`; 409 outside Cloud mode. A chapter or section outside the document is 404 (I-70) |
+| `POST /study/quizzes` | create; 201 while `building`; 409 outside Cloud mode unless `recall`. A chapter or section outside the document is 404 (I-70) |
 | `GET /study/quizzes/{id}` | the quiz, the questions written so far, `results` once complete |
-| `POST /study/quizzes/{id}/answers` | one answer per question (409 on a second); feedback in practice mode |
+| `POST /study/quizzes/{id}/answers` | one answer per question (409 on a second): options, or `answer_text` for recall (422 otherwise); feedback in practice mode |
 | `POST /study/quizzes/{id}/finish` | complete it, end its session, return the results |
 | `POST /study/quizzes/{id}/retake` | a new quiz of the misses and guesses |
 | `POST /study/quiz-items/{id}/to-card` | a grounded card from a single-answer item; 409 if it has one, 422 for a multi item or a stem that needs its options |

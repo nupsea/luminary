@@ -57,6 +57,7 @@ from app.models import (
     ReadingProgressModel,
     SectionModel,
     SectionSummaryModel,
+    StudyArmModel,
     StudySessionModel,
     SummaryModel,
     WebReferenceModel,
@@ -77,6 +78,8 @@ logger = logging.getLogger(__name__)
 # so dependent rows go before their referents (matters when foreign-key constraints
 # are enabled; harmless otherwise).
 _DOCUMENT_ID_CHILD_TABLES: tuple[type, ...] = (
+    # An arm only means something beside the cards it was drawn for, which go with the document.
+    StudyArmModel,
     QuizModel,
     QuizItemModel,
     ChapterCardRunModel,

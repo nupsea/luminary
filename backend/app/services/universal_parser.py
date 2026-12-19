@@ -10,14 +10,18 @@ from __future__ import annotations
 
 import logging
 import re
-from dataclasses import dataclass
+from bisect import bisect_right
+from dataclasses import dataclass, replace
 from itertools import pairwise
 from pathlib import Path
+
+from markdown_it import MarkdownIt
 
 from app.services.source_bundle import parse_bundle
 from app.services.source_text import (
     GUTENBERG_END,
     GUTENBERG_START,
+    fenced_spans,
     is_speaker_label,
     read_source_text,
 )
@@ -63,6 +67,8 @@ _RE_NON_SPEAKER = re.compile(
 # interactive figures, which have the shape of dialogue and none of the meaning.
 _MIN_AUTHORED_HEADINGS = 3
 
+_MARKDOWN_FORMATS = frozenset({"md", "markdown"})
+
 
 # A heading labels a section; it is not a sentence. Terminal punctuation alone
 # does not separate the two, so length carries the decision. The word bound
@@ -73,9 +79,8 @@ _MARKER_MAX_SENTENCE_WORDS = 4
 # Markdown images and link targets, read past when judging whether text is prose.
 _MD_IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
 _MD_LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
-# A fenced code block's lines are code: "# load the data" in Python and Rust's hidden
-# "# extern crate" lines read as headings otherwise (the Rust book gained two topics).
-_MD_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$", re.M)
+# A YAML block opening the file. CommonMark reads its closing `---` as an underlined heading.
+_FRONT_MATTER = re.compile(r"\A---[ \t]*\n(?=[\w-]+:).*?^---[ \t]*(?:\n|\Z)", re.M | re.S)
 
 
 # A numbered run is a poem's stanzas or a list inside one piece, not chapters, when every
@@ -93,33 +98,16 @@ def is_stanza_run(text: str, matches: list[re.Match[str]]) -> bool:
     return close and (starts[-1] - starts[0]) < len(text) * _STANZA_RUN_SHARE
 
 
-def _fenced_spans(text: str) -> list[tuple[int, int]]:
-    """[start, end) of each fenced code block, by CommonMark's rules.
-
-    A fence closes on the same character, at least as long, with nothing after it; one never
-    closed runs to the end of the text.
-    """
-    spans: list[tuple[int, int]] = []
-    opened: re.Match[str] | None = None
-    for m in _MD_FENCE.finditer(text):
-        fence, rest = m.group(1), m.group(2)
-        if opened is None:
-            opened = m
-        elif (
-            fence[0] == opened.group(1)[0]
-            and len(fence) >= len(opened.group(1))
-            and not rest.strip()
-        ):
-            spans.append((opened.start(), m.end()))
-            opened = None
-    if opened is not None:
-        spans.append((opened.start(), len(text)))
-    return spans
-
-
 def _outside_fences(text: str, matches: list[re.Match[str]]) -> list[re.Match[str]]:
-    spans = _fenced_spans(text)
-    return [m for m in matches if not any(a <= m.start() < b for a, b in spans)]
+    # A fenced block's lines are code: "# load the data" in Python reads as a heading otherwise.
+    spans = fenced_spans(text)
+    starts = [start for start, _ in spans]
+    outside = []
+    for m in matches:
+        k = bisect_right(starts, m.start()) - 1
+        if k < 0 or m.start() >= spans[k][1]:
+            outside.append(m)
+    return outside
 
 
 def _drop_bodyless(sections: list[Section]) -> list[Section]:
@@ -155,6 +143,44 @@ def _is_marker(candidate: str, *, authored: bool = False) -> bool:
     if authored:
         return True
     return not (text[-1] in ".?!" and len(text.split()) > _MARKER_MAX_SENTENCE_WORDS)
+
+
+def _preamble_is_content(preamble: str) -> bool:
+    """Whether text above the first heading is prose or a diagram, not a title line or nav bar."""
+    visible = _MD_IMAGE.sub("", _MD_LINK.sub(r"\1", preamble))
+    return bool(fenced_spans(preamble)) or any(
+        line.strip() and not _is_marker(line) for line in visible.splitlines()
+    )
+
+
+def markdown_sections(text: str) -> list[Section]:
+    """Split Markdown on its headings, each body the source lines as written.
+
+    A body rebuilt from parsed inline text loses what is not inline: fenced code, Mermaid
+    diagrams, list markers and table rules (I-90). Text above the first heading carries no
+    heading (I-30). Reads underlined headings too, which the `markdown_header` signature does not.
+    """
+    text = _FRONT_MATTER.sub("", text.replace("\r\n", "\n"))
+    lines = text.split("\n")
+    starts = [(0, 0, "", 1)]  # (heading line, body line, heading, level)
+    tokens = MarkdownIt().parse(text)
+    for opening, inline in pairwise(tokens):
+        if opening.type == "heading_open" and opening.level == 0 and opening.map:
+            starts.append((*opening.map, inline.content, int(opening.tag[1])))
+    ends = [start[0] for start in starts[1:]] + [len(lines)]
+    sections = [
+        Section(
+            heading=heading,
+            level=level,
+            text="\n".join(lines[body:end]).strip("\n"),
+            page_start=0,
+            page_end=0,
+        )
+        for (_, body, heading, level), end in zip(starts, ends, strict=True)
+    ]
+    if len(sections) > 1 and not _preamble_is_content(sections[0].text):
+        sections = sections[1:]
+    return _drop_bodyless(sections)
 
 
 @dataclass
@@ -300,6 +326,8 @@ class UniversalParser:
                 "paper",  # Use 'paper' doc_type as a generic structure
             ),
         ]
+        # "1. Like this" is a list item in Markdown, never a section title.
+        self.markdown_candidates = [s for s in self.candidates if s.id != "num_simple"]
 
     def parse(self, file_path: Path, fmt: str = "txt") -> ParsedDocument | None:
         try:
@@ -311,7 +339,7 @@ class UniversalParser:
             clean_text, start_offset, end_offset = self._strip_boilerplate(raw_text)
 
             # 1. Discovery Phase: Find the 'beat' of the document
-            best_sig = self._discover_signature(clean_text)
+            best_sig = self._discover_signature(clean_text, fmt)
 
             # Minimum score threshold to prevent accidental segmentation
             # Lowered for short test files, but still robust for books
@@ -376,8 +404,25 @@ class UniversalParser:
 
         return text[start_offset:end_offset], start_offset, end_offset
 
-    def _discover_signature(self, text: str) -> Signature | None:
-        """Adaptive discovery: probes first 50k, falls back to full text if weak."""
+    def _authored_signature(self, text: str) -> Signature | None:
+        header = next(s for s in self.candidates if s.id == "markdown_header")
+        matches = _outside_fences(text, list(header.pattern.finditer(text)))
+        if len(matches) < _MIN_AUTHORED_HEADINGS:
+            return None
+        return replace(header, score=len(matches) / 5.0, matches=matches)
+
+    def _discover_signature(self, text: str, fmt: str = "txt") -> Signature | None:
+        """Adaptive discovery: probes first 50k, falls back to full text if weak.
+
+        Markdown states its own structure, so its headings are read from the whole text
+        before anything is inferred, and win however often another pattern matches (I-90).
+        """
+        candidates = self.candidates
+        if fmt.lower() in _MARKDOWN_FORMATS:
+            if authored := self._authored_signature(text):
+                return authored
+            candidates = self.markdown_candidates
+
         # Skip the very beginning which might have TOC
         probe_start = 0
         if len(text) > 15000:
@@ -386,21 +431,21 @@ class UniversalParser:
         probe_len = 60000
         probe_text = text[probe_start : probe_start + probe_len]
 
-        best = self._probe(probe_text)
+        best = self._probe(probe_text, candidates)
         # If we have a very strong hit in the probe window, use it.
         # Strong hit = monotonic sequence or many markers.
         if best and best.score >= 2.0:
             return best
 
         # Otherwise scan the whole doc to be sure
-        full_best = self._probe(text)
+        full_best = self._probe(text, candidates)
         return full_best if not best or (full_best and full_best.score > best.score) else best
 
-    def _probe(self, probe_text: str) -> Signature | None:
+    def _probe(self, probe_text: str, candidates: list[Signature]) -> Signature | None:
         """Statistical analysis of candidate patterns in a text block."""
         scored_sigs = []
 
-        for sig in self.candidates:
+        for sig in candidates:
             matches = list(sig.pattern.finditer(probe_text))
             if sig.id == "markdown_header":
                 matches = _outside_fences(probe_text, matches)
@@ -549,8 +594,7 @@ class UniversalParser:
         # The same before a chat's first turn: an essay whose examples read as "Name: ..."
         # lines scores as a chat, and lost everything above its first example.
         preamble = text[: matches[0].start()].strip()
-        visible = _MD_IMAGE.sub("", _MD_LINK.sub(r"\1", preamble))
-        if any(line.strip() and not _is_marker(line) for line in visible.splitlines()):
+        if _preamble_is_content(preamble):
             sections.append(Section(heading="", level=1, text=preamble, page_start=0, page_end=0))
 
         # Always group: the generic loop treats a matched line as a heading,
