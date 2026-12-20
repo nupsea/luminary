@@ -79,7 +79,6 @@ from app.schemas.membership import CollectionRef
 from app.services import enrichment_outcome, ingestion_progress, network_errors
 from app.services import graph as _graph_module  # indirect: get_graph_service is patched in tests
 from app.services.activity_service import ActivityService
-from app.services.article_extractor import get_article_extractor
 from app.services.connectors import connector_for_url
 from app.services.document_deletion_service import get_document_deletion_service
 from app.services.document_search import get_document_search_service
@@ -108,6 +107,7 @@ from app.services.image_extractor import DOCUMENT_IMAGE_FORMATS
 from app.services.ingestion_jobs import get_ingestion_jobs
 from app.services.known_sources import refuse_unclaimed
 from app.services.library_summary import get_library_summary_service
+from app.services.linked_pages import ContentsLink, read_start_page
 from app.services.llm_admission import paused_for_interaction
 from app.services.naming import normalize_tag_slug
 from app.services.notes_service import sync_document_tag_index
@@ -140,6 +140,11 @@ from app.workflows.ingestion import (
 )
 from app.workflows.ingestion_nodes._shared import _persist_extraction_report, stage_progress_pct
 from app.workflows.ingestion_nodes.finalize import launch_followup
+from app.workflows.linked_page_ingestion import (
+    launch_linked_ingestion,
+    replace_text_file,
+    start_linked_ingestion,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -668,16 +673,21 @@ async def ingest_url(
         return await _ingest_remote_pdf(doc_id, remote, settings)
 
     try:
-        extractor = get_article_extractor()
-        parsed = await extractor.extract(body.url, doc_id=doc_id, rendered_html=body.rendered_html)
+        parsed, links = await read_start_page(body.url, doc_id, body.rendered_html)
     except Exception as exc:
         logger.exception("Article extraction failed for %s", body.url)
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    # The extractor sees only that HTML was supplied; a page the user saved
+    # from their own browser is a different source from the shell's webview.
+    if parsed.extraction_report is not None and body.render_state == "saved":
+        parsed.extraction_report["fetch"] = "saved"
 
-    data_dir = library_root(settings)
-    raw_dir = data_dir / "raw"
+    raw_dir = library_root(settings) / "raw"
     raw_dir.mkdir(parents=True, exist_ok=True)
     dest = raw_dir / f"{doc_id}.md"
+    if links:
+        started = await start_linked_ingestion(doc_id, body.url, parsed, links, dest)
+        return {**started, "warnings": parsed.warnings}
     await asyncio.to_thread(dest.write_text, parsed.raw_text, encoding="utf-8")
 
     async with get_session_factory()() as session:
@@ -700,10 +710,6 @@ async def ingest_url(
     # Persisted here, not in parse_node: the graph parses the stored Markdown,
     # which carries no report, and fidelity is only known at the extraction.
     if parsed.extraction_report is not None:
-        # The extractor sees only that HTML was supplied; a page the user saved
-        # from their own browser is a different source from the shell's webview.
-        if body.render_state == "saved":
-            parsed.extraction_report["fetch"] = "saved"
         await _persist_extraction_report(doc_id, parsed.extraction_report)
 
     logger.info(
@@ -1520,12 +1526,6 @@ def _is_web_article(doc: DocumentModel) -> bool:
     return bool(doc.source_url) and is_markdown and not Path(doc.file_path).is_dir()
 
 
-def _replace_text_sync(path: Path, text: str) -> None:
-    partial = path.with_name(f"{path.name}.partial")
-    partial.write_text(text, encoding="utf-8")
-    partial.replace(path)
-
-
 @router.post("/{document_id}/reparse", response_model=ReparseResponse)
 async def reparse_document(document_id: str, body: ReparseRequest) -> ReparseResponse:
     """Re-run parsing and chunking for a document that is already in the library.
@@ -1578,28 +1578,28 @@ async def reparse_document(document_id: str, body: ReparseRequest) -> ReparseRes
             extra={"document_id": document_id},
         )
 
+    links: list[ContentsLink] = []
     if source == "url":
         # Without the render the re-import silently downgrades a page whose
         # content its scripts produce -- measured at 0 figures against 78 --
         # so the button offered by the fidelity notice would make the document
         # worse than the notice it was meant to answer.
-        parsed = await get_article_extractor().extract(
-            source_url, doc_id=document_id, rendered_html=body.rendered_html
-        )
-        await _persist_extraction_report(document_id, parsed.extraction_report)
-        # Written where the graph reads: it parses `file_path`, and a parsed
-        # document handed to it alongside was never read (#430).
-        await asyncio.to_thread(_replace_text_sync, Path(file_path), parsed.raw_text)
+        parsed, links = await read_start_page(source_url, document_id, body.rendered_html)
+        if not links:
+            await _persist_extraction_report(document_id, parsed.extraction_report)
+            # Written where the graph reads: it parses `file_path`, and a parsed
+            # document handed to it alongside was never read (#430).
+            await asyncio.to_thread(replace_text_file, Path(file_path), parsed.raw_text)
 
     async with get_session_factory()() as session:
         cleared = await svc.delete_derived_for_reparse(session, document_id)
         await session.commit()
     await asyncio.to_thread(svc.delete_lancedb_vectors, document_id)
 
-    get_ingestion_jobs().launch(
-        document_id,
-        run_ingestion(document_id, file_path, fmt),
-    )
+    if links:
+        launch_linked_ingestion(document_id, source_url, parsed, links, Path(file_path))
+    else:
+        get_ingestion_jobs().launch(document_id, run_ingestion(document_id, file_path, fmt))
     logger.info("Re-parse started", extra={"document_id": document_id, "source": source})
     return ReparseResponse(
         document_id=document_id,

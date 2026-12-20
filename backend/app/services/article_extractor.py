@@ -281,6 +281,10 @@ def _title_specific_to_this_page(title: str, html: str) -> str:
     return head if len(head) >= _MIN_RECOVERED_TITLE_CHARS else title
 
 
+class PageHasNoText(ValueError):
+    pass
+
+
 class ArticleExtractor:
     """
     Unified article extraction for a high-fidelity reading experience.
@@ -289,38 +293,39 @@ class ArticleExtractor:
     async def extract(
         self, url: str, doc_id: str | None = None, rendered_html: str | None = None
     ) -> ParsedDocument:
-        logger.info("Extracting unified article from URL: %s", url)
+        # The desktop shell may hand over the post-JS DOM from its hidden webview.
+        # It matters only for pages that compute their content: across four
+        # JS-heavy articles it changed nothing on three and was 0 vs 78 figures
+        # on the fourth. Everywhere else the static fetch is the whole story.
+        if rendered_html:
+            return await self.extract_html(url, rendered_html, doc_id, "webview")
+        return await self.extract_html(url, await self.fetch_html(url), doc_id, "static")
 
+    async def fetch_html(self, url: str) -> str:
         require_extra("cloudscraper", "URL article extraction")
-        require_extra("trafilatura", "URL article extraction")
         import cloudscraper
-        import trafilatura
 
-        # HTML the caller already rendered, if any. The desktop shell can load a
-        # page in a hidden webview -- the OS one it already ships -- and hand the
-        # post-JS DOM here. That matters only for pages that *compute* their
-        # content: measured across four JS-heavy articles, rendering changed
-        # nothing on three, and on the fourth it was the difference between 0 and
-        # 78 figures. Everywhere else (dev, Docker, the script installs) this is
-        # None and the static fetch below is the whole story.
-        html_content = rendered_html or None
-        fetch_mode = "webview" if html_content else "static"
-
-        # 1. Fetch with Cloudflare bypass
         try:
-            if html_content is None:
-                scraper = cloudscraper.create_scraper()
-                response = await asyncio.to_thread(scraper.get, url, timeout=15)
-                if response.status_code == 200:
-                    html_content = _decoded(response)
+            scraper = cloudscraper.create_scraper()
+            response = await asyncio.to_thread(scraper.get, url, timeout=15)
+            if response.status_code == 200:
+                html = _decoded(response)
+                if html:
+                    return html
         except Exception as e:
             logger.warning("cloudscraper failed for %s: %s", url, e)
 
-        if not html_content:
-            async with httpx.AsyncClient(timeout=300.0, follow_redirects=True) as client:
-                resp = await client.get(url, headers={"User-Agent": USER_AGENTS[0]})
-                resp.raise_for_status()
-                html_content = resp.text
+        async with httpx.AsyncClient(timeout=300.0, follow_redirects=True) as client:
+            resp = await client.get(url, headers={"User-Agent": USER_AGENTS[0]})
+            resp.raise_for_status()
+            return resp.text
+
+    async def extract_html(
+        self, url: str, html_content: str, doc_id: str | None, fetch_mode: str
+    ) -> ParsedDocument:
+        logger.info("Extracting unified article from URL: %s", url)
+        require_extra("trafilatura", "URL article extraction")
+        import trafilatura
 
         # 2. Extract metadata
         metadata = trafilatura.metadata.extract_metadata(html_content)
@@ -361,7 +366,7 @@ class ArticleExtractor:
         # Counted with code blocks restored, so a page that is mostly code is not refused.
         found = len(self._restore_protected(markdown_text, protected).split())
         if found < _MIN_PAGE_WORDS:
-            raise ValueError(
+            raise PageHasNoText(
                 f"That page has almost no readable text ({found} words). Its content probably "
                 "loads in the browser or only after you sign in. Save the page from your "
                 "browser, or export it, and upload the file instead."
@@ -518,6 +523,10 @@ class ArticleExtractor:
         for comment in soup.find_all(string=lambda s: isinstance(s, Comment)):
             comment.extract()
         self._protect_math(soup, protected)
+        # A permalink glyph the author marks as not content (omarchy's `#` after every heading).
+        for heading in soup.find_all(["h1", "h2", "h3", "h4", "h5", "h6"]):
+            for hidden in heading.find_all(attrs={"aria-hidden": "true"}):
+                hidden.decompose()
         images = self._protect_images(soup, protected)
         self._flatten_inline_formatting(soup)
         return str(soup), protected, images

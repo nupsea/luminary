@@ -523,6 +523,28 @@ class TestWikipediaEditLinks:
         assert not re.search(r"\bedit\b", text, re.I)
 
 
+class TestHeadingPermalinks:
+    """omarchy.org wraps each heading in its permalink and appends an aria-hidden `#`."""
+
+    @pytest.mark.parametrize("plausible", [True, False], ids=["region", "trafilatura"])
+    async def test_a_hidden_glyph_leaves_the_heading(self, plausible, monkeypatch):
+        from app.services import article_extractor
+
+        if not plausible:
+            monkeypatch.setattr(article_extractor, "region_is_plausible", lambda *_: False)
+        para = "<p>" + "The theme sets the colours of every app you open. " * 8 + "</p>"
+        html = (
+            "<html><body><article><h1>Themes</h1>" + para + '<h3 id="boot">'
+            '<a href="#boot" aria-label="Link to this section">Boot and login'
+            '<span aria-hidden="true">#</span></a></h3>' + para + "</article></body></html>"
+        )
+        parsed = await ArticleExtractor().extract(
+            "https://example.com/manual/themes/", doc_id="h", rendered_html=html
+        )
+        assert "Boot and login" in parsed.raw_text
+        assert "Boot and login#" not in parsed.raw_text
+
+
 def _image_bytes(fmt: str) -> bytes:
     from io import BytesIO
 
