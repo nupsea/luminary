@@ -325,7 +325,10 @@ async def test_ingest_url_still_creates_an_article_for_a_web_page(test_db, serve
     from app.types import ParsedDocument, Section
 
     class _Extractor:
-        async def extract(self, url, doc_id=None, rendered_html=None):
+        async def fetch_html(self, url):
+            return "<html></html>"
+
+        async def extract_html(self, url, html, doc_id, fetch_mode):
             return ParsedDocument(
                 title="A Real Article",
                 format="md",
@@ -340,7 +343,7 @@ async def test_ingest_url_still_creates_an_article_for_a_web_page(test_db, serve
                 warnings=[],
             )
 
-    monkeypatch.setattr("app.routers.documents.get_article_extractor", lambda: _Extractor())
+    monkeypatch.setattr("app.services.linked_pages.get_article_extractor", lambda: _Extractor())
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         resp = await client.post(
@@ -409,8 +412,11 @@ async def test_a_saved_page_is_recorded_as_saved_not_as_a_webview_render(
     seen: dict = {}
 
     class _Extractor:
-        async def extract(self, url, doc_id=None, rendered_html=None):
-            seen["rendered_html"] = rendered_html
+        async def fetch_html(self, url):
+            raise AssertionError("the saved page was supplied; nothing should be fetched")
+
+        async def extract_html(self, url, html, doc_id, fetch_mode):
+            seen["rendered_html"] = html
             return ParsedDocument(
                 title="A Members Post",
                 format="md",
@@ -426,7 +432,7 @@ async def test_a_saved_page_is_recorded_as_saved_not_as_a_webview_render(
                 extraction_report={"fetch": "webview", "complete": True},
             )
 
-    monkeypatch.setattr("app.routers.documents.get_article_extractor", lambda: _Extractor())
+    monkeypatch.setattr("app.services.linked_pages.get_article_extractor", lambda: _Extractor())
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         resp = await client.post(

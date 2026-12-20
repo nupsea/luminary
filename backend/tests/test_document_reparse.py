@@ -137,15 +137,18 @@ async def test_a_confirmed_reparse_carries_the_render_and_refreshes_the_report(t
         extraction_report = {"dropped": {}, "notes": ["clean"]}
 
     class _Extractor:
-        async def extract(self, url, doc_id=None, rendered_html=None):
+        async def fetch_html(self, url):
+            raise AssertionError("the render was supplied; nothing should be fetched")
+
+        async def extract_html(self, url, html, doc_id, fetch_mode):
             seen["url"] = url
-            seen["rendered_html"] = rendered_html
+            seen["rendered_html"] = html
             return _Parsed()
 
-    import app.routers.documents as documents_router
+    import app.services.linked_pages as linked_pages
 
-    original = documents_router.get_article_extractor
-    documents_router.get_article_extractor = lambda: _Extractor()
+    original = linked_pages.get_article_extractor
+    linked_pages.get_article_extractor = lambda: _Extractor()
     try:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as c:
             r = await c.post(
@@ -153,7 +156,7 @@ async def test_a_confirmed_reparse_carries_the_render_and_refreshes_the_report(t
                 json={"confirm": True, "rendered_html": "<html>rendered</html>"},
             )
     finally:
-        documents_router.get_article_extractor = original
+        linked_pages.get_article_extractor = original
 
     assert r.status_code == 200
     assert seen["rendered_html"] == "<html>rendered</html>"
@@ -190,10 +193,12 @@ def _record_ingestion(monkeypatch) -> list[tuple]:
 
 def _refuse_article_fetch(monkeypatch) -> None:
     class _NoFetch:
-        async def extract(self, *_a, **_k):
+        async def fetch_html(self, *_a, **_k):
             raise AssertionError("a stored source was re-fetched as a web article")
 
-    monkeypatch.setattr("app.routers.documents.get_article_extractor", lambda: _NoFetch())
+        extract_html = fetch_html
+
+    monkeypatch.setattr("app.services.linked_pages.get_article_extractor", lambda: _NoFetch())
 
 
 async def _confirm_reparse(doc_id: str) -> dict:
@@ -299,10 +304,13 @@ async def test_a_reimported_article_is_parsed_from_the_page_fetched_again(test_d
         extraction_report = {"dropped": {}, "notes": []}
 
     class _Extractor:
-        async def extract(self, *_a, **_k):
+        async def fetch_html(self, url):
+            return "<html><body><p>fresh</p></body></html>"
+
+        async def extract_html(self, *_a, **_k):
             return _Parsed()
 
-    monkeypatch.setattr("app.routers.documents.get_article_extractor", lambda: _Extractor())
+    monkeypatch.setattr("app.services.linked_pages.get_article_extractor", lambda: _Extractor())
     calls = _record_ingestion(monkeypatch)
 
     result = await _confirm_reparse(doc_id)
