@@ -257,9 +257,10 @@ describe("conflicts", () => {
     const note = await synced("v0", "Topic")
     server.edit(note.id, "desktop edit")
     await queueWrite(cache, ORIGIN, { kind: "update", noteId: note.id, baseRev: note.rev, draft: draft("phone edit") })
-    await online()
+    const result = await online()
     const copy = [...server.notes.values()].find((n) => n.content === "phone edit")!
     expect(copy.title).toBe("Phone copy: Topic")
+    expect(result.notices[0]).toMatch(/^"Topic" changed on your computer too/)
   })
 
   it("keeps a note the phone deleted when the desktop changed it since", async () => {
