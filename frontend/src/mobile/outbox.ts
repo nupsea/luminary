@@ -213,6 +213,8 @@ async function settle(cache: ReadingCache, entry: OutboxEntry, entries: OutboxEn
       // The phone's text goes in as a new note, and the edits queued after it follow it there.
       const copyId = `${LOCAL}${crypto.randomUUID()}`
       const base = note ?? null
+      // An edit that left the title alone sends none, so the copy is named from the note's own.
+      const named = entry.draft!.title ?? base?.title ?? null
       const copy: OutboxEntry = {
         ...entry,
         op: "create",
@@ -222,7 +224,7 @@ async function settle(cache: ReadingCache, entry: OutboxEntry, entries: OutboxEn
         baseRev: null,
         draft: {
           ...entry.draft!,
-          title: `Phone copy${entry.draft!.title ? `: ${entry.draft!.title}` : ""}`,
+          title: `Phone copy${named ? `: ${named}` : ""}`,
           documentId: entry.draft!.documentId ?? base?.documentId ?? null,
           sectionId: entry.draft!.sectionId ?? base?.sectionId ?? null,
         },
