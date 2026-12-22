@@ -76,8 +76,6 @@ export interface OutboxEntry {
   draft: NoteDraft | null
   attempted: boolean
   queuedAt: string
-  /** Set when this text is kept as a new note because the server's changed under it. */
-  copyOf: string | null
   /** The server refused it outright; held for the user, never retried on its own. */
   error: string | null
 }

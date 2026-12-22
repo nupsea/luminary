@@ -27,7 +27,7 @@ const LOCAL = "local:"
 const isLocalId = (id: string) => id.startsWith(LOCAL)
 
 function newEntry(server: string, now: string, fields: Pick<OutboxEntry, "op" | "noteId" | "baseRev" | "draft">): OutboxEntry {
-  return { server, key: crypto.randomUUID(), attempted: false, queuedAt: now, copyOf: null, error: null, ...fields }
+  return { server, key: crypto.randomUUID(), attempted: false, queuedAt: now, error: null, ...fields }
 }
 
 /**
@@ -220,7 +220,6 @@ async function settle(cache: ReadingCache, entry: OutboxEntry, entries: OutboxEn
         key: `${entry.key}:copy`,
         attempted: false,
         baseRev: null,
-        copyOf: entry.noteId,
         draft: {
           ...entry.draft!,
           title: `Phone copy${entry.draft!.title ? `: ${entry.draft!.title}` : ""}`,
@@ -254,11 +253,6 @@ async function settle(cache: ReadingCache, entry: OutboxEntry, entries: OutboxEn
 /** Entries this phone holds for a server other than the one it is paired with. */
 export function heldElsewhere(entries: OutboxEntry[], server: string): OutboxEntry[] {
   return entries.filter((e) => e.server !== server && e.op !== "delete")
-}
-
-/** Entries the server refused outright, for the user to copy or discard. */
-export function refused(entries: OutboxEntry[], server: string): OutboxEntry[] {
-  return entries.filter((e) => e.server === server && e.error !== null)
 }
 
 /** Remove a note's unsent writes: the user discarded them. */

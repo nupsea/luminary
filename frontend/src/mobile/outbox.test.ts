@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { configureTransport } from "@/lib/apiClient"
 
 import { ReadingCache } from "./cache"
-import { discard, drainOutbox, heldElsewhere, notesView, queueWrite, refused } from "./outbox"
+import { discard, drainOutbox, heldElsewhere, notesView, queueWrite } from "./outbox"
 import { isRevoked, type NoteFields, syncLibrary } from "./sync"
 
 const ORIGIN = "https://mac.tail1234.ts.net"
@@ -310,7 +310,6 @@ describe("unsent notes are never cleared silently", () => {
     const id = await queueWrite(cache, ORIGIN, { kind: "create", draft: draft("bad") })
     server.refuse = "content is too long"
     await online()
-    expect(refused(await cache.outbox(), ORIGIN).map((e) => e.error)).toEqual(["content is too long"])
     expect((await view())[0].error).toBe("content is too long")
 
     server.refuse = null
