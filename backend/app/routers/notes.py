@@ -470,11 +470,21 @@ async def patch_note(
 @idempotent
 async def delete_note(
     note_id: str,
+    rev: int | None = Query(
+        default=None, description="The revision the client last read; a stale delete is a 409"
+    ),
     session: AsyncSession = Depends(get_db),
     repo: NoteRepo = Depends(get_note_repo),
 ) -> None:
     """Delete a note by ID."""
     await repo.get_or_404(note_id)
+    # A delete made offline must not discard an edit made elsewhere since (#655).
+    if rev is not None and not await repo.claim_revision(note_id, rev):
+        await session.rollback()
+        raise NoteChanged(
+            f"note {note_id} changed since revision {rev}",
+            note=_to_response(await repo.get_or_404(note_id)).model_dump(mode="json"),
+        )
 
     await _fts_delete(note_id, session)
     await _sync_tag_index(note_id, [], session)

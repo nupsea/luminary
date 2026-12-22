@@ -132,6 +132,20 @@ async def test_a_retried_edit_moves_the_revision_once(client):
         assert resp.status_code == 200 and resp.json()["rev"] == 1
 
 
+async def test_a_delete_against_an_older_revision_keeps_the_note(client, memory_db):
+    note = (await client.post("/notes", json={"content": "v0"})).json()
+    await client.patch(f"/notes/{note['id']}", json={"content": "v1", "rev": 0})
+
+    stale = await client.delete(f"/notes/{note['id']}", params={"rev": 0})
+    assert stale.status_code == 409
+    assert stale.json()["note"]["content"] == "v1" and stale.json()["note"]["rev"] == 1
+    assert await _notes(memory_db) == 1
+
+    current = await client.delete(f"/notes/{note['id']}", params={"rev": 1})
+    assert current.status_code == 204
+    assert await _notes(memory_db) == 0
+
+
 async def test_a_device_deletes_a_note_and_the_feed_records_it(client):
     device = await _device(client)
     note = (await client.post("/notes", json={"content": "Gone soon."}, headers=device)).json()
