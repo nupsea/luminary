@@ -249,7 +249,7 @@ function Reader({
 
   return (
     <article className="flex flex-col gap-4">
-      <header className="flex items-center gap-2">
+      <header className="lum-safe-sticky -mx-6 flex items-center gap-2 border-b border-hairline bg-canvas px-6 pb-2">
         <IconButton label="Back to the library" tooltip={false} onClick={onBack}>
           <ArrowLeft />
         </IconButton>

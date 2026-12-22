@@ -1,7 +1,10 @@
 /** Where a reader is in a long document, and which of its sections are drawn (#656). */
 
-/** A reader header sits over the text: a section starting above this line is the one being read. */
-export const READING_LINE = 96
+/**
+ * Just below the reader's pinned header: a section starting above it is the one being read. The
+ * header ends near 84px with Android's 2.5rem floor and near 107px under an iPhone's 59px inset.
+ */
+export const READING_LINE = 120
 
 /** Sections drawn at a time, and added when the reader nears either end of them. */
 export const CHUNK = 20
