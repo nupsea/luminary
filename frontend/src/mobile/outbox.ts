@@ -161,8 +161,8 @@ async function send(entry: OutboxEntry): Promise<NoteFields | null> {
   return res.status === 204 ? null : ((await res.json()) as NoteFields)
 }
 
-function preview(entry: OutboxEntry): string {
-  const text = (entry.draft?.title || entry.draft?.content || "").trim().split("\n")[0]
+function preview(title: string | null, content: string): string {
+  const text = (title || content).trim().split("\n")[0]
   return text.length > 40 ? `"${text.slice(0, 40)}..."` : `"${text}"`
 }
 
@@ -232,8 +232,8 @@ async function settle(cache: ReadingCache, entry: OutboxEntry, entries: OutboxEn
       const moved = later.map((e) => ({ ...e, noteId: copyId, baseRev: null }))
       result.notices.push(
         current
-          ? `${preview(entry)} changed on your computer too; your version was saved as a separate note.`
-          : `${preview(entry)} was deleted on your computer; your version was saved as a new note.`,
+          ? `${preview(named, entry.draft!.content)} changed on your computer too; your version was saved as a separate note.`
+          : `${preview(named, entry.draft!.content)} was deleted on your computer; your version was saved as a new note.`,
       )
       await cache.commitOutbox({ put: [copy, ...moved], note, dropNote: current ? undefined : entry.noteId })
       return
