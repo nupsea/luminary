@@ -1,150 +1,178 @@
-import { ArrowLeft, ListTree } from "lucide-react"
-import { useCallback, useEffect, useState } from "react"
+import { ArrowLeft, ListTree, SquarePen } from "lucide-react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { sectionTitle } from "@/components/reader/sectionTitle"
 import { Button, IconButton } from "@/components/ui/button"
 import { Notice } from "@/components/ui/notice"
+import { SegmentedControl } from "@/components/ui/segmented-control"
 import { detailFromError } from "@/lib/apiClient"
-import { cn } from "@/lib/utils"
 
-import { type CachedContent, type CachedDocument, ReadingCache, type SectionText } from "./cache"
-import type { Place } from "./place"
+import type { CachedContent, CachedDocument, ReadingCache, SectionText } from "./cache"
+import { type Attachment, HeldNotes, NoteEditor, NotesList } from "./Notes"
+import { heldElsewhere, type PhoneNote } from "./outbox"
+import { type Place, placeOf } from "./place"
 import { type Goto, SectionFlow } from "./SectionFlow"
 import type { Pairing } from "./server"
-import {
-  isRevoked,
-  isUnreachable,
-  saveDocumentImages,
-  saveDocumentText,
-  sectionsOf,
-  syncLibrary,
-} from "./sync"
+import { isRevoked, isUnreachable, saveDocumentImages, saveDocumentText, sectionsOf } from "./sync"
+import { type SyncState, usePhoneLibrary } from "./usePhoneLibrary"
 
-const REVOKED = "This phone's pairing was revoked, and what it saved is gone. Forget it, then pair again."
+const REVOKED =
+  "This phone's pairing was revoked, and the documents it saved are gone. Notes not yet sent stay here. Forget it, then pair again."
 const OFFLINE = "Offline. Documents you opened before still read."
-
-type SyncState = "syncing" | "synced" | "offline" | "revoked" | { error: string }
 
 /** Stages whose sections exist; anything earlier has nothing to read yet. */
 const READABLE = new Set(["complete", "enriching"])
 
+type Tab = "documents" | "notes"
+type Editing = { note: PhoneNote | null; attach: Attachment | null }
+
 /**
- * The paired phone's library (#454): the list follows the server's change feed, and a document's
- * text is saved the first time it is opened, so it reads again with the network off.
+ * The paired phone's library (#454) and notes (#455): the lists follow the server's change feed,
+ * a document's text is saved the first time it is opened, and notes are written to an outbox
+ * that is sent whenever the server can be reached.
  */
 export function Library({ pairing, onForget }: { pairing: Pairing; onForget: () => Promise<void> }) {
-  const [cache, setCache] = useState<ReadingCache | null>(null)
-  const [docs, setDocs] = useState<CachedDocument[]>([])
-  const [saved, setSaved] = useState<Set<string>>(new Set())
-  const [sync, setSync] = useState<SyncState>("syncing")
-  const [reading, setReading] = useState<CachedDocument | null>(null)
-
-  const refreshList = useCallback(async (c: ReadingCache) => {
-    setDocs(await c.documents())
-    setSaved(await c.savedIds())
-  }, [])
-
-  const revoked = useCallback(
-    async (c: ReadingCache) => {
-      await c.clear()
-      setReading(null)
-      setSync("revoked")
-      await refreshList(c)
-    },
-    [refreshList],
-  )
-
-  const runSync = useCallback(
-    async (c: ReadingCache) => {
-      setSync("syncing")
-      try {
-        await syncLibrary(c, pairing.server)
-        setSync("synced")
-      } catch (err) {
-        if (isRevoked(err)) return revoked(c)
-        setSync(isUnreachable(err) ? "offline" : { error: detailFromError(err, "Sync failed.").message })
-      }
-      await refreshList(c)
-    },
-    [pairing.server, refreshList, revoked],
-  )
-
-  useEffect(() => {
-    let live = true
-    let opened: ReadingCache | null = null
-    void ReadingCache.open()
-      .then(async (c) => {
-        opened = c
-        if (!live) return c.close()
-        setCache(c)
-        await refreshList(c)
-        await runSync(c)
-      })
-      .catch((err: unknown) => {
-        if (live) setSync({ error: `This phone's storage could not be opened: ${String(err)}` })
-      })
-    return () => {
-      live = false
-      opened?.close()
-    }
-  }, [refreshList, runSync])
-
-  // Stable, because the reader's fetch effect depends on them.
-  const onSaved = useCallback(() => {
-    if (cache) void refreshList(cache)
-  }, [cache, refreshList])
-  const onRevoked = useCallback(() => {
-    if (cache) void revoked(cache)
-  }, [cache, revoked])
+  const lib = usePhoneLibrary(pairing.server)
+  const { cache, docs, saved, notes, sync } = lib
+  const [tab, setTab] = useState<Tab>("documents")
+  const [reading, setReading] = useState<{ doc: CachedDocument; at?: string } | null>(null)
+  const [editing, setEditing] = useState<Editing | null>(null)
+  const docsById = useMemo(() => new Map(docs.map((d) => [d.id, d])), [docs])
+  const canOpen = (doc: CachedDocument) => saved.has(doc.id) || (READABLE.has(doc.stage) && sync !== "offline")
 
   async function forget() {
     if (cache) await cache.clear()
     await onForget()
   }
 
-  if (reading && cache) {
+  if (editing && cache) {
+    const doc = docsById.get(editing.note?.documentId ?? editing.attach?.documentId ?? "")
+    const at = editing.note?.sectionId ?? undefined
     return (
-      <Reader
-        cache={cache}
-        doc={reading}
-        onBack={() => setReading(null)}
-        onSaved={onSaved}
-        onRevoked={onRevoked}
+      <NoteEditor
+        note={editing.note}
+        attach={editing.attach}
+        doc={doc}
+        onWrite={lib.write}
+        onClose={() => setEditing(null)}
+        onOpenDocument={
+          doc && editing.note && canOpen(doc)
+            ? () => {
+                setEditing(null)
+                setReading({ doc, at })
+              }
+            : undefined
+        }
       />
     )
   }
 
+  if (reading && cache && sync !== "revoked") {
+    return (
+      <Reader
+        cache={cache}
+        doc={reading.doc}
+        at={reading.at}
+        notes={notes.filter((n) => n.documentId === reading.doc.id)}
+        onBack={() => setReading(null)}
+        onSaved={lib.onSaved}
+        onRevoked={lib.onRevoked}
+        onNote={(note, attach) => setEditing({ note, attach })}
+      />
+    )
+  }
+
+  const unsent = notes.filter((n) => n.unsent).length
   return (
     <section className="flex flex-col gap-3">
-      <SyncLine state={sync} onRetry={cache ? () => void runSync(cache) : undefined} />
-      {docs.length === 0 && sync === "synced" && (
-        <p className="text-ui text-ink-2">Nothing in this library yet. Add documents on your computer.</p>
+      <SyncLine state={sync} onRetry={lib.retry} />
+      {lib.notices.length > 0 && (
+        <Notice
+          tone="info"
+          action={
+            <Button size="sm" onClick={lib.clearNotices}>
+              OK
+            </Button>
+          }
+        >
+          {lib.notices.map((n) => (
+            <p key={n}>{n}</p>
+          ))}
+        </Notice>
       )}
-      <ul className={cn("flex flex-col divide-y divide-hairline", docs.length > 0 && "border-y border-hairline")}>
-        {docs.map((doc) => {
-          const isSaved = saved.has(doc.id)
-          const canOpen = isSaved || (READABLE.has(doc.stage) && sync !== "offline")
-          return (
-            <li key={doc.id}>
-              <Button
-                variant="ghost"
-                disabled={!canOpen}
-                onClick={() => setReading(doc)}
-                className="h-auto w-full flex-col items-start gap-0.5 whitespace-normal rounded-none px-0 py-3 text-left"
-              >
-                <span className="text-body text-ink-1">{doc.title}</span>
-                <span className="text-caption text-ink-3">
-                  {doc.kind}
-                  {isSaved && " · on this phone"}
-                  {!READABLE.has(doc.stage) && doc.stage !== "error" && " · importing"}
-                </span>
-              </Button>
-            </li>
-          )
-        })}
-      </ul>
-      <ServerFooter pairing={pairing} onForget={forget} />
+      <SegmentedControl
+        label="Show"
+        value={tab}
+        options={[
+          { value: "documents", label: "Documents" },
+          { value: "notes", label: unsent > 0 ? `Notes (${unsent} not sent)` : "Notes" },
+        ]}
+        onChange={setTab}
+        className="self-start"
+      />
+      {tab === "notes" && (
+        <>
+          <NotesList
+            notes={notes}
+            docs={docsById}
+            onOpen={(note) => setEditing({ note, attach: null })}
+            onNew={() => setEditing({ note: null, attach: null })}
+          />
+          <HeldNotes entries={heldElsewhere(lib.outbox, pairing.server)} onDiscard={lib.discardHeld} />
+        </>
+      )}
+      {tab === "documents" && (
+        <DocumentList
+          docs={docs}
+          saved={saved}
+          empty={sync === "synced"}
+          canOpen={canOpen}
+          onOpen={(doc) => setReading({ doc })}
+        />
+      )}
+      <ServerFooter pairing={pairing} unsent={unsent} onForget={forget} />
     </section>
+  )
+}
+
+function DocumentList({
+  docs,
+  saved,
+  empty,
+  canOpen,
+  onOpen,
+}: {
+  docs: CachedDocument[]
+  saved: Set<string>
+  empty: boolean
+  canOpen: (doc: CachedDocument) => boolean
+  onOpen: (doc: CachedDocument) => void
+}) {
+  if (docs.length === 0) {
+    return empty ? (
+      <p className="text-ui text-ink-2">Nothing in this library yet. Add documents on your computer.</p>
+    ) : null
+  }
+  return (
+    <ul className="flex flex-col divide-y divide-hairline border-y border-hairline">
+      {docs.map((doc) => (
+        <li key={doc.id}>
+          <Button
+            variant="ghost"
+            disabled={!canOpen(doc)}
+            onClick={() => onOpen(doc)}
+            className="h-auto w-full flex-col items-start gap-0.5 whitespace-normal rounded-none px-0 py-3 text-left"
+          >
+            <span className="text-body text-ink-1">{doc.title}</span>
+            <span className="text-caption text-ink-3">
+              {doc.kind}
+              {saved.has(doc.id) && " · on this phone"}
+              {!READABLE.has(doc.stage) && doc.stage !== "error" && " · importing"}
+            </span>
+          </Button>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -174,19 +202,35 @@ type ReaderState =
   | { kind: "ready"; content: CachedContent; note?: string }
   | { kind: "missing"; message: string }
 
+/** The section being read, where a new note is attached. */
+function sectionOnScreen(root: HTMLElement | null): string | null {
+  const boxes = [...(root?.querySelectorAll<HTMLElement>("[data-section-id]") ?? [])].map((el) => {
+    const rect = el.getBoundingClientRect()
+    return { id: el.dataset.sectionId!, top: rect.top, height: rect.height }
+  })
+  return placeOf(boxes)?.sectionId ?? null
+}
+
 function Reader({
   cache,
   doc,
+  at,
+  notes,
   onBack,
   onSaved,
   onRevoked,
+  onNote,
 }: {
   cache: ReadingCache
   doc: CachedDocument
+  at?: string
+  notes: PhoneNote[]
   onBack: () => void
   onSaved: () => void
   onRevoked: () => void
+  onNote: (note: PhoneNote | null, attach: Attachment | null) => void
 }) {
+  const textRef = useRef<HTMLDivElement>(null)
   const [state, setState] = useState<ReaderState>({ kind: "loading" })
   // undefined until the saved place is read: the text is drawn from it, not moved to it after.
   const [start, setStart] = useState<Goto | null>()
@@ -201,7 +245,9 @@ function Reader({
       const place = await cache.place(doc.id)
       const held = await cache.content(doc.id)
       if (!live) return
-      setStart(place ? { place, n: 0 } : null)
+      // A note opened from the notes list starts at its section, over the saved place.
+      const from = at ? { sectionId: at, fraction: 0 } : place
+      setStart(from ? { place: from, n: 0 } : null)
       if (held) setState({ kind: "ready", content: held })
       let fresh: CachedContent
       try {
@@ -237,7 +283,7 @@ function Reader({
     return () => {
       live = false
     }
-  }, [cache, doc.id, onSaved, onRevoked])
+  }, [cache, doc.id, at, onSaved, onRevoked])
 
   const savePlace = useCallback((place: Place) => void cache.putPlace(doc.id, place), [cache, doc.id])
   const sections = state.kind === "ready" ? sectionsOf(state.content) : []
@@ -259,19 +305,36 @@ function Reader({
             <ListTree />
           </IconButton>
         )}
+        <IconButton
+          label="New note on this section"
+          tooltip={false}
+          onClick={() => onNote(null, { documentId: doc.id, sectionId: sectionOnScreen(textRef.current) })}
+        >
+          <SquarePen />
+        </IconButton>
       </header>
       {contents && <Contents sections={sections} onPick={goTo} />}
+      {notes.length > 0 && (
+        <details className="text-ui text-ink-2">
+          <summary>
+            {notes.length === 1 ? "1 note" : `${notes.length} notes`} on this document
+          </summary>
+          <NotesList notes={notes} docs={new Map()} onOpen={(note) => onNote(note, null)} />
+        </details>
+      )}
       {state.kind === "loading" && <p className="text-caption text-ink-3">Opening...</p>}
       {state.kind === "missing" && <Notice tone="info">{state.message}</Notice>}
       {state.kind === "ready" && state.note && <Notice tone="info">{state.note}</Notice>}
       {state.kind === "ready" && start !== undefined && (
-        <SectionFlow
-          documentId={doc.id}
-          sections={sections}
-          imageUrls={imageUrls}
-          goto={jump ?? start}
-          onPlace={savePlace}
-        />
+        <div ref={textRef}>
+          <SectionFlow
+            documentId={doc.id}
+            sections={sections}
+            imageUrls={imageUrls}
+            goto={jump ?? start}
+            onPlace={savePlace}
+          />
+        </div>
       )}
     </article>
   )
@@ -323,7 +386,15 @@ function useHeldImages(cache: ReadingCache, documentId: string, revision: number
   return urls
 }
 
-function ServerFooter({ pairing, onForget }: { pairing: Pairing; onForget: () => Promise<void> }) {
+function ServerFooter({
+  pairing,
+  unsent,
+  onForget,
+}: {
+  pairing: Pairing
+  unsent: number
+  onForget: () => Promise<void>
+}) {
   const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState<string>()
   const host = new URL(pairing.server).host
@@ -351,6 +422,12 @@ function ServerFooter({ pairing, onForget }: { pairing: Pairing; onForget: () =>
             This phone forgets its token and every document it saved. Your computer still lists it
             until you revoke it in Settings &gt; Devices.
           </p>
+          {unsent > 0 && (
+            <p>
+              {unsent === 1 ? "A note" : `${unsent} notes`} not yet sent stay on this phone, and are sent
+              if you pair with this server again.
+            </p>
+          )}
           <div className="flex gap-2">
             <Button variant="danger" size="sm" onClick={() => void forget()}>
               Forget

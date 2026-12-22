@@ -20484,7 +20484,10 @@ export interface operations {
     };
     delete_note_notes__note_id__delete: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The revision the client last read; a stale delete is a 409 */
+                rev?: number | null;
+            };
             header?: never;
             path: {
                 note_id: string;

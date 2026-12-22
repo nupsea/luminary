@@ -49,7 +49,10 @@ describe("the saved place", () => {
     await cache.putPlace("d2", { sectionId: "s1", fraction: 0 })
     expect(await cache.place("d1")).toEqual({ sectionId: "s9", fraction: 0.5 })
 
-    await cache.applyChanges([], ["d1"], { server: "s", epoch: "e", next: 1 })
+    await cache.applyChanges(
+      { documents: [], documentDeletes: ["d1"], notes: [], noteDeletes: [] },
+      { server: "s", epoch: "e", next: 1 },
+    )
     expect(await cache.place("d1")).toBeNull()
     expect(await cache.place("d2")).not.toBeNull()
 

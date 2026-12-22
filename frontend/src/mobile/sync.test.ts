@@ -57,6 +57,7 @@ class FakeServer {
     if (this.revoked) return json({ detail: "revoked" }, 401)
     const q = url.searchParams
     if (path === "/changes") return json(this.changes(q))
+    if (path === "/notes") return json([])
     if (path === "/documents") {
       const items = [...this.docs.values()].map(docFields)
       return json({ items, total: items.length, page: 1, page_size: 100 })
