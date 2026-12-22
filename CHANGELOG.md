@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Notes on the phone, online or off.** Write a note on its own or from the section you are reading, see your notes, and edit or delete them; what the phone writes offline is sent when it reconnects, once each (#455, #653, #654, #655).
+- **The phone never drops what you wrote.** An edit of a note changed or deleted on the computer meanwhile is kept as a new "Phone copy" note, a delete of a note changed meanwhile is not applied, and unsent notes outlive a revoked or forgotten pairing (#655).
 - **A manual's contents page imports with its chapters.** A link to a page that lists 3 or more pages beneath its own path (`omarchy.org/manual/`) brings those pages in as one document, a heading each: one level deep, at most 100, honouring robots.txt, with the sidebar every page repeats removed. Before, only the contents page arrived, and most of its text was the list of links.
 
 ### Fixed

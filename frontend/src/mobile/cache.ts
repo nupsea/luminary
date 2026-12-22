@@ -1,4 +1,4 @@
-/** What the phone keeps to read without a network (#454): IndexedDB in the app's webview. */
+/** What the phone keeps to read and write without a network (#454, #455): IndexedDB in the app's webview. */
 
 export interface CachedDocument {
   id: string
@@ -42,6 +42,52 @@ export interface CachedImage {
   bytes: ArrayBuffer
 }
 
+export interface CachedNote {
+  id: string
+  documentId: string | null
+  sectionId: string | null
+  title: string | null
+  content: string
+  rev: number
+  createdAt: string
+  updatedAt: string
+}
+
+/** What a note write sends: the text, and for a new note what it is attached to. */
+export interface NoteDraft {
+  content: string
+  title: string | null
+  documentId: string | null
+  sectionId: string | null
+}
+
+/**
+ * A note write not yet accepted by the server it was made for (#455). `noteId` is the server's
+ * id, or a `local:` one until its create is accepted. `attempted` marks a write that may have
+ * reached the server, so its body and key never change again: a retry must be the same request.
+ */
+export interface OutboxEntry {
+  seq?: number
+  server: string
+  key: string
+  op: "create" | "update" | "delete"
+  noteId: string
+  baseRev: number | null
+  draft: NoteDraft | null
+  attempted: boolean
+  queuedAt: string
+  /** The server refused it outright; held for the user, never retried on its own. */
+  error: string | null
+}
+
+/** One sync's worth of changes, written with its cursor in one transaction. */
+export interface FeedDelta {
+  documents: CachedDocument[]
+  documentDeletes: Iterable<string>
+  notes: CachedNote[]
+  noteDeletes: Iterable<string>
+}
+
 /** Where the change feed left off, and for which server: another server's cursor means nothing. */
 export interface Cursor {
   server: string
@@ -53,9 +99,12 @@ const DB_NAME = "luminary-reading"
 const DOCUMENTS = "documents"
 const CONTENT = "content"
 const IMAGES = "images"
+const NOTES = "notes"
+const OUTBOX = "outbox"
 const META = "meta"
 const CURSOR_KEY = "cursor"
-const ALL = [DOCUMENTS, CONTENT, IMAGES, META]
+/** Everything copied from the server. The outbox is the user's own writing and is not in it. */
+const SYNCED = [DOCUMENTS, CONTENT, IMAGES, NOTES, META]
 
 /** Every image key of one document: keys are [documentId, path]. */
 function imagesOf(documentId: string): IDBKeyRange {
@@ -85,7 +134,7 @@ export class ReadingCache {
   }
 
   static async open(): Promise<ReadingCache> {
-    const request = indexedDB.open(DB_NAME, 2)
+    const request = indexedDB.open(DB_NAME, 3)
     request.onupgradeneeded = (event) => {
       const db = request.result
       if (event.oldVersion < 1) {
@@ -94,6 +143,12 @@ export class ReadingCache {
         db.createObjectStore(META)
       }
       if (event.oldVersion < 2) db.createObjectStore(IMAGES, { keyPath: ["documentId", "path"] })
+      if (event.oldVersion < 3) {
+        db.createObjectStore(NOTES, { keyPath: "id" })
+        db.createObjectStore(OUTBOX, { keyPath: "seq", autoIncrement: true })
+        // Earlier versions passed note changes by, so the next sync lists the library whole.
+        if (event.oldVersion >= 1) request.transaction!.objectStore(META).delete(CURSOR_KEY)
+      }
     }
     return new ReadingCache(await settle(request))
   }
@@ -154,23 +209,25 @@ export class ReadingCache {
   }
 
   /** A feed delta and its cursor in one transaction, so a crash never skips or replays half. */
-  async applyChanges(upserts: CachedDocument[], deletes: Iterable<string>, cursor: Cursor): Promise<void> {
-    const tx = this.db.transaction(ALL, "readwrite")
-    for (const doc of upserts) tx.objectStore(DOCUMENTS).put(doc)
-    for (const id of deletes) {
+  async applyChanges(delta: FeedDelta, cursor: Cursor): Promise<void> {
+    const tx = this.db.transaction(SYNCED, "readwrite")
+    for (const doc of delta.documents) tx.objectStore(DOCUMENTS).put(doc)
+    for (const id of delta.documentDeletes) {
       tx.objectStore(DOCUMENTS).delete(id)
       tx.objectStore(CONTENT).delete(id)
       tx.objectStore(IMAGES).delete(imagesOf(id))
     }
+    for (const note of delta.notes) tx.objectStore(NOTES).put(note)
+    for (const id of delta.noteDeletes) tx.objectStore(NOTES).delete(id)
     tx.objectStore(META).put(cursor, CURSOR_KEY)
     await committed(tx)
   }
 
   /** The whole library from scratch; text and images stay only for documents still in it. */
-  async replaceDocuments(docs: CachedDocument[], cursor: Cursor): Promise<void> {
+  async replaceAll(docs: CachedDocument[], notes: CachedNote[], cursor: Cursor): Promise<void> {
     const keep = new Set(docs.map((d) => d.id))
     const saved = await this.savedIds()
-    const tx = this.db.transaction(ALL, "readwrite")
+    const tx = this.db.transaction(SYNCED, "readwrite")
     tx.objectStore(DOCUMENTS).clear()
     for (const doc of docs) tx.objectStore(DOCUMENTS).put(doc)
     for (const id of saved) {
@@ -178,13 +235,44 @@ export class ReadingCache {
       tx.objectStore(CONTENT).delete(id)
       tx.objectStore(IMAGES).delete(imagesOf(id))
     }
+    tx.objectStore(NOTES).clear()
+    for (const note of notes) tx.objectStore(NOTES).put(note)
     tx.objectStore(META).put(cursor, CURSOR_KEY)
     await committed(tx)
   }
 
+  async notes(): Promise<CachedNote[]> {
+    const tx = this.db.transaction(NOTES, "readonly")
+    return (await settle(tx.objectStore(NOTES).getAll())) as CachedNote[]
+  }
+
+  async outbox(): Promise<OutboxEntry[]> {
+    const tx = this.db.transaction(OUTBOX, "readonly")
+    return (await settle(tx.objectStore(OUTBOX).getAll())) as OutboxEntry[]
+  }
+
+  /**
+   * Outbox entries written or removed, with the note as the server now holds it, in one
+   * transaction: a crash between them would resend a write or show a stale note.
+   */
+  async commitOutbox(change: {
+    put?: OutboxEntry[]
+    remove?: number[]
+    note?: CachedNote
+    dropNote?: string
+  }): Promise<void> {
+    const tx = this.db.transaction([OUTBOX, NOTES], "readwrite")
+    for (const seq of change.remove ?? []) tx.objectStore(OUTBOX).delete(seq)
+    for (const entry of change.put ?? []) tx.objectStore(OUTBOX).put(entry)
+    if (change.note) tx.objectStore(NOTES).put(change.note)
+    if (change.dropNote) tx.objectStore(NOTES).delete(change.dropNote)
+    await committed(tx)
+  }
+
+  /** Forget what was copied from the server. Unsent notes stay: only the user discards them. */
   async clear(): Promise<void> {
-    const tx = this.db.transaction(ALL, "readwrite")
-    for (const name of ALL) tx.objectStore(name).clear()
+    const tx = this.db.transaction(SYNCED, "readwrite")
+    for (const name of SYNCED) tx.objectStore(name).clear()
     await committed(tx)
   }
 }

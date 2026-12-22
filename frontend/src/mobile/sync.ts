@@ -1,6 +1,6 @@
 import { ApiError, apiFetch, apiGet } from "@/lib/apiClient"
 
-import type { CachedContent, CachedDocument, ContentPage, ReadingCache, SectionText } from "./cache"
+import type { CachedContent, CachedDocument, CachedNote, ContentPage, ReadingCache, SectionText } from "./cache"
 import { imagePathsIn } from "./images"
 
 interface Change {
@@ -32,6 +32,18 @@ interface DocumentList {
   total: number
 }
 
+/** The fields of the server's NoteResponse the phone keeps. */
+export interface NoteFields {
+  id: string
+  document_id: string | null
+  section_id: string | null
+  title: string | null
+  content: string
+  rev: number
+  created_at: string
+  updated_at: string
+}
+
 interface ContentWindow {
   items: SectionText[]
   total: number
@@ -54,6 +66,19 @@ function toCached(doc: DocumentFields): CachedDocument {
   }
 }
 
+export function toCachedNote(note: NoteFields): CachedNote {
+  return {
+    id: note.id,
+    documentId: note.document_id,
+    sectionId: note.section_id,
+    title: note.title,
+    content: note.content,
+    rev: note.rev,
+    createdAt: note.created_at,
+    updatedAt: note.updated_at,
+  }
+}
+
 async function allDocuments(): Promise<CachedDocument[]> {
   const docs: CachedDocument[] = []
   for (let page = 1; ; page++) {
@@ -73,10 +98,48 @@ async function documentNow(id: string): Promise<CachedDocument | null> {
   }
 }
 
+/** The note as it stands, or null when it went between the feed and this read. */
+async function noteNow(id: string): Promise<CachedNote | null> {
+  try {
+    return toCachedNote(await apiGet<NoteFields>(`/notes/${encodeURIComponent(id)}`))
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return null
+    throw err
+  }
+}
+
+/** Ids the feed names, by entity, as upserts and deletes; a later change of one id wins. */
+class Named {
+  readonly upserts = new Set<string>()
+  readonly deletes = new Set<string>()
+
+  add(change: Change) {
+    const [into, from] = change.op === "delete" ? [this.deletes, this.upserts] : [this.upserts, this.deletes]
+    into.add(change.entity_id)
+    from.delete(change.entity_id)
+  }
+
+  clear() {
+    this.upserts.clear()
+    this.deletes.clear()
+  }
+}
+
+/** Read each id the feed upserted; one gone since is a delete. */
+async function current<T>(named: Named, read: (id: string) => Promise<T | null>): Promise<T[]> {
+  const found: T[] = []
+  for (const id of named.upserts) {
+    const item = await read(id)
+    if (item) found.push(item)
+    else named.deletes.add(id)
+  }
+  return found
+}
+
 /**
- * Bring the phone's library list up to the server's change feed (#450). A first sync or a
- * `resync` (another library, a restore, pruned tombstones) lists the library whole; after that
- * only the documents the feed names are read. Notes are #455's.
+ * Bring the phone's library list and notes up to the server's change feed (#450). A first sync
+ * or a `resync` (another library, a restore, pruned tombstones) lists both whole; after that
+ * only what the feed names is read.
  */
 export async function syncLibrary(cache: ReadingCache, server: string): Promise<void> {
   let cursor = await cache.cursor()
@@ -87,41 +150,34 @@ export async function syncLibrary(cache: ReadingCache, server: string): Promise<
   let epoch = cursor?.epoch
   let since = cursor?.next ?? 0
   let whole = cursor === null
-  const upserts = new Set<string>()
-  const deletes = new Set<string>()
+  const docs = new Named()
+  const notes = new Named()
   for (;;) {
     const page = await apiGet<ChangesPage>("/changes", { epoch, since, limit: FEED_PAGE })
     if (page.resync) {
       whole = true
-      upserts.clear()
-      deletes.clear()
+      docs.clear()
+      notes.clear()
     }
-    for (const change of page.changes) {
-      if (change.entity !== "document") continue
-      if (change.op === "delete") {
-        deletes.add(change.entity_id)
-        upserts.delete(change.entity_id)
-      } else {
-        upserts.add(change.entity_id)
-        deletes.delete(change.entity_id)
-      }
-    }
+    for (const change of page.changes) (change.entity === "note" ? notes : docs).add(change)
     epoch = page.epoch
     since = page.next
     if (!page.more) break
   }
   const next = { server, epoch, next: since }
   if (whole) {
-    await cache.replaceDocuments(await allDocuments(), next)
+    const allNotes = await apiGet<NoteFields[]>("/notes")
+    await cache.replaceAll(await allDocuments(), allNotes.map(toCachedNote), next)
     return
   }
-  const current: CachedDocument[] = []
-  for (const id of upserts) {
-    const doc = await documentNow(id)
-    if (doc) current.push(doc)
-    else deletes.add(id)
+  const delta = {
+    documents: await current(docs, documentNow),
+    notes: await current(notes, noteNow),
   }
-  await cache.applyChanges(current, deletes, next)
+  await cache.applyChanges(
+    { ...delta, documentDeletes: docs.deletes, noteDeletes: notes.deletes },
+    next,
+  )
 }
 
 async function wholeSection(documentId: string, item: SectionText): Promise<SectionText> {
