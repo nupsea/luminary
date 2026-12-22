@@ -233,8 +233,9 @@ describe("the outbox", () => {
 })
 
 describe("conflicts", () => {
-  async function synced(content: string) {
-    await queueWrite(cache, ORIGIN, { kind: "create", draft: draft(content, { documentId: "d1", sectionId: "s1" }) })
+  async function synced(content: string, title?: string) {
+    const attached = { documentId: "d1", sectionId: "s1", ...(title ? { title } : {}) }
+    await queueWrite(cache, ORIGIN, { kind: "create", draft: draft(content, attached) })
     await online()
     return (await view())[0]
   }
@@ -250,6 +251,15 @@ describe("conflicts", () => {
     expect([copy.title, copy.document_id, copy.section_id]).toEqual(["Phone copy", "d1", "s1"])
     expect(result.notices).toHaveLength(1)
     expect((await view()).map((n) => n.content).sort()).toEqual(["desktop edit", "phone edit"])
+  })
+
+  it("names the copy after the note when the phone's edit left its title alone", async () => {
+    const note = await synced("v0", "Topic")
+    server.edit(note.id, "desktop edit")
+    await queueWrite(cache, ORIGIN, { kind: "update", noteId: note.id, baseRev: note.rev, draft: draft("phone edit") })
+    await online()
+    const copy = [...server.notes.values()].find((n) => n.content === "phone edit")!
+    expect(copy.title).toBe("Phone copy: Topic")
   })
 
   it("keeps a note the phone deleted when the desktop changed it since", async () => {
