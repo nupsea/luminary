@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **The phone reopens a document where you left it, and has its contents.** Contents jumps to any section, offline too, and a long book draws from the place being read instead of rendering every section first (#656).
 - **A manual's contents page imports with its chapters.** A link to a page that lists 3 or more pages beneath its own path (`omarchy.org/manual/`) brings those pages in as one document, a heading each: one level deep, at most 100, honouring robots.txt, with the sidebar every page repeats removed. Before, only the contents page arrived, and most of its text was the list of links.
 
 ### Fixed
