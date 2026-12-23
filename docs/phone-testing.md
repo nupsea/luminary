@@ -118,5 +118,8 @@ app, with the step that fixes each.
 | 20 | Airplane mode on; edit a note on the phone; Mac: edit the same note; airplane mode off, **Retry** | A notice says it changed on your computer too; the Mac keeps its text and gains "Phone copy: <title>" with the phone's |
 | 21 | Phone: open a note, **Delete** > **Delete** | Gone on the phone and, after a sync, on the Mac |
 | 22 | Airplane mode on; write a note; Mac: **Revoke…** the phone; airplane mode off, reopen | The revoked notice says unsent notes stay; the note is still listed. Pair again with the same Mac: it is sent |
+| 23 | Phone: open a long book, the contents button, pick a late chapter | It opens there at once; the header (back, contents, note) stays at the top while reading |
+| 24 | Scroll up from there for a few screens | Earlier sections appear without the text jumping |
+| 25 | Back, then reopen the book; and again with airplane mode on | It reopens where you were reading, both times |
 
 Report each row's result, the text of any unexpected error, and the phone model and OS version.

@@ -1,18 +1,17 @@
-import { ArrowLeft, SquarePen } from "lucide-react"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { ArrowLeft, ListTree, SquarePen } from "lucide-react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
-import { MarkdownRenderer } from "@/components/MarkdownRenderer"
-import { hasAuthoredHeading } from "@/components/reader/sectionTitle"
+import { sectionTitle } from "@/components/reader/sectionTitle"
 import { Button, IconButton } from "@/components/ui/button"
 import { Notice } from "@/components/ui/notice"
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { detailFromError } from "@/lib/apiClient"
-import { cn } from "@/lib/utils"
 
-import type { CachedContent, CachedDocument, ReadingCache } from "./cache"
-import { withLocalImages } from "./images"
+import type { CachedContent, CachedDocument, ReadingCache, SectionText } from "./cache"
 import { type Attachment, HeldNotes, NoteEditor, NotesList } from "./Notes"
 import { heldElsewhere, type PhoneNote } from "./outbox"
+import { type Place, placeOf } from "./place"
+import { type Goto, SectionFlow } from "./SectionFlow"
 import type { Pairing } from "./server"
 import { isRevoked, isUnreachable, saveDocumentImages, saveDocumentText, sectionsOf } from "./sync"
 import { type SyncState, usePhoneLibrary } from "./usePhoneLibrary"
@@ -203,18 +202,13 @@ type ReaderState =
   | { kind: "ready"; content: CachedContent; note?: string }
   | { kind: "missing"; message: string }
 
-/** Where a reader header sits over the text: a section above this line is the one being read. */
-const READING_LINE = 96
-
-/** The section being read: the last one whose start has scrolled above the reading line. */
+/** The section being read, where a new note is attached. */
 function sectionOnScreen(root: HTMLElement | null): string | null {
-  const sections = root ? [...root.querySelectorAll<HTMLElement>("[data-section-id]")] : []
-  let current = sections[0]?.dataset.sectionId ?? null
-  for (const el of sections) {
-    if (el.getBoundingClientRect().top > READING_LINE) break
-    current = el.dataset.sectionId ?? current
-  }
-  return current
+  const boxes = [...(root?.querySelectorAll<HTMLElement>("[data-section-id]") ?? [])].map((el) => {
+    const rect = el.getBoundingClientRect()
+    return { id: el.dataset.sectionId!, top: rect.top, height: rect.height }
+  })
+  return placeOf(boxes)?.sectionId ?? null
 }
 
 function Reader({
@@ -238,14 +232,22 @@ function Reader({
 }) {
   const textRef = useRef<HTMLDivElement>(null)
   const [state, setState] = useState<ReaderState>({ kind: "loading" })
+  // undefined until the saved place is read: the text is drawn from it, not moved to it after.
+  const [start, setStart] = useState<Goto | null>()
+  const [jump, setJump] = useState<Goto | null>(null)
+  const [contents, setContents] = useState(false)
   const [imagesSaved, setImagesSaved] = useState(0)
   const imageUrls = useHeldImages(cache, doc.id, imagesSaved)
 
   useEffect(() => {
     let live = true
     void (async () => {
+      const place = await cache.place(doc.id)
       const held = await cache.content(doc.id)
       if (!live) return
+      // A note opened from the notes list starts at its section, over the saved place.
+      const from = at ? { sectionId: at, fraction: 0 } : place
+      setStart(from ? { place: from, n: 0 } : null)
       if (held) setState({ kind: "ready", content: held })
       let fresh: CachedContent
       try {
@@ -281,20 +283,28 @@ function Reader({
     return () => {
       live = false
     }
-  }, [cache, doc.id, onSaved, onRevoked])
+  }, [cache, doc.id, at, onSaved, onRevoked])
 
-  const ready = state.kind === "ready"
-  useEffect(() => {
-    if (ready && at) document.querySelector(`[data-section-id="${CSS.escape(at)}"]`)?.scrollIntoView()
-  }, [ready, at])
+  const savePlace = useCallback((place: Place) => void cache.putPlace(doc.id, place), [cache, doc.id])
+  const sections = state.kind === "ready" ? sectionsOf(state.content) : []
+
+  function goTo(sectionId: string) {
+    setContents(false)
+    setJump((j) => ({ place: { sectionId, fraction: 0 }, n: (j?.n ?? 0) + 1 }))
+  }
 
   return (
     <article className="flex flex-col gap-4">
-      <header className="flex items-center gap-2">
+      <header className="lum-safe-sticky -mx-6 flex items-center gap-2 border-b border-hairline bg-canvas px-6 pb-2">
         <IconButton label="Back to the library" tooltip={false} onClick={onBack}>
           <ArrowLeft />
         </IconButton>
         <h2 className="min-w-0 flex-1 truncate text-body font-semibold text-ink-1">{doc.title}</h2>
+        {sections.length > 1 && (
+          <IconButton label="Contents" tooltip={false} aria-expanded={contents} onClick={() => setContents((c) => !c)}>
+            <ListTree />
+          </IconButton>
+        )}
         <IconButton
           label="New note on this section"
           tooltip={false}
@@ -303,6 +313,7 @@ function Reader({
           <SquarePen />
         </IconButton>
       </header>
+      {contents && <Contents sections={sections} onPick={goTo} />}
       {notes.length > 0 && (
         <details className="text-ui text-ink-2">
           <summary>
@@ -313,24 +324,41 @@ function Reader({
       )}
       {state.kind === "loading" && <p className="text-caption text-ink-3">Opening...</p>}
       {state.kind === "missing" && <Notice tone="info">{state.message}</Notice>}
-      {state.kind === "ready" && (
-        <div ref={textRef} className="flex flex-col gap-4">
-          {state.note && <Notice tone="info">{state.note}</Notice>}
-          {sectionsOf(state.content).map((section) => (
-            <section key={section.section_id} data-section-id={section.section_id} className="flex flex-col gap-2">
-              {hasAuthoredHeading(section) && (
-                <h3 className={cn("font-semibold text-ink-1", section.level <= 1 ? "text-h3" : "text-title")}>
-                  {section.heading}
-                </h3>
-              )}
-              <MarkdownRenderer documentId={doc.id} bracketMath={false}>
-                {withLocalImages(section.content, doc.id, imageUrls)}
-              </MarkdownRenderer>
-            </section>
-          ))}
+      {state.kind === "ready" && state.note && <Notice tone="info">{state.note}</Notice>}
+      {state.kind === "ready" && start !== undefined && (
+        <div ref={textRef}>
+          <SectionFlow
+            documentId={doc.id}
+            sections={sections}
+            imageUrls={imageUrls}
+            goto={jump ?? start}
+            onPlace={savePlace}
+          />
         </div>
       )}
     </article>
+  )
+}
+
+/** The document's sections by title, to jump to one; works offline from the saved text. */
+function Contents({ sections, onPick }: { sections: SectionText[]; onPick: (sectionId: string) => void }) {
+  return (
+    <nav aria-label="Contents" className="max-h-[60vh] overflow-y-auto border-y border-hairline">
+      <ul className="flex flex-col py-1">
+        {sections.map((section) => (
+          <li key={section.section_id}>
+            <Button
+              variant="ghost"
+              onClick={() => onPick(section.section_id)}
+              style={{ paddingLeft: `${Math.max(0, section.level - 1) * 12}px` }}
+              className="h-auto w-full justify-start whitespace-normal rounded-none py-2 text-left text-ui text-ink-1"
+            >
+              {sectionTitle(section)}
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </nav>
   )
 }
 
