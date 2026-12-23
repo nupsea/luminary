@@ -336,6 +336,14 @@
     padding-top: max(2.5rem, env(safe-area-inset-top));
     padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
   }
+  /* A bar that stays at the top of a .lum-safe-area page as it scrolls, below the status bar. */
+  .lum-safe-sticky {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    margin-top: calc(-1 * max(2.5rem, env(safe-area-inset-top)));
+    padding-top: max(2.5rem, env(safe-area-inset-top));
+  }
 }
 
 /* S148: Code block readability fix.

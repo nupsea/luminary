@@ -110,5 +110,8 @@ app, with the step that fixes each.
 | 12 | Phone: open a long document, then go back | It reads section by section; the list now marks it "on this phone" |
 | 13 | Airplane mode on; reopen the phone app | "Offline. Documents you opened before still read."; the saved document opens; one never opened cannot be tapped |
 | 14 | Airplane mode off; Mac: add a document; phone: **Retry** or reopen | The new document appears without re-pairing |
+| 23 | Phone: open a long book, the contents button, pick a late chapter | It opens there at once; the header (back, contents, note) stays at the top while reading |
+| 24 | Scroll up from there for a few screens | Earlier sections appear without the text jumping |
+| 25 | Back, then reopen the book; and again with airplane mode on | It reopens where you were reading, both times |
 
 Report each row's result, the text of any unexpected error, and the phone model and OS version.

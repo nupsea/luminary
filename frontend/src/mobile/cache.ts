@@ -1,5 +1,7 @@
 /** What the phone keeps to read and write without a network (#454, #455): IndexedDB in the app's webview. */
 
+import type { Place } from "./place"
+
 export interface CachedDocument {
   id: string
   title: string
@@ -106,6 +108,9 @@ const CURSOR_KEY = "cursor"
 /** Everything copied from the server. The outbox is the user's own writing and is not in it. */
 const SYNCED = [DOCUMENTS, CONTENT, IMAGES, NOTES, META]
 
+/** Where the reader left a document (#656): kept with the cursor, so it goes when the copy does. */
+const placeKey = (documentId: string) => `place:${documentId}`
+
 /** Every image key of one document: keys are [documentId, path]. */
 function imagesOf(documentId: string): IDBKeyRange {
   return IDBKeyRange.bound([documentId], [documentId, []])
@@ -185,6 +190,17 @@ export class ReadingCache {
     await committed(tx)
   }
 
+  async place(documentId: string): Promise<Place | null> {
+    const tx = this.db.transaction(META, "readonly")
+    return ((await settle(tx.objectStore(META).get(placeKey(documentId)))) as Place | undefined) ?? null
+  }
+
+  async putPlace(documentId: string, place: Place): Promise<void> {
+    const tx = this.db.transaction(META, "readwrite")
+    tx.objectStore(META).put(place, placeKey(documentId))
+    await committed(tx)
+  }
+
   async images(documentId: string): Promise<CachedImage[]> {
     const tx = this.db.transaction(IMAGES, "readonly")
     return (await settle(tx.objectStore(IMAGES).getAll(imagesOf(documentId)))) as CachedImage[]
@@ -216,6 +232,7 @@ export class ReadingCache {
       tx.objectStore(DOCUMENTS).delete(id)
       tx.objectStore(CONTENT).delete(id)
       tx.objectStore(IMAGES).delete(imagesOf(id))
+      tx.objectStore(META).delete(placeKey(id))
     }
     for (const note of delta.notes) tx.objectStore(NOTES).put(note)
     for (const id of delta.noteDeletes) tx.objectStore(NOTES).delete(id)
