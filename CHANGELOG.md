@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.2] - 2026-12-24
+
+Mobile phase 1, step three: notes on the phone, offline, and a long document's place.
+
 ### Added
 - **Notes on the phone, online or off.** Write a note on its own or from the section you are reading, see your notes, and edit or delete them; what the phone writes offline is sent when it reconnects, once each (#455, #653, #654, #655).
 - **The phone never drops what you wrote.** An edit of a note changed or deleted on the computer meanwhile is kept as a new "Phone copy" note, a delete of a note changed meanwhile is not applied, and unsent notes outlive a revoked or forgotten pairing (#655).
@@ -14,6 +18,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **A heading's permalink glyph no longer reaches the imported text.** omarchy.org's aria-hidden `#` read `Boot and login#` on 237 headings of its manual.
+
+### Known issues
+- **The real-device pass (#657) is not complete.** On an Android phone, notes written and deleted on the phone reached the computer; the computer's notes reached the phone only after a restart, fixed here. The iPhone build has not been installed, and Checkpoint D's measurements (storage, a long document's first render, a large library's first sync) are not taken.
+- **No feature's retention effect is reported yet,** as in 0.22.0.
+- **Advisories with no fix to take**, as in 0.22.0: orjson, lxml-html-clean (held by justext), KaTeX, and Rust crates under Tauri; chrono (RUSTSEC-2026-0543) has no fixed release.
+- **The Windows CI worker exit** (#211, #476) still fails a run now and then; a re-run passes.
+
+### Not exercised in this release
+- The phone's conflict copy, contents and saved place ran in tests and the browser build only; WebKit (iPhone) not at all.
 
 ## [0.22.1] - 2026-12-20
 
