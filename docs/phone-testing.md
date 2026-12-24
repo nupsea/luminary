@@ -57,10 +57,8 @@ new one with it and replace the three `APPLE_API_*` secrets.
 5 to 30 more while Apple processes the build. Then App Store Connect > the app > TestFlight >
 Internal Testing > **+**, add yourself and the build. Accept the email on the iPhone, install
 TestFlight, and install Luminary from it. Internal testing needs no App Review. Each run
-uploads a new build number, and TestFlight offers the newest. A run queued for more than 15 minutes
-is waiting for a GitHub Apple-silicon runner: cancel it and run again with runner
-`macos-15-intel`, which builds the same arm64 IPA (testflight only; `check` always runs on
-Apple silicon).
+uploads a new build number, and TestFlight offers the newest. It runs on GitHub's Intel macOS runners by default, because the
+Apple-silicon pool queues for hours; the IPA is built for arm64 on either.
 
 **Android.** `make phone-apk PHONE=<the phone's Tailscale machine name>` fetches master's APK
 and sends it by Taildrop; open it from the Tailscale notification and allow installing from

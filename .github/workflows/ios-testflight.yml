@@ -30,14 +30,13 @@ on:
         type: choice
         options: [testflight, check]
         default: testflight
-      # GitHub's Apple-silicon pool runs short for hours at a time; the Intel one is a
-      # separate pool, and the IPA is cross-compiled for arm64 either way. testflight only:
-      # Tauri archives (and so signs) an x86_64 simulator build, so check stays on arm64.
+      # GitHub's Apple-silicon pool runs short for hours at a time, cancelling queued jobs;
+      # the Intel one is a separate pool, and the IPA is cross-compiled for arm64 either way.
       runner:
-        description: "macOS runner (testflight only)"
+        description: "macOS runner"
         type: choice
-        options: [macos-15, macos-15-intel]
-        default: macos-15
+        options: [macos-15-intel, macos-15]
+        default: macos-15-intel
 
 permissions:
   contents: read
@@ -48,10 +47,11 @@ concurrency:
 
 jobs:
   ios:
-    runs-on: ${{ (inputs.mode == 'testflight' && inputs.runner) || 'macos-15' }}
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 60
     env:
       APPLE_DEVELOPMENT_TEAM: ${{ secrets.APPLE_TEAM_ID }}
+      SIM_TARGET: ${{ inputs.runner == 'macos-15' && 'aarch64-sim' || 'x86_64' }}
       UPLOAD: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'testflight' }}
     steps:
       - uses: actions/checkout@v4
@@ -75,7 +75,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-ios, aarch64-apple-ios-sim
+          targets: aarch64-apple-ios, aarch64-apple-ios-sim, x86_64-apple-ios
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri-mobile -> target
@@ -99,7 +99,15 @@ jobs:
       - name: Simulator build
         if: env.UPLOAD != 'true'
         working-directory: src-tauri-mobile
-        run: npm run tauri -- ios build --ci --debug --target aarch64-sim
+        # Tauri archives an x86_64 build after building it, and an archive must be signed. That
+        # one failure is allowed once the build succeeded; the plist check and launch below
+        # still prove the app.
+        run: |
+          set -o pipefail
+          npm run tauri -- ios build --ci --debug --target "$SIM_TARGET" 2>&1 | tee "$RUNNER_TEMP/sim.log" && exit 0
+          [ "$SIM_TARGET" = x86_64 ] \
+            && grep -q '\*\* BUILD SUCCEEDED \*\*' "$RUNNER_TEMP/sim.log" \
+            && grep -q '\*\* ARCHIVE FAILED \*\*' "$RUNNER_TEMP/sim.log"
 
       # The run number makes each upload's build number unique, which TestFlight requires.
       - name: Build and sign the IPA
