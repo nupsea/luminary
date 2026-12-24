@@ -110,6 +110,14 @@ app, with the step that fixes each.
 | 12 | Phone: open a long document, then go back | It reads section by section; the list now marks it "on this phone" |
 | 13 | Airplane mode on; reopen the phone app | "Offline. Documents you opened before still read."; the saved document opens; one never opened cannot be tapped |
 | 14 | Airplane mode off; Mac: add a document; phone: **Retry** or reopen | The new document appears without re-pairing |
+| 15 | Mac: write a note on a document; phone: **Retry**, then **Notes** | The note is listed under its document's title |
+| 16 | Phone: open that note, then **In <document>** | The document opens at the note's section |
+| 17 | Phone, reading: the pencil button, type, back arrow | Mac's Notes shows it, attached to the document and the section that was on screen |
+| 18 | Airplane mode on; **Notes** > **New note**, type, back; force-quit and reopen | The note is still there, marked "Not sent yet"; the Notes tab counts it |
+| 19 | Airplane mode off; **Retry** | "Not sent yet" clears; the Mac has the note once, not twice |
+| 20 | Airplane mode on; edit a note on the phone; Mac: edit the same note; airplane mode off, **Retry** | A notice says it changed on your computer too; the Mac keeps its text and gains "Phone copy: <title>" with the phone's |
+| 21 | Phone: open a note, **Delete** > **Delete** | Gone on the phone and, after a sync, on the Mac |
+| 22 | Airplane mode on; write a note; Mac: **Revoke…** the phone; airplane mode off, reopen | The revoked notice says unsent notes stay; the note is still listed. Pair again with the same Mac: it is sent |
 | 23 | Phone: open a long book, the contents button, pick a late chapter | It opens there at once; the header (back, contents, note) stays at the top while reading |
 | 24 | Scroll up from there for a few screens | Earlier sections appear without the text jumping |
 | 25 | Back, then reopen the book; and again with airplane mode on | It reopens where you were reading, both times |
