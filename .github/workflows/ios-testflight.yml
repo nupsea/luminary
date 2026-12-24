@@ -122,6 +122,18 @@ jobs:
             --build-number "${{ github.run_number }}"
           find gen/apple/build -name '*.ipa' -print | grep .
 
+      # gen/apple/build exists only when Tauri gets past archiving, which an x86_64 build does not.
+      - name: Find the simulator app
+        if: env.UPLOAD != 'true'
+        working-directory: src-tauri-mobile
+        run: |
+          set -euo pipefail
+          dirs=("$HOME/Library/Developer/Xcode/DerivedData")
+          [ -d gen/apple/build ] && dirs=(gen/apple/build "${dirs[@]}")
+          app="$(find "${dirs[@]}" -name '*.app' -type d -path '*iphonesimulator*' | head -1)"
+          test -n "$app"
+          echo "SIM_APP=$app" >> "$GITHUB_ENV"
+
       # Apple rejects an app that asks for the camera without saying why, and Info.ios.plist
       # reaching the bundle is the only thing that supplies it.
       - name: Check the camera purpose and export compliance reached the app
@@ -134,7 +146,7 @@ jobs:
             rm -rf "$dir" && mkdir -p "$dir" && unzip -q "$ipa" -d "$dir"
             app="$(find "$dir/Payload" -maxdepth 1 -name '*.app' | head -1)"
           else
-            app="$(find gen/apple/build "$HOME/Library/Developer/Xcode/DerivedData" -name '*.app' -type d 2>/dev/null | grep -i iphonesimulator | head -1)"
+            app="$SIM_APP"
           fi
           echo "app: $app"
           plist="$app/Info.plist"
@@ -149,8 +161,7 @@ jobs:
         working-directory: src-tauri-mobile
         run: |
           brew install --quiet tesseract
-          app="$(find gen/apple/build "$HOME/Library/Developer/Xcode/DerivedData" -name '*.app' -type d 2>/dev/null | grep -i iphonesimulator | head -1)"
-          bash ../scripts/mobile/launch_ios.sh "$app" ../launch-evidence
+          bash ../scripts/mobile/launch_ios.sh "$SIM_APP" ../launch-evidence
 
       - uses: actions/upload-artifact@v4
         if: always() && env.UPLOAD != 'true'
@@ -164,12 +175,13 @@ jobs:
         if: env.UPLOAD == 'true'
         working-directory: src-tauri-mobile
         env:
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: |
           set -euo pipefail
           mkdir -p ~/.appstoreconnect/private_keys
-          echo "${{ secrets.APPLE_API_KEY }}" | base64 --decode \
+          printf '%s' "$APPLE_API_KEY" | base64 --decode \
             > ~/.appstoreconnect/private_keys/AuthKey_${APPLE_API_KEY_ID}.p8
           ipa="$(find gen/apple/build -name '*.ipa' | head -1)"
           xcrun altool --upload-app --type ios --file "$ipa" \
