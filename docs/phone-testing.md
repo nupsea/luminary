@@ -7,7 +7,7 @@ served at its `https://<name>.ts.net` address.
 | Piece | Where it comes from |
 |---|---|
 | Mac server | `make phone-server`: the production build on :7830, served on the tailnet, Reach from your phone turned on. A scratch library by default; `LIBRARY=dev` or `LIBRARY=desktop` serves yours |
-| Android app | Every CI run on master keeps a debug APK (`luminary-android-debug`); `make phone-apk` fetches the latest one |
+| Android app | CI keeps a debug APK (`luminary-android-debug`) for each push to master or a PR; `make phone-apk` fetches master's newest, `BRANCH=<branch>` a PR's |
 | iPhone app | The manual **iOS TestFlight** workflow builds, signs and uploads to TestFlight |
 
 Before a build reaches a phone, CI launches it: the Android APK on an emulator (the same APK,
@@ -59,8 +59,8 @@ Internal Testing > **+**, add yourself and the build. Accept the email on the iP
 TestFlight, and install Luminary from it. Internal testing needs no App Review. Each run
 uploads a new build number, and TestFlight offers the newest.
 
-**Android.** `make phone-apk PHONE=<the phone's Tailscale machine name>` fetches master's APK
-and sends it by Taildrop; open it from the Tailscale notification and allow installing from
+**Android.** `make phone-apk PHONE=<the phone's Tailscale machine name>` fetches master's newest APK
+(`BRANCH=<branch>` a PR's) and sends it by Taildrop; open it from the Tailscale notification and allow installing from
 Tailscale once. Taildrop reaches only a phone whose Tailscale is connected, and Android pauses
 it in the background: set Settings > Apps > Tailscale > Battery to Unrestricted. Without `PHONE`
 it only downloads (`.luminary/phone-server/apk`). Each CI runner signs debug builds with its own
