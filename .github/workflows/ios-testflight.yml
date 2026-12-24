@@ -31,9 +31,10 @@ on:
         options: [testflight, check]
         default: testflight
       # GitHub's Apple-silicon pool runs short for hours at a time; the Intel one is a
-      # separate pool, and the IPA is cross-compiled for arm64 either way.
+      # separate pool, and the IPA is cross-compiled for arm64 either way. testflight only:
+      # Tauri archives (and so signs) an x86_64 simulator build, so check stays on arm64.
       runner:
-        description: "macOS runner"
+        description: "macOS runner (testflight only)"
         type: choice
         options: [macos-15, macos-15-intel]
         default: macos-15
@@ -47,11 +48,10 @@ concurrency:
 
 jobs:
   ios:
-    runs-on: ${{ inputs.runner || 'macos-15' }}
+    runs-on: ${{ (inputs.mode == 'testflight' && inputs.runner) || 'macos-15' }}
     timeout-minutes: 60
     env:
       APPLE_DEVELOPMENT_TEAM: ${{ secrets.APPLE_TEAM_ID }}
-      SIM_TARGET: ${{ inputs.runner == 'macos-15-intel' && 'x86_64' || 'aarch64-sim' }}
       UPLOAD: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'testflight' }}
     steps:
       - uses: actions/checkout@v4
@@ -75,7 +75,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-ios, aarch64-apple-ios-sim, x86_64-apple-ios
+          targets: aarch64-apple-ios, aarch64-apple-ios-sim
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri-mobile -> target
@@ -99,7 +99,7 @@ jobs:
       - name: Simulator build
         if: env.UPLOAD != 'true'
         working-directory: src-tauri-mobile
-        run: npm run tauri -- ios build --ci --debug --target "$SIM_TARGET"
+        run: npm run tauri -- ios build --ci --debug --target aarch64-sim
 
       # The run number makes each upload's build number unique, which TestFlight requires.
       - name: Build and sign the IPA
@@ -110,7 +110,7 @@ jobs:
           IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
           IOS_MOBILE_PROVISION: ${{ secrets.IOS_MOBILE_PROVISION }}
         run: |
-          npm run tauri -- ios build --ci --export-method app-store-connect \
+          npm run tauri -- ios build --ci --target aarch64 --export-method app-store-connect \
             --build-number "${{ github.run_number }}"
           find gen/apple/build -name '*.ipa' -print | grep .
 

@@ -59,7 +59,8 @@ Internal Testing > **+**, add yourself and the build. Accept the email on the iP
 TestFlight, and install Luminary from it. Internal testing needs no App Review. Each run
 uploads a new build number, and TestFlight offers the newest. A run queued for more than 15 minutes
 is waiting for a GitHub Apple-silicon runner: cancel it and run again with runner
-`macos-15-intel`.
+`macos-15-intel`, which builds the same arm64 IPA (testflight only; `check` always runs on
+Apple silicon).
 
 **Android.** `make phone-apk PHONE=<the phone's Tailscale machine name>` fetches master's APK
 and sends it by Taildrop; open it from the Tailscale notification and allow installing from
