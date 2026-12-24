@@ -8,9 +8,31 @@ import { isRevoked, isUnreachable, syncLibrary } from "./sync"
 
 export type SyncState = "syncing" | "synced" | "offline" | "revoked" | { error: string }
 
+/** How often an open app asks for the desktop's changes: one small `GET /changes`. */
+export const RESYNC_MS = 30_000
+
+type Page = Pick<Document, "visibilityState" | "addEventListener" | "removeEventListener">
+
+/**
+ * Run `sync` when the app comes back on screen and every `everyMs` while it is on screen: the
+ * server never pushes, so a change made on the desktop reaches the phone only when it asks.
+ */
+export function resyncWhileVisible(sync: () => void, page: Page = document, everyMs = RESYNC_MS) {
+  const onScreen = () => {
+    if (page.visibilityState === "visible") sync()
+  }
+  const timer = setInterval(onScreen, everyMs)
+  page.addEventListener("visibilitychange", onScreen)
+  return () => {
+    clearInterval(timer)
+    page.removeEventListener("visibilitychange", onScreen)
+  }
+}
+
 /**
  * The paired phone's saved library and notes, kept up to the server: the outbox is sent and
- * the change feed read on open, on Retry and after every note written.
+ * the change feed read on open, on return to the app, while it is open, on Retry and after
+ * every note written.
  */
 export function usePhoneLibrary(server: string) {
   const [cache, setCache] = useState<ReadingCache | null>(null)
@@ -21,6 +43,8 @@ export function usePhoneLibrary(server: string) {
   const [sync, setSync] = useState<SyncState>("syncing")
   const [notices, setNotices] = useState<string[]>([])
   const running = useRef<Promise<void>>(Promise.resolve())
+  const queued = useRef(0)
+  const isRevokedNow = useRef(false)
 
   const refresh = useCallback(
     async (c: ReadingCache) => {
@@ -35,6 +59,7 @@ export function usePhoneLibrary(server: string) {
 
   const revoked = useCallback(
     async (c: ReadingCache) => {
+      isRevokedNow.current = true
       await c.clear()
       setSync("revoked")
       await refresh(c)
@@ -45,8 +70,10 @@ export function usePhoneLibrary(server: string) {
   // One sync at a time: two drains of one outbox would send the same write side by side.
   const runSync = useCallback(
     (c: ReadingCache) => {
+      queued.current++
       running.current = running.current.then(async () => {
-        setSync("syncing")
+        // A routine sync from a good state stays quiet; one after a failure shows it is trying.
+        setSync((s) => (s === "synced" ? s : "syncing"))
         try {
           const sent = await drainOutbox(c, server)
           if (sent.notices.length > 0) setNotices((n) => [...n, ...sent.notices])
@@ -55,6 +82,8 @@ export function usePhoneLibrary(server: string) {
         } catch (err) {
           if (isRevoked(err)) return revoked(c)
           setSync(isUnreachable(err) ? "offline" : { error: detailFromError(err, "Sync failed.").message })
+        } finally {
+          queued.current--
         }
         await refresh(c)
       })
@@ -82,6 +111,13 @@ export function usePhoneLibrary(server: string) {
       opened?.close()
     }
   }, [refresh, runSync])
+
+  useEffect(() => {
+    if (!cache) return
+    return resyncWhileVisible(() => {
+      if (queued.current === 0 && !isRevokedNow.current) void runSync(cache)
+    })
+  }, [cache, runSync])
 
   // Stable, because the reader's fetch effect depends on them.
   const onSaved = useCallback(() => {

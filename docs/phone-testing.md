@@ -109,8 +109,8 @@ app, with the step that fixes each.
 | 11 | Fresh install, **Scan the code**, deny the camera | "Luminary needs the camera to scan the code. You can type it instead." |
 | 12 | Phone: open a long document, then go back | It reads section by section; the list now marks it "on this phone" |
 | 13 | Airplane mode on; reopen the phone app | "Offline. Documents you opened before still read."; the saved document opens; one never opened cannot be tapped |
-| 14 | Airplane mode off; Mac: add a document; phone: **Retry** or reopen | The new document appears without re-pairing |
-| 15 | Mac: write a note on a document; phone: **Retry**, then **Notes** | The note is listed under its document's title |
+| 14 | Airplane mode off; Mac: add a document; phone: switch to another app and back | The new document appears without re-pairing |
+| 15 | Mac: write a note on a document; phone: switch to another app and back, then **Notes** | The note is listed under its document's title |
 | 16 | Phone: open that note, then **In <document>** | The document opens at the note's section |
 | 17 | Phone, reading: the pencil button, type, back arrow | Mac's Notes shows it, attached to the document and the section that was on screen |
 | 18 | Airplane mode on; **Notes** > **New note**, type, back; force-quit and reopen | The note is still there, marked "Not sent yet"; the Notes tab counts it |
@@ -121,5 +121,6 @@ app, with the step that fixes each.
 | 23 | Phone: open a long book, the contents button, pick a late chapter | It opens there at once; the header (back, contents, note) stays at the top while reading |
 | 24 | Scroll up from there for a few screens | Earlier sections appear without the text jumping |
 | 25 | Back, then reopen the book; and again with airplane mode on | It reopens where you were reading, both times |
+| 26 | Phone open on **Notes**; Mac: edit one note and delete another; wait 30 seconds | The edit shows and the deleted note is gone, without touching the phone |
 
 Report each row's result, the text of any unexpected error, and the phone model and OS version.
