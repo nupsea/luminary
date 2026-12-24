@@ -51,7 +51,7 @@ jobs:
     timeout-minutes: 60
     env:
       APPLE_DEVELOPMENT_TEAM: ${{ secrets.APPLE_TEAM_ID }}
-      SIM_TARGET: ${{ inputs.runner == 'macos-15-intel' && 'x86_64-sim' || 'aarch64-sim' }}
+      SIM_TARGET: ${{ inputs.runner == 'macos-15-intel' && 'x86_64' || 'aarch64-sim' }}
       UPLOAD: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'testflight' }}
     steps:
       - uses: actions/checkout@v4
