@@ -299,7 +299,7 @@ const MarkdownImage = memo(function MarkdownImage({
   return (
     <img
       {...source}
-      src={resolvedSrc}
+      src={resolvedSrc || undefined}
       alt={parsed.alt}
       decoding="async"
       onLoad={onImageLoad}
