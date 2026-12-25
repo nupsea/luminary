@@ -30,6 +30,13 @@ on:
         type: choice
         options: [testflight, check]
         default: testflight
+      # GitHub's Apple-silicon pool runs short for hours at a time, cancelling queued jobs;
+      # the Intel one is a separate pool, and the IPA is cross-compiled for arm64 either way.
+      runner:
+        description: "macOS runner"
+        type: choice
+        options: [macos-15-intel, macos-15]
+        default: macos-15-intel
 
 permissions:
   contents: read
@@ -40,10 +47,11 @@ concurrency:
 
 jobs:
   ios:
-    runs-on: macos-15
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 60
     env:
       APPLE_DEVELOPMENT_TEAM: ${{ secrets.APPLE_TEAM_ID }}
+      SIM_TARGET: ${{ inputs.runner == 'macos-15' && 'aarch64-sim' || 'x86_64' }}
       UPLOAD: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'testflight' }}
     steps:
       - uses: actions/checkout@v4
@@ -67,7 +75,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-ios, aarch64-apple-ios-sim
+          targets: aarch64-apple-ios, aarch64-apple-ios-sim, x86_64-apple-ios
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri-mobile -> target
@@ -91,7 +99,15 @@ jobs:
       - name: Simulator build
         if: env.UPLOAD != 'true'
         working-directory: src-tauri-mobile
-        run: npm run tauri -- ios build --ci --debug --target aarch64-sim
+        # Tauri archives an x86_64 build after building it, and an archive must be signed. That
+        # one failure is allowed once the build succeeded; the plist check and launch below
+        # still prove the app.
+        run: |
+          set -o pipefail
+          npm run tauri -- ios build --ci --debug --target "$SIM_TARGET" 2>&1 | tee "$RUNNER_TEMP/sim.log" && exit 0
+          [ "$SIM_TARGET" = x86_64 ] \
+            && grep -q '\*\* BUILD SUCCEEDED \*\*' "$RUNNER_TEMP/sim.log" \
+            && grep -q '\*\* ARCHIVE FAILED \*\*' "$RUNNER_TEMP/sim.log"
 
       # The run number makes each upload's build number unique, which TestFlight requires.
       - name: Build and sign the IPA
@@ -102,9 +118,21 @@ jobs:
           IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
           IOS_MOBILE_PROVISION: ${{ secrets.IOS_MOBILE_PROVISION }}
         run: |
-          npm run tauri -- ios build --ci --export-method app-store-connect \
+          npm run tauri -- ios build --ci --target aarch64 --export-method app-store-connect \
             --build-number "${{ github.run_number }}"
           find gen/apple/build -name '*.ipa' -print | grep .
+
+      # gen/apple/build exists only when Tauri gets past archiving, which an x86_64 build does not.
+      - name: Find the simulator app
+        if: env.UPLOAD != 'true'
+        working-directory: src-tauri-mobile
+        run: |
+          set -euo pipefail
+          dirs=("$HOME/Library/Developer/Xcode/DerivedData")
+          [ -d gen/apple/build ] && dirs=(gen/apple/build "${dirs[@]}")
+          app="$(find "${dirs[@]}" -name '*.app' -type d -path '*iphonesimulator*' | head -1)"
+          test -n "$app"
+          echo "SIM_APP=$app" >> "$GITHUB_ENV"
 
       # Apple rejects an app that asks for the camera without saying why, and Info.ios.plist
       # reaching the bundle is the only thing that supplies it.
@@ -118,7 +146,7 @@ jobs:
             rm -rf "$dir" && mkdir -p "$dir" && unzip -q "$ipa" -d "$dir"
             app="$(find "$dir/Payload" -maxdepth 1 -name '*.app' | head -1)"
           else
-            app="$(find gen/apple/build "$HOME/Library/Developer/Xcode/DerivedData" -name '*.app' -type d 2>/dev/null | grep -i iphonesimulator | head -1)"
+            app="$SIM_APP"
           fi
           echo "app: $app"
           plist="$app/Info.plist"
@@ -132,9 +160,7 @@ jobs:
         if: env.UPLOAD != 'true'
         working-directory: src-tauri-mobile
         run: |
-          brew install --quiet tesseract
-          app="$(find gen/apple/build "$HOME/Library/Developer/Xcode/DerivedData" -name '*.app' -type d 2>/dev/null | grep -i iphonesimulator | head -1)"
-          bash ../scripts/mobile/launch_ios.sh "$app" ../launch-evidence
+          bash ../scripts/mobile/launch_ios.sh "$SIM_APP" ../launch-evidence
 
       - uses: actions/upload-artifact@v4
         if: always() && env.UPLOAD != 'true'
@@ -148,12 +174,13 @@ jobs:
         if: env.UPLOAD == 'true'
         working-directory: src-tauri-mobile
         env:
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: |
           set -euo pipefail
           mkdir -p ~/.appstoreconnect/private_keys
-          echo "${{ secrets.APPLE_API_KEY }}" | base64 --decode \
+          printf '%s' "$APPLE_API_KEY" | base64 --decode \
             > ~/.appstoreconnect/private_keys/AuthKey_${APPLE_API_KEY_ID}.p8
           ipa="$(find gen/apple/build -name '*.ipa' | head -1)"
           xcrun altool --upload-app --type ios --file "$ipa" \

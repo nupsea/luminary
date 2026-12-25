@@ -1,11 +1,24 @@
 #!/usr/bin/env bash
-# Whether a screenshot of the phone app shows its first screen, read by OCR:
+# Whether a screenshot of the phone app shows its first screen, read by OCR (macOS's
+# Vision there, tesseract elsewhere):
 #   screen_check.sh <screenshot.png>
 # Passes on the pairing screen's own button text; fails on a blank page, the shell's
 # "asset not found", or the keychain refusing to answer. Prints what it read either way.
 set -euo pipefail
 shot="$1"
-text="$(tesseract "$shot" - 2>/dev/null | tr -s '[:space:]' ' ')"
+here="$(cd "$(dirname "$0")" && pwd)"
+
+read_text() {
+    if [ "$(uname)" != Darwin ]; then
+        tesseract "$1" - 2>/dev/null
+        return
+    fi
+    local bin="${TMPDIR:-/tmp}/luminary-ocr"
+    [ "$bin" -nt "$here/ocr.swift" ] || xcrun swiftc -O "$here/ocr.swift" -o "$bin"
+    "$bin" "$1"
+}
+
+text="$(read_text "$shot" | tr -s '[:space:]' ' ')"
 echo "screen text: $text"
 # "not found", not the whole phrase: OCR has misread "asset" before, and nothing on the
 # pairing screen says it.
