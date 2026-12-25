@@ -27,6 +27,7 @@ import { cn } from "@/lib/utils"
 import { useBack } from "./back"
 import type { CachedDocument, NoteDraft } from "./cache"
 import { dropDraft, keepDraft } from "./draft"
+import { EditHistory } from "./editHistory"
 import {
   apply,
   type Block,
@@ -47,7 +48,7 @@ import { useVisibleArea } from "./useVisibleArea"
 type Mode = "read" | "write"
 
 /**
- * Makes the edit through the browser's own editing, so the phone's undo can take it back;
+ * Makes the edit through the browser's own editing, so the caret and the keyboard follow it;
  * where that is refused, sets the text and leaves the selection to be placed after render.
  */
 function edit(el: HTMLTextAreaElement, e: Edit, fallback: (text: string, sel: [number, number]) => void) {
@@ -93,6 +94,12 @@ export function NoteEditor({
   const area = useVisibleArea()
   const body = useRef<HTMLTextAreaElement>(null)
   const pendingSel = useRef<[number, number] | null>(null)
+  // The selection when the note last changed or lost the focus: a tap on the bar may take
+  // the focus first, on iOS.
+  const lastSel = useRef<[number, number]>([0, 0])
+  const [steps] = useState(() => new EditHistory())
+  // Set while the editor makes its own edit, whose input event is not typing.
+  const own = useRef(false)
   const titleChanged = title !== (note?.title ?? "")
   const changed = content !== (note?.content ?? "") || titleChanged
 
@@ -100,6 +107,21 @@ export function NoteEditor({
     pendingSel.current = sel
     setContent(text)
   }, [])
+
+  /** An edit of the editor's own, kept as one step to undo. */
+  const step = useCallback(
+    (el: HTMLTextAreaElement, e: Edit, sel: [number, number]) => {
+      steps.record({ text: el.value, sel }, Date.now(), false)
+      own.current = true
+      try {
+        edit(el, e, fallback)
+      } finally {
+        own.current = false
+      }
+      lastSel.current = [e.selStart, e.selEnd]
+    },
+    [steps, fallback],
+  )
 
   useEffect(() => {
     if (changed) keepDraft({ server, note, attach, title, content })
@@ -121,11 +143,11 @@ export function NoteEditor({
       const e = listBreak(el.value, el.selectionStart, el.selectionEnd)
       if (!e) return
       ev.preventDefault()
-      edit(el, e, fallback)
+      step(el, e, [el.selectionStart, el.selectionEnd])
     }
     el.addEventListener("beforeinput", onBeforeInput)
     return () => el.removeEventListener("beforeinput", onBeforeInput)
-  }, [mode, fallback])
+  }, [mode, step])
 
   async function run(write: NoteWrite) {
     try {
@@ -175,7 +197,21 @@ export function NoteEditor({
 
   function format(make: (text: string, start: number, end: number) => Edit) {
     const el = body.current
-    if (el) edit(el, make(el.value, el.selectionStart, el.selectionEnd), fallback)
+    if (!el) return
+    const sel: [number, number] =
+      document.activeElement === el ? [el.selectionStart, el.selectionEnd] : lastSel.current
+    step(el, make(el.value, sel[0], sel[1]), sel)
+  }
+
+  function undoRedo(command: "undo" | "redo") {
+    const el = body.current
+    if (!el) return
+    const now = { text: el.value, sel: [el.selectionStart, el.selectionEnd] as [number, number] }
+    const to = command === "undo" ? steps.undo(now) : steps.redo(now)
+    if (!to) return
+    el.focus()
+    fallback(to.text, to.sel)
+    lastSel.current = to.sel
   }
 
   // A tick in the rendered note is its task's marker; elsewhere a tap starts writing.
@@ -186,7 +222,9 @@ export function NoteEditor({
     if (item) {
       const items = [...event.currentTarget.querySelectorAll("li.task-list-item")]
       const next = toggleTask(content, items.indexOf(item))
-      if (next !== null) setContent(next)
+      if (next === null) return
+      steps.record({ text: content, sel: lastSel.current }, Date.now(), false)
+      setContent(next)
       return
     }
     write()
@@ -281,7 +319,7 @@ export function NoteEditor({
           </div>
         </div>
       ) : (
-        <div className={cn("flex min-h-0 flex-1 flex-col", !typing && "lum-safe-bottom")}>
+        <div className="flex min-h-0 flex-1 flex-col">
           <input
             aria-label="Title"
             placeholder="Title"
@@ -293,15 +331,27 @@ export function NoteEditor({
           <textarea
             ref={body}
             aria-label="Note"
-            placeholder="Write, or use the bar above the keyboard for lists and headings."
+            placeholder="Write, or use the bar at the bottom for lists and headings."
             autoFocus={!note}
             value={content}
-            onChange={(e) => setContent(e.target.value)}
+            onChange={(e) => {
+              if (!own.current) steps.record({ text: content, sel: lastSel.current }, Date.now(), true)
+              setContent(e.target.value)
+              lastSel.current = [e.target.selectionStart, e.target.selectionEnd]
+            }}
             onFocus={() => setTyping(true)}
-            onBlur={() => setTyping(false)}
+            onBlur={(e) => {
+              lastSel.current = [e.currentTarget.selectionStart, e.currentTarget.selectionEnd]
+              setTyping(false)
+            }}
             className="lum-phone-editor min-h-0 flex-1 resize-none bg-transparent px-5 py-3 text-ink-1 placeholder:text-ink-3 focus-visible:outline-none"
           />
-          {typing && <FormatBar onFormat={format} onDone={() => body.current?.blur()} />}
+          <FormatBar
+            typing={typing}
+            onFormat={format}
+            onHistory={undoRedo}
+            onDone={() => body.current?.blur()}
+          />
         </div>
       )}
     </article>
@@ -325,12 +375,20 @@ const TOOLS: Tool[] = [
   ["Link", <Link key="a" />, insertLink],
 ]
 
-/** Formatting over the keyboard. Each button keeps the focus, so the keyboard stays up. */
+/**
+ * Formatting over the keyboard, there for as long as the note is being written. A cancelled
+ * mousedown keeps the focus, so the keyboard stays up; a cancelled pointerdown would, on iOS,
+ * cancel the tap's click too, and the bar would do nothing.
+ */
 function FormatBar({
+  typing,
   onFormat,
+  onHistory,
   onDone,
 }: {
+  typing: boolean
   onFormat: (make: Tool[2]) => void
+  onHistory: (command: "undo" | "redo") => void
   onDone: () => void
 }) {
   const button = (label: string, icon: ReactNode, action: () => void) => (
@@ -338,21 +396,27 @@ function FormatBar({
       key={label}
       label={label}
       {...TOUCH}
-      onPointerDown={(e) => e.preventDefault()}
+      onMouseDown={(e) => e.preventDefault()}
       onClick={action}
     >
       {icon}
     </IconButton>
   )
   return (
-    <div role="toolbar" aria-label="Formatting" className="flex shrink-0 items-center border-t border-hairline bg-raised">
+    <div
+      role="toolbar"
+      aria-label="Formatting"
+      className={cn("flex shrink-0 items-center border-t border-hairline bg-raised", !typing && "lum-safe-bottom")}
+    >
       <div className="flex min-w-0 flex-1 items-center overflow-x-auto px-1">
         {TOOLS.map(([label, icon, make]) => button(label, icon, () => onFormat(make)))}
-        <span aria-hidden className="mx-1 h-6 w-px shrink-0 bg-hairline" />
-        {button("Undo", <Undo2 />, () => document.execCommand("undo"))}
-        {button("Redo", <Redo2 />, () => document.execCommand("redo"))}
       </div>
-      <div className="border-l border-hairline px-1">{button("Hide the keyboard", <KeyboardOff />, onDone)}</div>
+      {/* Pinned, so undo is never scrolled out of reach behind the formatting. */}
+      <div className="flex shrink-0 items-center border-l border-hairline px-1">
+        {button("Undo", <Undo2 />, () => onHistory("undo"))}
+        {button("Redo", <Redo2 />, () => onHistory("redo"))}
+        {typing && button("Hide the keyboard", <KeyboardOff />, onDone)}
+      </div>
     </div>
   )
 }
