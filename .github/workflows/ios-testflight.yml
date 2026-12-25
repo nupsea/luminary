@@ -50,6 +50,8 @@ jobs:
     runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 60
     env:
+      # App Store Connect refuses an app built with an SDK older than iOS 26; the image's default is 16.4.
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
       APPLE_DEVELOPMENT_TEAM: ${{ secrets.APPLE_TEAM_ID }}
       SIM_TARGET: ${{ inputs.runner == 'macos-15' && 'aarch64-sim' || 'x86_64' }}
       UPLOAD: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'testflight' }}
