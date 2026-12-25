@@ -19,6 +19,9 @@ Mobile phase 1, step three: notes on the phone, offline, and a long document's p
 ### Fixed
 - **A heading's permalink glyph no longer reaches the imported text.** omarchy.org's aria-hidden `#` read `Boot and login#` on 237 headings of its manual.
 
+### Security
+- **Two high-severity front-end advisories fixed.** parse5 8.1.1 (GHSA-wp8c-jm64-5g84, a denial of service on crafted HTML, which rendering an imported document parses) and es-toolkit 1.54.0 (GHSA-mc5p-3gj7-h877) (#664).
+
 ### Known issues
 - **The real-device pass (#657) is not complete.** On an Android phone, notes written and deleted on the phone reached the computer; the computer's notes reached the phone only after a restart, fixed here. The iPhone build has not been installed, and Checkpoint D's measurements (storage, a long document's first render, a large library's first sync) are not taken.
 - **No feature's retention effect is reported yet,** as in 0.22.0.
