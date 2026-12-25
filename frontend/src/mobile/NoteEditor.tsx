@@ -24,7 +24,9 @@ import { Button, IconButton } from "@/components/ui/button"
 import { Notice } from "@/components/ui/notice"
 import { cn } from "@/lib/utils"
 
+import { useBack } from "./back"
 import type { CachedDocument, NoteDraft } from "./cache"
+import { dropDraft, keepDraft } from "./draft"
 import {
   apply,
   type Block,
@@ -63,23 +65,28 @@ function edit(el: HTMLTextAreaElement, e: Edit, fallback: (text: string, sel: [n
  * back gesture is how a note is finished, and text typed must never be dropped by it.
  */
 export function NoteEditor({
+  server,
   note,
   attach,
+  restored,
   doc,
   onWrite,
   onClose,
   onOpenDocument,
 }: {
+  server: string
   note: PhoneNote | null
   attach: Attachment | null
+  /** What was being written when the app last closed, in place of the note's saved text. */
+  restored?: { title: string; content: string }
   doc: CachedDocument | undefined
   onWrite: (write: NoteWrite) => Promise<void>
   onClose: () => void
   onOpenDocument?: () => void
 }) {
-  const [title, setTitle] = useState(note?.title ?? "")
-  const [content, setContent] = useState(note?.content ?? "")
-  const [mode, setMode] = useState<Mode>(note?.content.trim() ? "read" : "write")
+  const [title, setTitle] = useState(restored?.title ?? note?.title ?? "")
+  const [content, setContent] = useState(restored?.content ?? note?.content ?? "")
+  const [mode, setMode] = useState<Mode>(!restored && note?.content.trim() ? "read" : "write")
   const [typing, setTyping] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState<string>()
@@ -93,6 +100,10 @@ export function NoteEditor({
     pendingSel.current = sel
     setContent(text)
   }, [])
+
+  useEffect(() => {
+    if (changed) keepDraft({ server, note, attach, title, content })
+  }, [changed, server, note, attach, title, content])
 
   useLayoutEffect(() => {
     const sel = pendingSel.current
@@ -119,6 +130,7 @@ export function NoteEditor({
   async function run(write: NoteWrite) {
     try {
       await onWrite(write)
+      dropDraft()
       onClose()
     } catch (err) {
       setError(`This phone could not save the note: ${String(err)}`)
@@ -126,7 +138,10 @@ export function NoteEditor({
   }
 
   function close() {
-    if (!changed || !content.trim()) return onClose()
+    if (!changed || !content.trim()) {
+      dropDraft()
+      return onClose()
+    }
     if (!note) {
       const draft: NoteDraft = {
         content,
@@ -145,6 +160,8 @@ export function NoteEditor({
     }
     void run({ kind: "update", noteId: note.id, baseRev: note.rev, draft })
   }
+
+  useBack(close)
 
   function write() {
     setMode("write")
@@ -223,7 +240,7 @@ export function NoteEditor({
         )}
       </header>
 
-      {(confirming || error || state || doc) && (
+      {(confirming || error || restored || state || doc) && (
         <div className="flex shrink-0 flex-col gap-2 px-5 pt-3">
           {note && confirming && (
             <div className="flex flex-col gap-2 rounded-md border border-hairline p-3 text-ui text-ink-1">
@@ -243,6 +260,7 @@ export function NoteEditor({
             </div>
           )}
           {error && <p className="text-caption text-negative-fg">{error}</p>}
+          {restored && <Notice tone="info">Back where you were writing when the app closed.</Notice>}
           {state && <Notice tone={note?.error ? "caution" : "info"}>{state}</Notice>}
           {doc &&
             (onOpenDocument ? (

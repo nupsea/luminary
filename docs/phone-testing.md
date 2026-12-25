@@ -129,5 +129,7 @@ app, with the step that fixes each.
 | 30 | Make a checklist, back, open the note again, tap an item | It opens rendered; the tick toggles, and **Save** sends it |
 | 31 | Reading: the **Aa** button, pick XL and Sepia; open another document | Larger serif text on a sepia page, kept for every document |
 | 32 | A web link in a document or note | It opens in the phone's browser; back in Luminary, the page is where it was |
+| 33 | Android: type in a note, then the system back gesture; again from a document | The note is saved and the list shows; from a document, back returns to the library. The app closes only from the library |
+| 34 | Type in a note, swipe the app away from the app switcher, reopen | The note opens with the text typed, saying it is back where you were writing |
 
 Report each row's result, the text of any unexpected error, and the phone model and OS version.

@@ -32,6 +32,8 @@ const layerRule = (group, layer) => [
     patterns: [
       {
         group,
+        // `**/App` is the desktop's App.tsx, not Tauri's `@tauri-apps/api/app`.
+        caseSensitive: true,
         allowTypeImports: true,
         message: `${layer} code may not import a higher layer at runtime (api -> domain -> ui, #448).`,
       },

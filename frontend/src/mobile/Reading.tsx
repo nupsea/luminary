@@ -8,7 +8,9 @@ import { Notice } from "@/components/ui/notice"
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { detailFromError } from "@/lib/apiClient"
 
+import { useBack } from "./back"
 import type { CachedContent, CachedDocument, ReadingCache, SectionText } from "./cache"
+import { takeDraft } from "./draft"
 import { NoteEditor } from "./NoteEditor"
 import { type Attachment, HeldNotes, NotesList } from "./Notes"
 import { heldElsewhere, type PhoneNote } from "./outbox"
@@ -30,7 +32,7 @@ const READABLE = new Set(["complete", "enriching"])
 const SEARCH_FROM = 8
 
 type Tab = "documents" | "notes"
-type Editing = { note: PhoneNote | null; attach: Attachment | null }
+type Editing = { note: PhoneNote | null; attach: Attachment | null; restored?: { title: string; content: string } }
 
 /**
  * The paired phone's library (#454) and notes (#455): the lists follow the server's change feed,
@@ -42,7 +44,10 @@ export function Library({ pairing, onForget }: { pairing: Pairing; onForget: () 
   const { cache, docs, saved, notes, sync } = lib
   const [tab, setTab] = useState<Tab>("documents")
   const [reading, setReading] = useState<{ doc: CachedDocument; at?: string } | null>(null)
-  const [editing, setEditing] = useState<Editing | null>(null)
+  const [editing, setEditing] = useState<Editing | null>(() => {
+    const draft = takeDraft(pairing.server)
+    return draft && { note: draft.note, attach: draft.attach, restored: { title: draft.title, content: draft.content } }
+  })
   const docsById = useMemo(() => new Map(docs.map((d) => [d.id, d])), [docs])
   const canOpen = (doc: CachedDocument) => saved.has(doc.id) || (READABLE.has(doc.stage) && sync !== "offline")
 
@@ -56,8 +61,10 @@ export function Library({ pairing, onForget }: { pairing: Pairing; onForget: () 
     const at = editing.note?.sectionId ?? undefined
     return (
       <NoteEditor
+        server={pairing.server}
         note={editing.note}
         attach={editing.attach}
+        restored={editing.restored}
         doc={doc}
         onWrite={lib.write}
         onClose={() => setEditing(null)}
@@ -309,6 +316,8 @@ function Reader({
       live = false
     }
   }, [cache, doc.id, at, onSaved, onRevoked])
+
+  useBack(onBack)
 
   const savePlace = useCallback((place: Place) => void cache.putPlace(doc.id, place), [cache, doc.id])
   const sections = state.kind === "ready" ? sectionsOf(state.content) : []
