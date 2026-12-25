@@ -88,6 +88,25 @@ jobs:
       - name: Build the phone's frontend
         run: cd frontend && npm ci && npm run build:mobile
 
+      # Tauri brew-installs what it finds missing, and Homebrew builds from source on Intel:
+      # xcodegen and libimobiledevice took 24 minutes. idevicesyslog only reads a plugged-in device.
+      - name: Put xcodegen on PATH
+        env:
+          XCODEGEN_VERSION: "2.49.1"
+          XCODEGEN_SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -sSfL -o xcodegen.zip \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
+          echo "$XCODEGEN_SHA256  xcodegen.zip" | shasum -a 256 -c
+          unzip -q xcodegen.zip
+          mkdir -p stubs
+          printf '#!/bin/sh\necho "idevicesyslog is not installed on CI" >&2\nexit 1\n' > stubs/idevicesyslog
+          chmod +x stubs/idevicesyslog
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/stubs" >> "$GITHUB_PATH"
+
       # The Xcode project is generated, not committed; icons are drawn into it from the
       # desktop's, on a white ground since an App Store icon may not be transparent.
       - name: Generate the Xcode project
@@ -95,6 +114,28 @@ jobs:
         run: |
           npm run tauri -- ios init --ci
           bash ../scripts/mobile/icons.sh ios
+
+      # Tauri 2.11 writes manual signing into the project wrongly (scripts/mobile/ios_manual_signing.py)
+      # and copies the profile into one of the two folders Xcode versions have read it from.
+      - name: Install the provisioning profile and set manual signing
+        if: env.UPLOAD == 'true'
+        working-directory: src-tauri-mobile
+        env:
+          IOS_MOBILE_PROVISION: ${{ secrets.IOS_MOBILE_PROVISION }}
+        run: |
+          set -euo pipefail
+          profile="$RUNNER_TEMP/luminary.mobileprovision"
+          printf '%s' "$IOS_MOBILE_PROVISION" | base64 --decode > "$profile"
+          security cms -D -i "$profile" > "$RUNNER_TEMP/profile.plist"
+          uuid="$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$RUNNER_TEMP/profile.plist")"
+          for dir in "$HOME/Library/MobileDevice/Provisioning Profiles" \
+                     "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
+            mkdir -p "$dir" && cp "$profile" "$dir/$uuid.mobileprovision"
+          done
+          pbxproj="$(ls gen/apple/*.xcodeproj/project.pbxproj)"
+          python3 -I ../scripts/mobile/ios_manual_signing.py "$pbxproj" "$uuid" "$APPLE_DEVELOPMENT_TEAM"
+          plutil -lint "$pbxproj"
+          echo "profile: $(/usr/libexec/PlistBuddy -c 'Print :Name' "$RUNNER_TEMP/profile.plist") ($uuid)"
 
       - name: Simulator build
         if: env.UPLOAD != 'true'
@@ -119,7 +160,10 @@ jobs:
           IOS_MOBILE_PROVISION: ${{ secrets.IOS_MOBILE_PROVISION }}
         run: |
           npm run tauri -- ios build --ci --target aarch64 --export-method app-store-connect \
-            --build-number "${{ github.run_number }}"
+            --build-number "${{ github.run_number }}" || {
+            grep -nE 'CODE_SIGN|PROVISIONING|DEVELOPMENT_TEAM' gen/apple/*.xcodeproj/project.pbxproj
+            exit 1
+          }
           find gen/apple/build -name '*.ipa' -print | grep .
 
       # gen/apple/build exists only when Tauri gets past archiving, which an x86_64 build does not.
