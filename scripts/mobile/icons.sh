@@ -19,4 +19,13 @@ if [ "$before" = "$after" ]; then
     echo "FAIL: $probe is still Tauri's default icon" >&2
     exit 1
 fi
+if [ "$platform" = ios ]; then
+    # The white ground still leaves an alpha channel, which App Store Connect refuses.
+    set=gen/apple/Assets.xcassets/AppIcon.appiconset
+    swift "$(dirname "$0")/opaque_png.swift" "$set"/*.png
+    if sips -g hasAlpha "$set"/*.png | grep -q 'hasAlpha: yes'; then
+        echo "FAIL: an iOS icon in $set still has an alpha channel" >&2
+        exit 1
+    fi
+fi
 echo "PASS: $platform launcher icon is Luminary's ($probe)"
