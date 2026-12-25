@@ -6,7 +6,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.22.2] - 2026-12-24
+## [0.22.2] - 2026-12-25
 
 Mobile phase 1, step three: notes on the phone, offline, and a long document's place.
 
@@ -14,7 +14,7 @@ Mobile phase 1, step three: notes on the phone, offline, and a long document's p
 - **Notes on the phone, online or off.** Write a note on its own or from the section you are reading, see your notes, and edit or delete them; what the phone writes offline is sent when it reconnects, once each (#455, #653, #654, #655).
 - **The phone never drops what you wrote.** An edit of a note changed or deleted on the computer meanwhile is kept as a new "Phone copy" note, a delete of a note changed meanwhile is not applied, and unsent notes outlive a revoked or forgotten pairing (#655).
 - **The phone reopens a document where you left it, and has its contents.** Contents jumps to any section, offline too, and a long book draws from the place being read instead of rendering every section first (#656).
-- **Writing a note on the phone works as in a notes app.** A note opens rendered and a checklist ticks with a tap; writing has a bar over the keyboard for headings, bold, italic, lists, checklists, quotes, code, links and undo, and a list carries on at Enter. Past 8 notes, a search finds one by its title or text (#668).
+- **Writing a note on the phone works as in a notes app.** A note opens rendered and a checklist ticks with a tap; writing has a bar at the bottom, over the keyboard while typing, for headings, bold, italic, lists, checklists, quotes, code, links, and an undo that takes back one action at a time; a list carries on at Enter. Past 8 notes, a search finds one by its title or text (#668).
 - **The phone reader has a text size and a page colour.** Four sizes, and Auto, Light, Sepia or Dark, kept on the phone; Auto follows the phone's dark mode (#668).
 - **A manual's contents page imports with its chapters.** A link to a page that lists 3 or more pages beneath its own path (`omarchy.org/manual/`) brings those pages in as one document, a heading each: one level deep, at most 100, honouring robots.txt, with the sidebar every page repeats removed. Before, only the contents page arrived, and most of its text was the list of links.
 
@@ -31,15 +31,16 @@ Mobile phase 1, step three: notes on the phone, offline, and a long document's p
 - **Two high-severity front-end advisories fixed.** parse5 8.1.1 (GHSA-wp8c-jm64-5g84, a denial of service on crafted HTML, which rendering an imported document parses) and es-toolkit 1.54.0 (GHSA-mc5p-3gj7-h877) (#664).
 
 ### Known issues
-- **The real-device pass (#657) is not complete.** On an Android phone, notes went to the computer, and the computer's reached the phone only after a restart, fixed here. On an iPhone (TestFlight) the library synced, and the note editor zoomed in, fixed here (#668). Neither fix is yet retested on a phone, and Checkpoint D's measurements (storage, a long document's first render, a large library's first sync) are not taken.
+- **The real-device pass (#657) is not complete.** On an iPhone (TestFlight build 62), notes created and deleted on the computer reached the phone at once and after a restart, and documents, their note links and web links worked; a large manual took a while to open. The note bar did nothing there, fixed after that test (#672) and not yet retested on a phone. Android was last tested before #662. Checkpoint D's measurements (storage, a long document's first render, a large library's first sync) are not taken.
+- **The phone shows no collections;** its library is one list, searchable past 8 documents.
 - **The iPhone app is built with the iOS 26 SDK.** App Store Connect asks for iOS 27's, which needs Xcode 27; no GitHub runner image has it yet (#666).
 - **No feature's retention effect is reported yet,** as in 0.22.0.
 - **Advisories with no fix to take**, as in 0.22.0: orjson, lxml-html-clean (held by justext), KaTeX, and Rust crates under Tauri; chrono (RUSTSEC-2026-0543) has no fixed release.
 - **The Windows CI worker exit** (#211, #476) still fails a run now and then; a re-run passes.
 
 ### Not exercised in this release
-- The phone's conflict copy, contents and saved place ran in tests and the browser build only; WebKit (iPhone) not at all.
-- The note editor (#668) ran in Chromium and in WKWebView on a Mac, not over a phone's keyboard; its Undo and the link opening ran on neither phone.
+- The phone's conflict copy, contents and saved place ran in tests and the browser build; on an iPhone only opening documents and their links did.
+- The note bar as fixed (#672) ran in Chromium with real touch events and in WKWebView on a Mac, not on a phone.
 
 ## [0.22.1] - 2026-12-20
 
