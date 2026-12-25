@@ -1,16 +1,19 @@
-import { ArrowLeft, ListTree, SquarePen } from "lucide-react"
+import { ArrowLeft, ListTree, Search, SquarePen, Type } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { sectionTitle } from "@/components/reader/sectionTitle"
 import { Button, IconButton } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { Notice } from "@/components/ui/notice"
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { detailFromError } from "@/lib/apiClient"
 
 import type { CachedContent, CachedDocument, ReadingCache, SectionText } from "./cache"
-import { type Attachment, HeldNotes, NoteEditor, NotesList } from "./Notes"
+import { NoteEditor } from "./NoteEditor"
+import { type Attachment, HeldNotes, NotesList } from "./Notes"
 import { heldElsewhere, type PhoneNote } from "./outbox"
 import { type Place, placeOf } from "./place"
+import { type Page, type TextSize, useReadingPrefs } from "./readingPrefs"
 import { type Goto, SectionFlow } from "./SectionFlow"
 import type { Pairing } from "./server"
 import { isRevoked, isUnreachable, saveDocumentImages, saveDocumentText, sectionsOf } from "./sync"
@@ -22,6 +25,8 @@ const OFFLINE = "Offline. Documents you opened before still read."
 
 /** Stages whose sections exist; anything earlier has nothing to read yet. */
 const READABLE = new Set(["complete", "enriching"])
+/** A short list is read at a glance; past this many titles, a search box finds one. */
+const SEARCH_FROM = 8
 
 type Tab = "documents" | "notes"
 type Editing = { note: PhoneNote | null; attach: Attachment | null }
@@ -148,31 +153,50 @@ function DocumentList({
   canOpen: (doc: CachedDocument) => boolean
   onOpen: (doc: CachedDocument) => void
 }) {
+  const [query, setQuery] = useState("")
   if (docs.length === 0) {
     return empty ? (
       <p className="text-ui text-ink-2">Nothing in this library yet. Add documents on your computer.</p>
     ) : null
   }
+  const q = query.trim().toLowerCase()
+  const shown = q ? docs.filter((doc) => doc.title.toLowerCase().includes(q)) : docs
   return (
-    <ul className="flex flex-col divide-y divide-hairline border-y border-hairline">
-      {docs.map((doc) => (
-        <li key={doc.id}>
-          <Button
-            variant="ghost"
-            disabled={!canOpen(doc)}
-            onClick={() => onOpen(doc)}
-            className="h-auto w-full flex-col items-start gap-0.5 whitespace-normal rounded-none px-0 py-3 text-left"
-          >
-            <span className="text-body text-ink-1">{doc.title}</span>
-            <span className="text-caption text-ink-3">
-              {doc.kind}
-              {saved.has(doc.id) && " · on this phone"}
-              {!READABLE.has(doc.stage) && doc.stage !== "error" && " · importing"}
-            </span>
-          </Button>
-        </li>
-      ))}
-    </ul>
+    <>
+      {docs.length > SEARCH_FROM && (
+        <label className="relative">
+          <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
+          <Input
+            type="search"
+            aria-label="Find a document"
+            placeholder="Find a document"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="h-11 pl-9"
+          />
+        </label>
+      )}
+      {shown.length === 0 && <p className="text-ui text-ink-2">No document matches.</p>}
+      <ul className="flex flex-col divide-y divide-hairline border-y border-hairline">
+        {shown.map((doc) => (
+          <li key={doc.id}>
+            <Button
+              variant="ghost"
+              disabled={!canOpen(doc)}
+              onClick={() => onOpen(doc)}
+              className="h-auto w-full flex-col items-start gap-0.5 whitespace-normal rounded-none px-0 py-3 text-left"
+            >
+              <span className="text-title font-semibold text-ink-1">{doc.title}</span>
+              <span className="text-caption text-ink-3">
+                {doc.kind}
+                {saved.has(doc.id) && " · on this phone"}
+                {!READABLE.has(doc.stage) && doc.stage !== "error" && " · importing"}
+              </span>
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </>
   )
 }
 
@@ -235,7 +259,7 @@ function Reader({
   // undefined until the saved place is read: the text is drawn from it, not moved to it after.
   const [start, setStart] = useState<Goto | null>()
   const [jump, setJump] = useState<Goto | null>(null)
-  const [contents, setContents] = useState(false)
+  const [panel, setPanel] = useState<"contents" | "type" | null>(null)
   const [imagesSaved, setImagesSaved] = useState(0)
   const imageUrls = useHeldImages(cache, doc.id, imagesSaved)
 
@@ -289,7 +313,7 @@ function Reader({
   const sections = state.kind === "ready" ? sectionsOf(state.content) : []
 
   function goTo(sectionId: string) {
-    setContents(false)
+    setPanel(null)
     setJump((j) => ({ place: { sectionId, fraction: 0 }, n: (j?.n ?? 0) + 1 }))
   }
 
@@ -300,8 +324,21 @@ function Reader({
           <ArrowLeft />
         </IconButton>
         <h2 className="min-w-0 flex-1 truncate text-body font-semibold text-ink-1">{doc.title}</h2>
+        <IconButton
+          label="Text size and page"
+          tooltip={false}
+          aria-expanded={panel === "type"}
+          onClick={() => setPanel((p) => (p === "type" ? null : "type"))}
+        >
+          <Type />
+        </IconButton>
         {sections.length > 1 && (
-          <IconButton label="Contents" tooltip={false} aria-expanded={contents} onClick={() => setContents((c) => !c)}>
+          <IconButton
+            label="Contents"
+            tooltip={false}
+            aria-expanded={panel === "contents"}
+            onClick={() => setPanel((p) => (p === "contents" ? null : "contents"))}
+          >
             <ListTree />
           </IconButton>
         )}
@@ -313,7 +350,8 @@ function Reader({
           <SquarePen />
         </IconButton>
       </header>
-      {contents && <Contents sections={sections} onPick={goTo} />}
+      {panel === "contents" && <Contents sections={sections} onPick={goTo} />}
+      {panel === "type" && <TypeSettings />}
       {notes.length > 0 && (
         <details className="text-ui text-ink-2">
           <summary>
@@ -326,7 +364,7 @@ function Reader({
       {state.kind === "missing" && <Notice tone="info">{state.message}</Notice>}
       {state.kind === "ready" && state.note && <Notice tone="info">{state.note}</Notice>}
       {state.kind === "ready" && start !== undefined && (
-        <div ref={textRef}>
+        <div ref={textRef} className="lum-phone-prose">
           <SectionFlow
             documentId={doc.id}
             sections={sections}
@@ -337,6 +375,46 @@ function Reader({
         </div>
       )}
     </article>
+  )
+}
+
+const SIZE_OPTIONS: { value: TextSize; label: string }[] = [
+  { value: "s", label: "S" },
+  { value: "m", label: "M" },
+  { value: "l", label: "L" },
+  { value: "xl", label: "XL" },
+]
+const PAGE_OPTIONS: { value: Page; label: string }[] = [
+  { value: "system", label: "Auto" },
+  { value: "light", label: "Light" },
+  { value: "paper", label: "Sepia" },
+  { value: "dark", label: "Dark" },
+]
+
+/** Text size and page colour, kept on this phone for every document and note. */
+function TypeSettings() {
+  const [prefs, setPrefs] = useReadingPrefs()
+  return (
+    <section aria-label="Text size and page" className="flex flex-col gap-3 border-y border-hairline py-3">
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-ui text-ink-2">Text size</span>
+        <SegmentedControl
+          label="Text size"
+          value={prefs.size}
+          options={SIZE_OPTIONS}
+          onChange={(size) => setPrefs({ ...prefs, size })}
+        />
+      </div>
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-ui text-ink-2">Page</span>
+        <SegmentedControl
+          label="Page"
+          value={prefs.page}
+          options={PAGE_OPTIONS}
+          onChange={(page) => setPrefs({ ...prefs, page })}
+        />
+      </div>
+    </section>
   )
 }
 

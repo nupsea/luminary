@@ -65,7 +65,7 @@ const hex = (h: string): Rgb => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2),
 // keep at least 30.4 under all three. 25 sits between them.
 const MIN_CVD_SEPARATION = 25
 
-const SURFACES = ["canvas", "raised", "sunken", "rail", "hover"]
+const SURFACES = ["canvas", "raised", "sunken", "rail", "hover", "paper"]
 const TEXT_PAIRS: [string, string][] = [
   ...SURFACES.flatMap((s) => [["ink-1", s], ["ink-2", s]] as [string, string][]),
   ["action-fg", "action"],
