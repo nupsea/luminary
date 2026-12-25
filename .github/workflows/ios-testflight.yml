@@ -160,7 +160,6 @@ jobs:
         if: env.UPLOAD != 'true'
         working-directory: src-tauri-mobile
         run: |
-          brew install --quiet tesseract
           bash ../scripts/mobile/launch_ios.sh "$SIM_APP" ../launch-evidence
 
       - uses: actions/upload-artifact@v4
