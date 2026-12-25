@@ -344,6 +344,83 @@
     margin-top: calc(-1 * max(2.5rem, env(safe-area-inset-top)));
     padding-top: max(2.5rem, env(safe-area-inset-top));
   }
+  .lum-safe-top {
+    padding-top: max(2.5rem, env(safe-area-inset-top));
+  }
+  .lum-safe-bottom {
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  }
+  /* iOS zooms into a focused field under 16px and never zooms back out. */
+  .lum-phone :is(input, textarea, select) {
+    font-size: 1rem;
+  }
+  .lum-phone .lum-phone-note-title {
+    font: 600 1.375rem / 1.3 var(--font-sans);
+    color: hsl(var(--lum-ink-1));
+  }
+  .lum-phone .lum-phone-editor {
+    font: 400 1.0625rem / 1.6 var(--font-sans);
+  }
+  /* Read at length, so serif (design-system.md); the size is the reader's choice. */
+  .lum-phone-prose {
+    font-family: var(--font-serif);
+    font-size: var(--phone-text, 1.125rem);
+    line-height: 1.65;
+  }
+  .lum-phone-prose .prose {
+    font-family: inherit;
+    line-height: inherit;
+  }
+  /* A phone has no hover to reveal a link. */
+  .lum-phone-prose a {
+    text-decoration: underline;
+    text-decoration-color: hsl(var(--lum-brand) / 0.5);
+    text-underline-offset: 0.15em;
+  }
+  .lum-phone-prose .task-list-item {
+    list-style: none;
+    margin-left: -1.4em;
+  }
+  .lum-phone-prose .task-list-item:has(> input:checked, > p > input:checked) {
+    color: hsl(var(--lum-ink-2));
+    text-decoration: line-through;
+  }
+  /* Drawn here: the renderer's box is disabled, which the OS greys out. A tap is caught by the item. */
+  .lum-phone-prose .task-list-item input {
+    appearance: none;
+    pointer-events: none;
+    display: inline-grid;
+    place-content: center;
+    width: 1.1em;
+    height: 1.1em;
+    margin: 0 0.5em 0 0;
+    vertical-align: -0.15em;
+    border: 1.5px solid hsl(var(--lum-line-strong));
+    border-radius: var(--radius-sm);
+    background: hsl(var(--lum-raised));
+  }
+  .lum-phone-prose .task-list-item input:checked {
+    border-color: hsl(var(--lum-action));
+    background: hsl(var(--lum-action));
+  }
+  .lum-phone-prose .task-list-item input:checked::before {
+    content: "";
+    width: 0.65em;
+    height: 0.65em;
+    background: hsl(var(--lum-action-fg));
+    clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+  }
+  .lum-phone-h1 {
+    font: 600 1.3em / 1.3 var(--font-sans);
+    color: hsl(var(--lum-ink-1));
+  }
+  .lum-phone-h2 {
+    font: 600 1.1em / 1.35 var(--font-sans);
+    color: hsl(var(--lum-ink-1));
+  }
+  :root.lum-page-paper {
+    --lum-canvas: var(--lum-paper);
+  }
 }
 
 /* S148: Code block readability fix.
