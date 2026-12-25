@@ -24,7 +24,7 @@ Mobile phase 1, step three: notes on the phone, offline, and a long document's p
 - **Two high-severity front-end advisories fixed.** parse5 8.1.1 (GHSA-wp8c-jm64-5g84, a denial of service on crafted HTML, which rendering an imported document parses) and es-toolkit 1.54.0 (GHSA-mc5p-3gj7-h877) (#664).
 
 ### Known issues
-- **The real-device pass (#657) is not complete.** On an Android phone, notes written and deleted on the phone reached the computer; the computer's notes reached the phone only after a restart, fixed here. The iPhone build has not been installed, and Checkpoint D's measurements (storage, a long document's first render, a large library's first sync) are not taken.
+- **The real-device pass (#657) is not complete.** On an Android phone, notes written and deleted on the phone reached the computer; the computer's notes reached the phone only after a restart, fixed here. The iPhone build is on TestFlight (build 50) but not yet tested on a phone, and Checkpoint D's measurements (storage, a long document's first render, a large library's first sync) are not taken.
 - **No feature's retention effect is reported yet,** as in 0.22.0.
 - **Advisories with no fix to take**, as in 0.22.0: orjson, lxml-html-clean (held by justext), KaTeX, and Rust crates under Tauri; chrono (RUSTSEC-2026-0543) has no fixed release.
 - **The Windows CI worker exit** (#211, #476) still fails a run now and then; a re-run passes.
