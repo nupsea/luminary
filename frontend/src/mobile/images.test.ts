@@ -19,13 +19,13 @@ describe("withLocalImages", () => {
     ["/documents/d1/asset/c.jpg", "blob:two"],
   ])
 
-  it("points held images at their local copy and keeps alt text, titles and other sources", () => {
+  it("points held images at their local copy, unsaved ones at nothing, and keeps alt text, titles and other sources", () => {
     const text =
       '![A figure](__LUMINARY_IMG__/d1/a.png "Title") and <img class="x" src="c.jpg"> and ' +
       "![Not held](__LUMINARY_IMG__/d1/z.png) and ![Web](https://example.org/x.png)"
     expect(withLocalImages(text, "d1", urls)).toBe(
       '![A figure](blob:one "Title") and <img class="x" src="blob:two"> and ' +
-        "![Not held](__LUMINARY_IMG__/d1/z.png) and ![Web](https://example.org/x.png)",
+        "![Not held](about:blank) and ![Web](https://example.org/x.png)",
     )
   })
 
