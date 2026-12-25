@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/mobile-schema.json",
   "identifier": "default",
-  "description": "The phone's one window: core events, and the camera for the pairing QR code. It opens nothing itself (a web link is handed to the browser by the shell, not the page) and reads no file; the server is reached over the network through the frontend's transport.",
+  "description": "The phone's one window: core events, and the camera for the pairing QR code. It reads no file and opens nothing but a tapped web or mail link, which the shell hands to the browser; the server is reached over the network through the frontend's transport.",
   "windows": ["main"],
   "permissions": [
     "core:default",
