@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 
 export type TextSize = "s" | "m" | "l" | "xl"
 export type Page = "system" | "light" | "paper" | "dark"
@@ -39,11 +39,13 @@ export function startReadingPrefs() {
   window.matchMedia(DARK).addEventListener("change", () => applyPrefs(parsePrefs(localStorage.getItem(KEY))))
 }
 
-export function useReadingPrefs(): [ReadingPrefs, (next: ReadingPrefs) => void] {
+/** The saved choice, and a change to part of it: merged into the latest, so two quick taps both stick. */
+export function useReadingPrefs(): [ReadingPrefs, (change: Partial<ReadingPrefs>) => void] {
   const [prefs, setPrefs] = useState(() => parsePrefs(localStorage.getItem(KEY)))
   useEffect(() => {
     localStorage.setItem(KEY, JSON.stringify(prefs))
     applyPrefs(prefs)
   }, [prefs])
-  return [prefs, setPrefs]
+  const update = useCallback((change: Partial<ReadingPrefs>) => setPrefs((p) => ({ ...p, ...change })), [])
+  return [prefs, update]
 }

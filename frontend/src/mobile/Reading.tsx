@@ -390,7 +390,7 @@ const PAGE_OPTIONS: { value: Page; label: string }[] = [
 
 /** Text size and page colour, kept on this phone for every document and note. */
 function TypeSettings() {
-  const [prefs, setPrefs] = useReadingPrefs()
+  const [prefs, update] = useReadingPrefs()
   return (
     <section aria-label="Text size and page" className="flex flex-col gap-3 border-y border-hairline py-3">
       <div className="flex items-center justify-between gap-3">
@@ -399,7 +399,7 @@ function TypeSettings() {
           label="Text size"
           value={prefs.size}
           options={SIZE_OPTIONS}
-          onChange={(size) => setPrefs({ ...prefs, size })}
+          onChange={(size) => update({ size })}
         />
       </div>
       <div className="flex items-center justify-between gap-3">
@@ -408,7 +408,7 @@ function TypeSettings() {
           label="Page"
           value={prefs.page}
           options={PAGE_OPTIONS}
-          onChange={(page) => setPrefs({ ...prefs, page })}
+          onChange={(page) => update({ page })}
         />
       </div>
     </section>
