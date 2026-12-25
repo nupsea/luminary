@@ -1,3 +1,4 @@
+import { PREFIX } from "./markdownEdit"
 import type { PhoneNote } from "./outbox"
 
 export function noteStatus(note: PhoneNote): string | null {
@@ -13,12 +14,10 @@ export async function copy(text: string, setError: (e: string) => void) {
   }
 }
 
-const MARKUP = /^\s*(#{1,6} |[-*+] \[[ xX]\] |[-*+] |\d+[.)] |> )/
-
 /** A line as the list shows it: no list or heading marker, no emphasis, a link's label only. */
 function plain(line: string): string {
   return line
-    .replace(MARKUP, "")
+    .replace(PREFIX, "")
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/[*_`~]+/g, "")
     .trim()

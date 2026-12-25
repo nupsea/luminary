@@ -13,7 +13,7 @@ export type Block = "heading" | "bullet" | "numbered" | "task" | "quote"
 const MARK: Record<Inline, string> = { bold: "**", italic: "*", code: "`" }
 
 // Any one prefix a line can carry; a new block kind replaces it rather than stacking.
-const PREFIX = /^(\s*)(#{1,6} |[-*+] \[[ xX]\] |[-*+] |\d+[.)] |> )?/
+export const PREFIX = /^(\s*)(#{1,6} |[-*+] \[[ xX]\] |[-*+] |\d+[.)] |> )?/
 
 /** Wraps the selection in the marker, or unwraps it when the marker is already there. */
 export function toggleInline(text: string, start: number, end: number, kind: Inline): Edit {
@@ -93,9 +93,7 @@ export function listBreak(text: string, start: number, end: number): Edit | null
   const [, indent, marker, num, delim, rest] = m
   if (start < lineStart + indent.length + marker.length) return null
   if (!rest.trim()) return { from: lineStart, to: lineEnd, insert: "", selStart: lineStart, selEnd: lineStart }
-  let carried = marker
-  if (num) carried = `${Number(num) + 1}${delim} `
-  else carried = marker.replace(/\[[xX]\]/, "[ ]")
+  const carried = num ? `${Number(num) + 1}${delim} ` : marker.replace(/\[[xX]\]/, "[ ]")
   const insert = "\n" + indent + carried
   const at = start + insert.length
   return { from: start, to: start, insert, selStart: at, selEnd: at }

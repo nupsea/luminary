@@ -10,6 +10,7 @@ export interface ReadingPrefs {
 const KEY = "luminary-phone-reading"
 const DEFAULT: ReadingPrefs = { size: "m", page: "system" }
 const SIZES: Record<TextSize, string> = { s: "1rem", m: "1.125rem", l: "1.25rem", xl: "1.375rem" }
+const PAGES: Page[] = ["system", "light", "paper", "dark"]
 const DARK = "(prefers-color-scheme: dark)"
 
 export function parsePrefs(raw: string | null): ReadingPrefs {
@@ -17,7 +18,7 @@ export function parsePrefs(raw: string | null): ReadingPrefs {
     const value = JSON.parse(raw ?? "{}") as Partial<ReadingPrefs>
     return {
       size: value.size && value.size in SIZES ? value.size : DEFAULT.size,
-      page: ["system", "light", "paper", "dark"].includes(value.page ?? "") ? value.page! : DEFAULT.page,
+      page: value.page && PAGES.includes(value.page) ? value.page : DEFAULT.page,
     }
   } catch {
     return DEFAULT
