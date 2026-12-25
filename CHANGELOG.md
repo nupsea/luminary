@@ -18,6 +18,7 @@ Mobile phase 1, step three: notes on the phone, offline, and a long document's p
 
 ### Fixed
 - **A note written, edited or deleted on the computer reaches a phone that stays open.** The phone asked for changes only when it started or wrote, so the computer's notes waited for a restart; it now asks on return to the app and every 30 seconds while open.
+- **A document's pictures no longer show broken on the phone while they download, or offline.** An image not yet saved named the computer, which refuses a request without the phone's token; it now shows its caption until the phone holds it (#667).
 - **A heading's permalink glyph no longer reaches the imported text.** omarchy.org's aria-hidden `#` read `Boot and login#` on 237 headings of its manual.
 
 ### Security
