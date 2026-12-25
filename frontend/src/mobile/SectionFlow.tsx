@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react"
 
 import { MarkdownRenderer } from "@/components/MarkdownRenderer"
 import { hasAuthoredHeading } from "@/components/reader/sectionTitle"
-import { cn } from "@/lib/utils"
 
 import type { SectionText } from "./cache"
 import { withLocalImages } from "./images"
@@ -120,7 +119,7 @@ export function SectionFlow({
       {sections.slice(range.lo, range.hi).map((section) => (
         <section key={section.section_id} data-section-id={section.section_id} className="flex flex-col gap-2">
           {hasAuthoredHeading(section) && (
-            <h3 className={cn("font-semibold text-ink-1", section.level <= 1 ? "text-h3" : "text-title")}>
+            <h3 className={section.level <= 1 ? "lum-phone-h1" : "lum-phone-h2"}>
               {section.heading}
             </h3>
           )}

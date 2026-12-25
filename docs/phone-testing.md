@@ -117,11 +117,20 @@ app, with the step that fixes each.
 | 18 | Airplane mode on; **Notes** > **New note**, type, back; force-quit and reopen | The note is still there, marked "Not sent yet"; the Notes tab counts it |
 | 19 | Airplane mode off; **Retry** | "Not sent yet" clears; the Mac has the note once, not twice |
 | 20 | Airplane mode on; edit a note on the phone; Mac: edit the same note; airplane mode off, **Retry** | A notice says it changed on your computer too; the Mac keeps its text and gains "Phone copy: <title>" with the phone's |
-| 21 | Phone: open a note, **Delete** > **Delete** | Gone on the phone and, after a sync, on the Mac |
+| 21 | Phone: open a note, the bin button > **Delete** | Gone on the phone and, after a sync, on the Mac |
 | 22 | Airplane mode on; write a note; Mac: **Revoke…** the phone; airplane mode off, reopen | The revoked notice says unsent notes stay; the note is still listed. Pair again with the same Mac: it is sent |
 | 23 | Phone: open a long book, the contents button, pick a late chapter | It opens there at once; the header (back, contents, note) stays at the top while reading |
 | 24 | Scroll up from there for a few screens | Earlier sections appear without the text jumping |
 | 25 | Back, then reopen the book; and again with airplane mode on | It reopens where you were reading, both times |
 | 26 | Phone open on **Notes**; Mac: edit one note and delete another; wait 30 seconds | The edit shows and the deleted note is gone, without touching the phone |
+| 27 | **New note**, tap the title and then the text | The page does not zoom; a formatting bar sits above the keyboard |
+| 28 | Type `- milk`, Enter, `eggs`, Enter, Enter | The second line starts `- `; the third ends the list |
+| 29 | Select a word, **Bold**, then **Undo** | It is wrapped in `**` and the keyboard stays up; Undo takes it off |
+| 30 | Make a checklist, back, open the note again, tap an item | It opens rendered; the tick toggles, and **Save** sends it |
+| 31 | Reading: the **Aa** button, pick XL and Sepia; open another document | Larger serif text on a sepia page, kept for every document |
+| 32 | A web link in a document or note | It opens in the phone's browser; back in Luminary, the page is where it was |
+| 33 | Android: type in a note, then the system back gesture; again from a document | The note is saved and the list shows; from a document, back returns to the library. The app closes only from the library |
+| 34 | Type in a note, swipe the app away from the app switcher, reopen | The note opens with the text typed, saying it is back where you were writing |
+| 35 | With more than 8 notes, type a word from one note's text into **Find a note** | Only notes whose title or text holds it are listed |
 
 Report each row's result, the text of any unexpected error, and the phone model and OS version.

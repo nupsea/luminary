@@ -21,6 +21,8 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-barcode-scanner = "2"
+# A tapped web link opens in the phone's browser, through the shell's open_link only.
+tauri-plugin-opener = "2"
 # The pairing token lives in the OS keychain/keystore, not in the webview's storage (#535).
 # The platform crates directly rather than a keyring plugin: three commands, no export surface.
 keyring-core = "1"
