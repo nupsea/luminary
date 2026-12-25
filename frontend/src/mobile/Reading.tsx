@@ -17,6 +17,7 @@ import { type Page, type TextSize, useReadingPrefs } from "./readingPrefs"
 import { type Goto, SectionFlow } from "./SectionFlow"
 import type { Pairing } from "./server"
 import { isRevoked, isUnreachable, saveDocumentImages, saveDocumentText, sectionsOf } from "./sync"
+import { TOUCH } from "./touch"
 import { type SyncState, usePhoneLibrary } from "./usePhoneLibrary"
 
 const REVOKED =
@@ -320,13 +321,13 @@ function Reader({
   return (
     <article className="flex flex-col gap-4">
       <header className="lum-safe-sticky -mx-6 flex items-center gap-2 border-b border-hairline bg-canvas px-6 pb-2">
-        <IconButton label="Back to the library" tooltip={false} onClick={onBack}>
+        <IconButton label="Back to the library" {...TOUCH} onClick={onBack}>
           <ArrowLeft />
         </IconButton>
         <h2 className="min-w-0 flex-1 truncate text-body font-semibold text-ink-1">{doc.title}</h2>
         <IconButton
           label="Text size and page"
-          tooltip={false}
+          {...TOUCH}
           aria-expanded={panel === "type"}
           onClick={() => setPanel((p) => (p === "type" ? null : "type"))}
         >
@@ -335,7 +336,7 @@ function Reader({
         {sections.length > 1 && (
           <IconButton
             label="Contents"
-            tooltip={false}
+            {...TOUCH}
             aria-expanded={panel === "contents"}
             onClick={() => setPanel((p) => (p === "contents" ? null : "contents"))}
           >
@@ -344,7 +345,7 @@ function Reader({
         )}
         <IconButton
           label="New note on this section"
-          tooltip={false}
+          {...TOUCH}
           onClick={() => onNote(null, { documentId: doc.id, sectionId: sectionOnScreen(textRef.current) })}
         >
           <SquarePen />

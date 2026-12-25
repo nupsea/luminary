@@ -17,7 +17,7 @@ import {
   Trash2,
   Undo2,
 } from "lucide-react"
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react"
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 
 import { MarkdownRenderer } from "@/components/MarkdownRenderer"
 import { Button, IconButton } from "@/components/ui/button"
@@ -39,6 +39,7 @@ import {
 import type { Attachment } from "./Notes"
 import { copy, noteStatus } from "./noteText"
 import type { NoteWrite, PhoneNote } from "./outbox"
+import { TOUCH } from "./touch"
 import { useVisibleArea } from "./useVisibleArea"
 
 type Mode = "read" | "write"
@@ -88,10 +89,10 @@ export function NoteEditor({
   const titleChanged = title !== (note?.title ?? "")
   const changed = content !== (note?.content ?? "") || titleChanged
 
-  const fallback = (text: string, sel: [number, number]) => {
+  const fallback = useCallback((text: string, sel: [number, number]) => {
     pendingSel.current = sel
     setContent(text)
-  }
+  }, [])
 
   useLayoutEffect(() => {
     const sel = pendingSel.current
@@ -109,14 +110,11 @@ export function NoteEditor({
       const e = listBreak(el.value, el.selectionStart, el.selectionEnd)
       if (!e) return
       ev.preventDefault()
-      edit(el, e, (text, sel) => {
-        pendingSel.current = sel
-        setContent(text)
-      })
+      edit(el, e, fallback)
     }
     el.addEventListener("beforeinput", onBeforeInput)
     return () => el.removeEventListener("beforeinput", onBeforeInput)
-  }, [mode])
+  }, [mode, fallback])
 
   async function run(write: NoteWrite) {
     try {
@@ -184,7 +182,7 @@ export function NoteEditor({
       style={{ top: area.top, height: area.height }}
     >
       <header className="lum-safe-top flex shrink-0 items-center gap-1 border-b border-hairline px-2 pb-1">
-        <IconButton label="Save and close" tooltip={false} size="md" className="size-11" onClick={close}>
+        <IconButton label="Save and close" {...TOUCH} onClick={close}>
           <ArrowLeft />
         </IconButton>
         <h2 className="min-w-0 flex-1 truncate text-ui text-ink-2">{note ? "Note" : "New note"}</h2>
@@ -194,12 +192,12 @@ export function NoteEditor({
           </Button>
         )}
         {mode === "write" && content.trim() ? (
-          <IconButton label="Preview" tooltip={false} size="md" className="size-11" onClick={() => setMode("read")}>
+          <IconButton label="Preview" {...TOUCH} onClick={() => setMode("read")}>
             <Eye />
           </IconButton>
         ) : (
           mode === "read" && (
-            <IconButton label="Edit" tooltip={false} size="md" className="size-11" onClick={() => write()}>
+            <IconButton label="Edit" {...TOUCH} onClick={() => write()}>
               <Pencil />
             </IconButton>
           )
@@ -207,9 +205,7 @@ export function NoteEditor({
         {content.trim() && (
           <IconButton
             label="Copy the text"
-            tooltip={false}
-            size="md"
-            className="size-11"
+            {...TOUCH}
             onClick={() => void copy(content, setError)}
           >
             <Copy />
@@ -218,9 +214,7 @@ export function NoteEditor({
         {note && (
           <IconButton
             label="Delete"
-            tooltip={false}
-            size="md"
-            className="size-11"
+            {...TOUCH}
             aria-expanded={confirming}
             onClick={() => setConfirming((c) => !c)}
           >
@@ -325,9 +319,7 @@ function FormatBar({
     <IconButton
       key={label}
       label={label}
-      tooltip={false}
-      size="md"
-      className="size-11 shrink-0"
+      {...TOUCH}
       onPointerDown={(e) => e.preventDefault()}
       onClick={action}
     >
