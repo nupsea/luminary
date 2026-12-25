@@ -131,5 +131,6 @@ app, with the step that fixes each.
 | 32 | A web link in a document or note | It opens in the phone's browser; back in Luminary, the page is where it was |
 | 33 | Android: type in a note, then the system back gesture; again from a document | The note is saved and the list shows; from a document, back returns to the library. The app closes only from the library |
 | 34 | Type in a note, swipe the app away from the app switcher, reopen | The note opens with the text typed, saying it is back where you were writing |
+| 35 | With more than 8 notes, type a word from one note's text into **Find a note** | Only notes whose title or text holds it are listed |
 
 Report each row's result, the text of any unexpected error, and the phone model and OS version.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { noteSummary, shortDate } from "./noteText"
+import { noteMatches, noteSummary, shortDate } from "./noteText"
 
 describe("noteSummary", () => {
   it("shows a titled note's first line under its title", () => {
@@ -34,5 +34,19 @@ describe("shortDate", () => {
 
   it("is empty for a date it cannot read", () => {
     expect(shortDate("not a date", now)).toBe("")
+  })
+})
+
+describe("noteMatches", () => {
+  const note = { title: "Groceries", content: "- [ ] Milk\n- [ ] eggs" }
+
+  it("finds a note by its title or its text, in any case", () => {
+    expect(noteMatches(note, "grocer")).toBe(true)
+    expect(noteMatches(note, " MILK ")).toBe(true)
+    expect(noteMatches(note, "bread")).toBe(false)
+  })
+
+  it("keeps every note while the query is blank", () => {
+    expect(noteMatches({ title: null, content: "" }, "  ")).toBe(true)
   })
 })

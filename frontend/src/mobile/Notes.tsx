@@ -5,7 +5,8 @@ import { Notice } from "@/components/ui/notice"
 import { cn } from "@/lib/utils"
 
 import type { CachedDocument, OutboxEntry } from "./cache"
-import { copy, noteStatus, noteSummary, shortDate } from "./noteText"
+import { ListSearch } from "./ListSearch"
+import { copy, noteMatches, noteStatus, noteSummary, shortDate } from "./noteText"
 import type { PhoneNote } from "./outbox"
 
 /** Where a new note is attached: the document and the section on screen when it was begun. */
@@ -25,6 +26,8 @@ export function NotesList({
   onOpen: (note: PhoneNote) => void
   onNew?: () => void
 }) {
+  const [query, setQuery] = useState("")
+  const shown = notes.filter((note) => noteMatches(note, query))
   return (
     <section className="flex flex-col gap-3">
       {onNew && (
@@ -32,9 +35,11 @@ export function NotesList({
           New note
         </Button>
       )}
+      <ListSearch count={notes.length} label="Find a note" value={query} onChange={setQuery} />
       {notes.length === 0 && onNew && <p className="text-ui text-ink-2">No notes yet.</p>}
-      <ul className={cn("flex flex-col divide-y divide-hairline", notes.length > 0 && "border-y border-hairline")}>
-        {notes.map((note) => {
+      {notes.length > 0 && shown.length === 0 && <p className="text-ui text-ink-2">No note matches.</p>}
+      <ul className={cn("flex flex-col divide-y divide-hairline", shown.length > 0 && "border-y border-hairline")}>
+        {shown.map((note) => {
           const doc = note.documentId ? docs.get(note.documentId) : undefined
           const state = noteStatus(note)
           const { label, preview } = noteSummary(note)

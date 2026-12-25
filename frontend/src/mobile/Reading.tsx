@@ -1,9 +1,8 @@
-import { ArrowLeft, ListTree, Search, SquarePen, Type } from "lucide-react"
+import { ArrowLeft, ListTree, SquarePen, Type } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { sectionTitle } from "@/components/reader/sectionTitle"
 import { Button, IconButton } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { Notice } from "@/components/ui/notice"
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { detailFromError } from "@/lib/apiClient"
@@ -11,6 +10,7 @@ import { detailFromError } from "@/lib/apiClient"
 import { useBack } from "./back"
 import type { CachedContent, CachedDocument, ReadingCache, SectionText } from "./cache"
 import { takeDraft } from "./draft"
+import { ListSearch } from "./ListSearch"
 import { NoteEditor } from "./NoteEditor"
 import { type Attachment, HeldNotes, NotesList } from "./Notes"
 import { heldElsewhere, type PhoneNote } from "./outbox"
@@ -29,7 +29,6 @@ const OFFLINE = "Offline. Documents you opened before still read."
 /** Stages whose sections exist; anything earlier has nothing to read yet. */
 const READABLE = new Set(["complete", "enriching"])
 /** A short list is read at a glance; past this many titles, a search box finds one. */
-const SEARCH_FROM = 8
 
 type Tab = "documents" | "notes"
 type Editing = { note: PhoneNote | null; attach: Attachment | null; restored?: { title: string; content: string } }
@@ -171,19 +170,7 @@ function DocumentList({
   const shown = q ? docs.filter((doc) => doc.title.toLowerCase().includes(q)) : docs
   return (
     <>
-      {docs.length > SEARCH_FROM && (
-        <label className="relative">
-          <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
-          <Input
-            type="search"
-            aria-label="Find a document"
-            placeholder="Find a document"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="h-11 pl-9"
-          />
-        </label>
-      )}
+      <ListSearch count={docs.length} label="Find a document" value={query} onChange={setQuery} />
       {shown.length === 0 && <p className="text-ui text-ink-2">No document matches.</p>}
       <ul className="flex flex-col divide-y divide-hairline border-y border-hairline">
         {shown.map((doc) => (

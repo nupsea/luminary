@@ -31,6 +31,12 @@ export function noteSummary(note: { title: string | null; content: string }): { 
   return { label: lines[0] ?? "Untitled", preview: lines[1] ?? "" }
 }
 
+/** Whether a note's title or text holds the query, case aside. */
+export function noteMatches(note: { title: string | null; content: string }, query: string): boolean {
+  const q = query.trim().toLowerCase()
+  return !q || `${note.title ?? ""}\n${note.content}`.toLowerCase().includes(q)
+}
+
 /** The time today, else the day; the year only when it is not this one. */
 export function shortDate(iso: string, now = new Date()): string {
   const date = new Date(iso)
