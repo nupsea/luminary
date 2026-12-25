@@ -191,9 +191,9 @@ phone-server:
 phone-server-stop:
 	bash scripts/phone_test_server.sh stop
 
-# Master's Android build from CI; PHONE=<Tailscale machine name> sends it by Taildrop.
+# Master's Android build from CI, or BRANCH=<a PR's branch>; PHONE=<Tailscale machine name> sends it by Taildrop.
 phone-apk:
-	bash scripts/phone_test_server.sh apk $(PHONE)
+	BRANCH="$(BRANCH)" bash scripts/phone_test_server.sh apk $(PHONE)
 
 release:
 	@v=$$(sed -n 's/^version = "\(.*\)"/\1/p' backend/pyproject.toml | head -1); \

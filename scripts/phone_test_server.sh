@@ -190,10 +190,13 @@ stop() {
 
 apk() {
     command -v gh >/dev/null || die "the GitHub CLI (gh) is needed to fetch the build"
-    local run out
-    run="$(gh run list --workflow ci.yml --branch master --status success --limit 1 \
-        --json databaseId -q '.[0].databaseId')"
-    [ -n "$run" ] || die "no successful CI run on master yet"
+    local branch="${BRANCH:-master}" found run sha out
+    # The newest APK, not the newest green run: an unrelated cancelled job fails a whole run.
+    found="$(gh api "repos/{owner}/{repo}/actions/artifacts?name=luminary-android-debug&per_page=100" \
+        -q "[.artifacts[] | select(.workflow_run.head_branch == \"$branch\" and (.expired | not))][0] // empty
+            | \"\\(.workflow_run.id) \\(.workflow_run.head_sha[0:8])\"")"
+    read -r run sha <<<"$found"
+    [ -n "$run" ] || die "no Android build kept for $branch; CI keeps one for each push to a PR or master"
     out="$RUN/apk"
     rm -rf "$out"
     mkdir -p "$out"
@@ -201,7 +204,7 @@ apk() {
     local file
     file="$(find "$out" -name '*.apk' | head -1)"
     [ -n "$file" ] || die "run $run kept no APK"
-    echo "Android build from CI run $run: $file"
+    echo "Android build of $branch at $sha, CI run $run: $file"
     if [ -n "${1:-}" ]; then
         TS="$(tailscale_cli)"
         # Taildrop reaches only a connected phone; Android pauses Tailscale in the background.
