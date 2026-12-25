@@ -39,7 +39,7 @@ Mobile phase 1, step three: notes on the phone, offline, and a long document's p
 
 ### Not exercised in this release
 - The phone's conflict copy, contents and saved place ran in tests and the browser build only; WebKit (iPhone) not at all.
-- The note editor's keyboard bar, undo, list carry-on and link opening (#668) ran in Chromium only, not over a phone's keyboard.
+- The note editor (#668) ran in Chromium and in WKWebView on a Mac, not over a phone's keyboard; its Undo and the link opening ran on neither phone.
 
 ## [0.22.1] - 2026-12-20
 
