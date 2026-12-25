@@ -37,10 +37,14 @@ export function imagePathsIn(texts: string[], documentId: string): Set<string> {
   return paths
 }
 
-/** *markdown* with each image the phone holds pointed at its local copy. */
+// An <img> cannot carry the phone's token, so one naming the server only earns a 401. The
+// renderer blanks this scheme: the image shows its alt text until the phone has saved it.
+const NOT_SAVED = "about:blank"
+
+/** *markdown* with each server image pointed at the phone's copy, or at nothing until it has one. */
 export function withLocalImages(markdown: string, documentId: string, urls: Map<string, string>): string {
   return mapImageSources(markdown, (src) => {
     const path = imageServerPath(src, documentId)
-    return path ? urls.get(path) : undefined
+    return path ? (urls.get(path) ?? NOT_SAVED) : undefined
   })
 }
