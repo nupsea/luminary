@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A manual's contents page imports with its chapters.** A link to a page that lists 3 or more pages beneath its own path (`omarchy.org/manual/`) brings those pages in as one document, a heading each: one level deep, at most 100, honouring robots.txt, with the sidebar every page repeats removed. Before, only the contents page arrived, and most of its text was the list of links.
 
 ### Fixed
+- **A note written, edited or deleted on the computer reaches a phone that stays open.** The phone asked for changes only when it started or wrote, so the computer's notes waited for a restart; it now asks on return to the app and every 30 seconds while open.
 - **A heading's permalink glyph no longer reaches the imported text.** omarchy.org's aria-hidden `#` read `Boot and login#` on 237 headings of its manual.
 
 ## [0.22.1] - 2026-12-20
