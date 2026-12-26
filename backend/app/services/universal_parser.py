@@ -80,7 +80,24 @@ _MARKER_MAX_SENTENCE_WORDS = 4
 _MD_IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
 _MD_LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
 # A YAML block opening the file. CommonMark reads its closing `---` as an underlined heading.
-_FRONT_MATTER = re.compile(r"\A---[ \t]*\n(?=[\w-]+:).*?^---[ \t]*(?:\n|\Z)", re.M | re.S)
+_FRONT_MATTER = re.compile(r"\A---[ \t]*\r?\n(?P<block>.*?)^---[ \t]*\r?(?:\n|\Z)", re.M | re.S)
+# A key, an indented continuation, a list item, a comment or a blank line. A thematic break
+# followed by a paragraph opening "Note: ..." is not front matter: its paragraphs fail this.
+_YAML_LINE = re.compile(r"[\w-]+:(?:[ \t].*)?|[ \t]+\S.*|-(?:[ \t].*)?|#.*|[ \t]*")
+_YAML_KEY = re.compile(r"[\w-]+:(?:[ \t].*)?")
+
+
+def strip_front_matter(text: str) -> str:
+    """The text without a leading YAML block, when every line of the block reads as YAML."""
+    m = _FRONT_MATTER.match(text)
+    if m is None:
+        return text
+    lines = m.group("block").splitlines()
+    if not lines or not _YAML_KEY.fullmatch(lines[0]):
+        return text
+    if not all(_YAML_LINE.fullmatch(line) for line in lines):
+        return text
+    return text[m.end() :]
 
 
 # A numbered run is a poem's stanzas or a list inside one piece, not chapters, when every
@@ -148,7 +165,8 @@ def _is_marker(candidate: str, *, authored: bool = False) -> bool:
 def _preamble_is_content(preamble: str) -> bool:
     """Whether text above the first heading is prose or a diagram, not a title line or nav bar."""
     visible = _MD_IMAGE.sub("", _MD_LINK.sub(r"\1", preamble))
-    return bool(fenced_spans(preamble)) or any(
+    # Only a closed fence: a title underlined with ~~~~ is not a code block.
+    return bool(fenced_spans(preamble, closed_only=True)) or any(
         line.strip() and not _is_marker(line) for line in visible.splitlines()
     )
 
@@ -160,7 +178,7 @@ def markdown_sections(text: str) -> list[Section]:
     diagrams, list markers and table rules (I-90). Text above the first heading carries no
     heading (I-30). Reads underlined headings too, which the `markdown_header` signature does not.
     """
-    text = _FRONT_MATTER.sub("", text.replace("\r\n", "\n"))
+    text = strip_front_matter(text.replace("\r\n", "\n"))
     lines = text.split("\n")
     starts = [(0, 0, "", 1)]  # (heading line, body line, heading, level)
     tokens = MarkdownIt().parse(text)
@@ -337,6 +355,8 @@ class UniversalParser:
 
             # 0. Strip boilerplate (Gutenberg, etc.) for better discovery
             clean_text, start_offset, end_offset = self._strip_boilerplate(raw_text)
+            if fmt == "md":
+                clean_text = strip_front_matter(clean_text)
 
             # 1. Discovery Phase: Find the 'beat' of the document
             best_sig = self._discover_signature(clean_text, fmt)

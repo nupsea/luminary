@@ -125,3 +125,37 @@ def test_a_transcript_with_a_title_still_reads_as_a_transcript(tmp_path):
     turns = "\n".join(f"{('Alice', 'Bob')[i % 2]}: This is message {i}." for i in range(40))
 
     assert _parse(tmp_path, f"# Standup\n\n{turns}").structure_type == "chat"
+
+
+_NOT_FRONT_MATTER = (
+    "---\nNote: this draft covers the second half.\n\nIt keeps its own paragraphs, which say "
+    "something.\n\n---\n\n"
+)
+
+
+def test_a_rule_then_a_note_is_not_front_matter(tmp_path):
+    """Any `---` then `Word:` line read as YAML up to the next rule, and the text went."""
+    doc = _parse(tmp_path, f"{_NOT_FRONT_MATTER}# Only title\n\nIntro.\n")
+
+    assert "It keeps its own paragraphs" in _body(doc)
+
+
+@pytest.mark.parametrize(
+    "front, kept",
+    [
+        (
+            "---\ntitle: Note\ndescription: What this note covers, said in a sentence.\n"
+            "tags:\n  - a\n---\n\n",
+            "description:",
+        ),
+        (_NOT_FRONT_MATTER, "It keeps its own paragraphs"),
+    ],
+    ids=["yaml", "rule-and-note"],
+)
+def test_front_matter_is_read_the_same_with_many_headings(tmp_path, front, kept):
+    """The three-heading path never stripped front matter; the fallback did."""
+    chapters = "".join(f"## Part {n}\n\n{'Prose about it. ' * 20}\n\n" for n in range(1, 5))
+    doc = _parse(tmp_path, front + chapters)
+
+    assert len(doc.sections) >= 4
+    assert (kept in _body(doc)) == (kept != "description:")

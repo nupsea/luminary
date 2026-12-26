@@ -89,10 +89,8 @@ def _stems(text: str) -> set[str]:
 
 
 def on_question(points: Sequence[str], stem: str, answer: str) -> list[str]:
-    """The points that bear on what was asked: a true sentence about another part of the passage
-    is not part of the answer. The grader credited "the leader sends each change to its
-    followers" against a question on crash recovery; that point shares no stem with the question
-    or its answer, while a paraphrase of the answer shares its terms (test_quiz_recall.py)."""
+    """The points that share a stem with the question or its answer: a true sentence about another
+    part of the passage is not part of the answer (test_quiz_recall.py)."""
     asked = _stems(stem) | _stems(answer)
     return [p for p in points if _stems(p) & asked]
 
