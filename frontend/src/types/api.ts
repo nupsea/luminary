@@ -11771,6 +11771,8 @@ export interface components {
             https_ready?: boolean | null;
             /** Serving */
             serving?: boolean | null;
+            /** Serve Ports */
+            serve_ports?: number[];
         };
         /** RemoteAccessUpdate */
         RemoteAccessUpdate: {

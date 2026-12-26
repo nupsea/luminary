@@ -68,12 +68,19 @@ it only downloads (`.luminary/phone-server/apk`). Each CI runner signs debug bui
 key, so uninstall the previous build before installing a newer one.
 
 **The computer with your library.** The phone pairs with whichever Luminary you open Settings
-in: the QR code and the address come from that one, and `tailscale serve` must forward to its
-port, which Settings > Devices names.
+in: the pairing code lives only in that process, so the address must lead to it. Settings >
+Devices takes the address from `tailscale serve`'s own config, port included, and shows no QR code
+when the address leads to another app.
+
+**Two Luminarys on one computer share its ts.net name, one https port each.** The desktop app
+keeps `https://<name>` (443); `make luminary TAILSCALE=1` serves this checkout at
+`https://<name>:8443`. A plain `tailscale serve --bg <port>` replaces whatever holds 443 and cuts
+off the phones paired there, so beside another app use `--https=8443`; Settings > Devices offers
+that command when 443 is taken.
 
 | Library | Run | Settings at |
 |---|---|---|
-| This checkout's, as you use it | `make dev` (the phone asks under /api, which `make dev` also answers) | http://localhost:5173 |
+| This checkout's, as you use it | `make luminary TAILSCALE=1`: serves it at `https://<name>:8443` (`TAILSCALE_HTTPS_PORT`), turns on Reach from your phone, and stops serving on Ctrl-C. A port that forwards elsewhere is refused (`FORCE=1` replaces it). `make dev` answers the phone under /api too, with `tailscale serve` run by hand | http://localhost:5173 |
 | An empty one, for trying pairing | `make phone-server` (kept in `.luminary/phone-test`) | http://127.0.0.1:7830 |
 | This checkout's, as a production build | `make phone-server LIBRARY=dev` | http://127.0.0.1:7830 |
 | The desktop app's, served by this checkout | `make phone-server LIBRARY=desktop` | http://127.0.0.1:7830 |

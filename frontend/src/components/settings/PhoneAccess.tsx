@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input"
 import { Notice } from "@/components/ui/notice"
 import { Skeleton } from "@/components/ui/skeleton"
 import { apiGet, apiPut, detailFromError } from "@/lib/apiClient"
+import { serveCommand } from "@/lib/pairingReach"
 import type { components } from "@/types/api"
 
 type RemoteAccess = components["schemas"]["RemoteAccessResponse"]
@@ -124,7 +125,7 @@ function Readiness({
   checking: boolean
 }) {
   const serve = data.port != null && (
-    <code className="select-all font-mono text-ink-1">tailscale serve --bg {data.port}</code>
+    <code className="select-all font-mono text-ink-1">{serveCommand(data.port, data.serve_ports)}</code>
   )
   if (data.https_ready == null) {
     return (

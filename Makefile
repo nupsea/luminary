@@ -854,8 +854,10 @@ golden-thoughts:
 		--verify-models openai/gpt-5.1 ollama/qwen2.5:14b-instruct \
 		--verify-axes answerable answer_correct --target 20
 
+# TAILSCALE=1 also serves it to phones at https://<name>.ts.net:8443 (TAILSCALE_HTTPS_PORT),
+# beside a desktop app on 443; Ctrl-C stops that serve too (docs/phone-testing.md).
 luminary:
-	bash scripts/luminary.sh
+	TAILSCALE="$(TAILSCALE)" TAILSCALE_HTTPS_PORT="$(TAILSCALE_HTTPS_PORT)" bash scripts/luminary.sh
 
 # Regenerate the Concept layer: wipe + rebuild higher-level themes from the entity graph
 # (the real concept model, not 1:1 promotion). Run with the server STOPPED (needs the

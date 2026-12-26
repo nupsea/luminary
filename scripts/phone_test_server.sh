@@ -36,37 +36,16 @@ library_dir() {
 
 die() { echo "error: $*" >&2; exit 1; }
 
-tailscale_cli() {
-    if command -v tailscale >/dev/null; then
-        echo tailscale
-    elif [ -x /Applications/Tailscale.app/Contents/MacOS/Tailscale ]; then
-        echo /Applications/Tailscale.app/Contents/MacOS/Tailscale
-    else
-        die "Tailscale is not installed: https://tailscale.com/download"
-    fi
-}
+# shellcheck source=scripts/tailscale_lib.sh
+. "$REPO/scripts/tailscale_lib.sh"
 
-# This machine's ts.net name, or why there is none.
-ts_name() {
-    "$TS" status --json | python3 -c '
-import json, sys
-s = json.load(sys.stdin)
-if s.get("BackendState") != "Running":
-    sys.exit("Tailscale is not connected; sign in and turn it on.")
-name = (s.get("Self") or {}).get("DNSName", "").rstrip(".")
-if not name.endswith(".ts.net"):
-    sys.exit("No ts.net name: turn on MagicDNS at https://login.tailscale.com/admin/dns")
-if not s.get("CertDomains"):
-    sys.exit("No HTTPS certificate: turn on HTTPS Certificates at https://login.tailscale.com/admin/dns")
-print(name)'
-}
-
-# Refuse to replace someone else's `tailscale serve`; ours points at this port.
+# Refuse to replace someone else's `tailscale serve` on 443; ours points at this port. Another
+# https port (`make luminary TAILSCALE=1` on 8443) is another app's, and stays.
 check_serve_free() {
-    local status
-    status="$("$TS" serve status --json 2>/dev/null || echo '{}')"
-    if [ "$status" != "{}" ] && [ -n "$status" ] && ! grep -q "127.0.0.1:$PORT" <<<"$status"; then
-        [ "${FORCE:-0}" = 1 ] || die "tailscale serve already serves something else (see '$TS serve status'). FORCE=1 replaces it."
+    local target
+    target="$(ts_https_target "$TS" 443)"
+    if [ -n "$target" ] && [ "$target" != "http://127.0.0.1:$PORT" ]; then
+        [ "${FORCE:-0}" = 1 ] || die "https://<name> already forwards to $target (see '$TS serve status'). FORCE=1 replaces it."
     fi
 }
 
@@ -85,9 +64,9 @@ check_library_free() {
 }
 
 start() {
-    TS="$(tailscale_cli)"
+    TS="$(ts_cli)" || exit 1
     local name data
-    name="$(ts_name)" || exit 1
+    name="$(ts_name "$TS")" || exit 1
     data="$(library_dir)" || exit 1
     check_serve_free
     if [ -f "$PID_FILE" ] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
@@ -161,7 +140,7 @@ EOF
 }
 
 stop() {
-    TS="$(tailscale_cli)"
+    TS="$(ts_cli)" || exit 1
     if [ -f "$PID_FILE" ]; then
         local pid i=0
         pid="$(cat "$PID_FILE")"
@@ -206,7 +185,7 @@ apk() {
     [ -n "$file" ] || die "run $run kept no APK"
     echo "Android build of $branch at $sha, CI run $run: $file"
     if [ -n "${1:-}" ]; then
-        TS="$(tailscale_cli)"
+        TS="$(ts_cli)" || exit 1
         # Taildrop reaches only a connected phone; Android pauses Tailscale in the background.
         "$TS" status --json | python3 -c '
 import json, sys
