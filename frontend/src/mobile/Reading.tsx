@@ -1,5 +1,5 @@
 import { ArrowLeft, ListTree, SquarePen, Type } from "lucide-react"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { sectionTitle } from "@/components/reader/sectionTitle"
 import { Button, IconButton } from "@/components/ui/button"
@@ -11,20 +11,23 @@ import { useBack } from "./back"
 import type { CachedContent, CachedDocument, ReadingCache, SectionText } from "./cache"
 import { takeDraft } from "./draft"
 import { ListSearch } from "./ListSearch"
-import { NoteEditor } from "./NoteEditor"
 import { type Attachment, HeldNotes, NotesList } from "./Notes"
 import { heldElsewhere, type PhoneNote } from "./outbox"
 import { type Place, placeOf } from "./place"
-import { type Page, type TextSize, useReadingPrefs } from "./readingPrefs"
 import { type Goto, SectionFlow } from "./SectionFlow"
 import type { Pairing } from "./server"
 import { isRevoked, isUnreachable, saveDocumentImages, saveDocumentText, sectionsOf } from "./sync"
 import { TOUCH } from "./touch"
+import { TypeSettings } from "./TypeSettings"
 import { type SyncState, usePhoneLibrary } from "./usePhoneLibrary"
 
 const REVOKED =
   "This phone's pairing was revoked, and the documents it saved are gone. Notes not yet sent stay here. Forget it, then pair again."
 const OFFLINE = "Offline. Documents you opened before still read."
+
+// The editor is CodeMirror, about a third of the phone's script; it loads when a note opens, so
+// the app's start does not parse it.
+const NoteEditor = lazy(() => import("./NoteEditor").then((m) => ({ default: m.NoteEditor })))
 
 /** Stages whose sections exist; anything earlier has nothing to read yet. */
 const READABLE = new Set(["complete", "enriching"])
@@ -59,23 +62,25 @@ export function Library({ pairing, onForget }: { pairing: Pairing; onForget: () 
     const doc = docsById.get(editing.note?.documentId ?? editing.attach?.documentId ?? "")
     const at = editing.note?.sectionId ?? undefined
     return (
-      <NoteEditor
-        server={pairing.server}
-        note={editing.note}
-        attach={editing.attach}
-        restored={editing.restored}
-        doc={doc}
-        onWrite={lib.write}
-        onClose={() => setEditing(null)}
-        onOpenDocument={
-          doc && editing.note && canOpen(doc)
-            ? () => {
-                setEditing(null)
-                setReading({ doc, at })
-              }
-            : undefined
-        }
-      />
+      <Suspense fallback={<div className="fixed inset-0 z-20 bg-canvas" />}>
+        <NoteEditor
+          server={pairing.server}
+          note={editing.note}
+          attach={editing.attach}
+          restored={editing.restored}
+          doc={doc}
+          onWrite={lib.write}
+          onClose={() => setEditing(null)}
+          onOpenDocument={
+            doc && editing.note && canOpen(doc)
+              ? () => {
+                  setEditing(null)
+                  setReading({ doc, at })
+                }
+              : undefined
+          }
+        />
+      </Suspense>
     )
   }
 
@@ -372,46 +377,6 @@ function Reader({
         </div>
       )}
     </article>
-  )
-}
-
-const SIZE_OPTIONS: { value: TextSize; label: string }[] = [
-  { value: "s", label: "S" },
-  { value: "m", label: "M" },
-  { value: "l", label: "L" },
-  { value: "xl", label: "XL" },
-]
-const PAGE_OPTIONS: { value: Page; label: string }[] = [
-  { value: "system", label: "Auto" },
-  { value: "light", label: "Light" },
-  { value: "paper", label: "Sepia" },
-  { value: "dark", label: "Dark" },
-]
-
-/** Text size and page colour, kept on this phone for every document and note. */
-function TypeSettings() {
-  const [prefs, update] = useReadingPrefs()
-  return (
-    <section aria-label="Text size and page" className="flex flex-col gap-3 border-y border-hairline py-3">
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-ui text-ink-2">Text size</span>
-        <SegmentedControl
-          label="Text size"
-          value={prefs.size}
-          options={SIZE_OPTIONS}
-          onChange={(size) => update({ size })}
-        />
-      </div>
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-ui text-ink-2">Page</span>
-        <SegmentedControl
-          label="Page"
-          value={prefs.page}
-          options={PAGE_OPTIONS}
-          onChange={(page) => update({ page })}
-        />
-      </div>
-    </section>
   )
 }
 

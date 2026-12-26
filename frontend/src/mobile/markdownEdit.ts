@@ -119,24 +119,3 @@ export function listBreak(text: string, start: number, end: number): Edit | null
 export function apply(text: string, edit: Edit): string {
   return text.slice(0, edit.from) + edit.insert + text.slice(edit.to)
 }
-
-const TASK = /^(\s*(?:[-*+]|\d+[.)]) \[)([ xX])\]/
-const FENCE = /^\s*(```|~~~)/
-
-/** The text with its nth task (counted as the page shows them, code blocks skipped) ticked or unticked. */
-export function toggleTask(text: string, n: number): string | null {
-  const lines = text.split("\n")
-  let fenced = false
-  let seen = 0
-  for (let i = 0; i < lines.length; i++) {
-    if (FENCE.test(lines[i])) fenced = !fenced
-    if (fenced) continue
-    const m = TASK.exec(lines[i])
-    if (!m) continue
-    if (seen++ === n) {
-      lines[i] = m[1] + (m[2] === " " ? "x" : " ") + lines[i].slice(m[1].length + 1)
-      return lines.join("\n")
-    }
-  }
-  return null
-}

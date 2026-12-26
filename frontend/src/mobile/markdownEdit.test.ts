@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { apply, type Edit, insertLink, listBreak, toggleBlock, toggleInline, toggleTask } from "./markdownEdit"
+import { apply, type Edit, insertLink, listBreak, toggleBlock, toggleInline } from "./markdownEdit"
 
 /** The text after the edit, with the selection drawn as [ and ] (a caret as |). */
 function show(text: string, edit: Edit): string {
@@ -108,18 +108,5 @@ describe("listBreak", () => {
     expect(enter("plain|")).toBeNull()
     expect(enter("-| item")).toBeNull()
     expect(listBreak("- a b", 2, 4)).toBeNull()
-  })
-})
-
-describe("toggleTask", () => {
-  const text = "- [ ] one\n```\n- [ ] in code\n```\n1. [x] two"
-
-  it("ticks the nth task the page shows, skipping code", () => {
-    expect(toggleTask(text, 0)).toBe(text.replace("- [ ] one", "- [x] one"))
-    expect(toggleTask(text, 1)).toBe(text.replace("1. [x] two", "1. [ ] two"))
-  })
-
-  it("is null past the last task", () => {
-    expect(toggleTask(text, 2)).toBeNull()
   })
 })
