@@ -79,6 +79,21 @@ def test_a_failed_or_odd_answer_is_no_answer(code):
     assert tailscale_status._run_json(cli, flag, code) is None
 
 
+# The macOS app's binary, run with no TERM or SHLVL (as the desktop app starts the backend),
+# tries to open a second GUI and prints that instead of the status.
+_GUI_UNLESS_A_SHELL = (
+    "import os, json; print(json.dumps({'BackendState': 'Running'}) if os.environ.get('TERM') "
+    "or os.environ.get('SHLVL') else 'The Tailscale GUI failed to start')"
+)
+
+
+def test_the_cli_is_asked_as_from_a_shell_when_the_app_started_without_one(monkeypatch):
+    monkeypatch.delenv("TERM", raising=False)
+    monkeypatch.delenv("SHLVL", raising=False)
+    cli, flag, code = _fake_cli(_GUI_UNLESS_A_SHELL)
+    assert tailscale_status._run_json(cli, flag, code) == {"BackendState": "Running"}
+
+
 def test_a_hung_cli_is_abandoned(monkeypatch):
     monkeypatch.setattr(tailscale_status, "_TIMEOUT_S", 0.5)
     cli, flag, code = _fake_cli("import time; time.sleep(5)")
