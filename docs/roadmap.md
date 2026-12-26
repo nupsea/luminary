@@ -108,44 +108,54 @@ exit gate cannot pass without; tracking rules are in "Bugs to 1.0" below.
 | V. Mobile | 0.20.0 | Study and what it generates, on the design system. **0.20.0 released 2026-12-04:** due counts reviews only, and unseen cards join by a daily budget (#566, I-83); the quiz backend, behind Cloud mode (#572, I-84, I-85); chapter cards pass the factuality judge, and a teach-back pass must credit something the learner said (#575); the Study landing, shelves and chapter map (#576); the token layer, its ratchet and the primitives (#568–#570, I-86); every main surface on the tokens, and a narrow window keeps only what a phone-width screen needs (#577–#606). **Moved after mobile phase 1 (decided 2026-12-04):** the Ask track (#322, #440–#443), #66, #330, and the styling lint rule; the ratchet keeps new styling debt out until then | #566, #568–#606 | Met: due counts reviews only; every surface on the tokens, guarded by the ratchet and the contrast test |
 | | 0.21.0, 0.22.x | **Mobile phase 1, one step per release.** The phone is a thin client: it runs no model, and ingest, Ask and generation stay on the desktop or server. 0.21.0: the transport (#535). **0.21.0 released 2026-12-17:** plain HTTP beyond loopback refused (#609, I-87); the compose stack on a tailnet through a Tailscale sidecar (#611); signed media links (#613, I-89); the desktop's "Reach from your phone" setting, Tailscale readiness and QR pairing (#615, #623); the phone pairs by QR and keeps its token in the keychain (#616); `make dev` answers the phone under `/api` (#624); phone test builds in CI (#619, #620); dependencies with advisories updated (#625). Paired on a Moto G over a real tailnet. **Not yet run:** a real iPhone. **0.22.1 released 2026-12-20:** the phone reads documents it has opened, images included, with no connection (#618, #650); not yet run on a real device. **0.22.2 released 2026-12-26:** notes on the phone, written, read, edited and deleted offline, reaching the server once each (#455, #653, #654, #655); a long document's contents and last place (#656); the note editor, the reader's type and page, and web links reworked after an iPhone zoomed into the editor (#668); the note bar and checklist made to work on an iPhone (#672). **0.22.3 released 2026-12-26:** the Mac app's pairing QR code (Tailscale's Mac app answered only a terminal) and a cancellable scanner (#673, #674). **Open:** the real-device pass (#657): on an iPhone, sync both ways, documents and links worked; the #672 bar and the #674 scanner are not yet retested on a phone, Android not since #662, and Checkpoint D is not measured. The draft inbox for dictated notes moved to #173 (decided 2026-12-22). **Checkpoint D** | #454, #455, #535, #653–#657, #668, #672–#674 | A phone reaches its paired desktop beyond loopback and plain HTTP is refused; a phone reads cached documents and writes notes offline; the notes reach the server on reconnect with none lost or duplicated; the cache size, a long document's first render and a large library's first sync are measured on a mid-range phone |
 | | After 0.22.2 | The Ask track and card quality moved from 0.20.0; topic notes and the draft inbox | #66, #173, #322, #330, #440–#443 | 0.20.0's open gates: follow-up retrieval moves on two documents with numbers before and after, and no suggested question gets a general-knowledge answer; Practice-panel cards pass the card-quality gate; no UI colour, size or radius outside the token layer, held by a lint rule. Topic notes: a merge that leaves a source note out of every section is refused, a summary claim no source note supports is flagged, and undoing a merge restores every original |
-| VI. Extras | After mobile phase 1 | The capture extension; Supernote notebooks from a synced folder, on a folder source; card review on mobile. **Anki import (#456) and the MCP server (#349) moved to 1.1.0 to make room for 0.22.0 (decided 2026-12-17)** | #367, #457, #458, #459, #544–#548 | Three source types round-trip from the browser to a readable document; a notebook edited on the device updates the same document, a note the user edited is never overwritten by a re-sync, and text Luminary did not take from the source is shown marked; an offline review on the phone merges without overwriting FSRS state |
-| VII. Pedagogy measured | 0.22.0 | **Decided 2026-12-17. 0.22.0 released 2026-12-19, ahead of #454 and #455:** retention at delay with a random on/off arm (#632), the chapter pretest (#634, I-91), attempt-first Ask (#636), the free-recall quiz (#637, I-92). **Open gate:** no feature's retention effect is reported yet; it needs a day's delay and 30 cards per arm. The learner's delayed, unassisted retention becomes the evidence for every study feature; then a chapter pretest, attempt-first Ask and free-recall quiz items, each judged by it (§11, `pedagogy-plan.md`). Multiple-choice quizzes stay Cloud-only | #627, #628, #629, #630 | An A/A split reads no difference and a planted difference is detected; a pretest answer changes no schedule; citations and grounding identical with attempt-first on and off; a free-recall answer that pastes the passage is refused. Each feature's retention effect reported with its sample size, and a no-go allowed |
+| VI. Extras | After mobile phase 1 | Card review on mobile; the capture extension and the watch folder; Anki import and the MCP server, back from 1.1.0 (decided 2026-12-26); Supernote notebooks from a synced folder, last (Plan to 1.0.0) | #349, #367, #456, #457, #458, #459, #544–#548 | An offline review on the phone merges without overwriting FSRS state; three source types round-trip from the browser to a readable document; an imported Anki card keeps its schedule and never counts as grounded until it is bound to a passage; the MCP server answers only over the collections the user picked and has no write tool; a notebook edited on the device updates the same document, a note the user edited is never overwritten by a re-sync, and text Luminary did not take from the source is shown marked |
+| VII. Pedagogy measured | 0.22.0 | **Decided 2026-12-17. 0.22.0 released 2026-12-19, ahead of #454 and #455:** retention at delay with a random on/off arm (#632), the chapter pretest (#634, I-91), attempt-first Ask (#636), the free-recall quiz (#637, I-92). **Open gate:** no feature's retention effect is reported yet; it needs a day's delay and 30 cards per arm. The learner's delayed, unassisted retention becomes the evidence for every study feature; then a chapter pretest, attempt-first Ask and free-recall quiz items, each judged by it (§11, `pedagogy-plan.md`). Multiple-choice quizzes stay Cloud-only. **Next on this rung: the Bloom's ladder (§11, decided 2026-12-26)** | #627, #628, #629, #630 | An A/A split reads no difference and a planted difference is detected; a pretest answer changes no schedule; citations and grounding identical with attempt-first on and off; a free-recall answer that pastes the passage is refused. Each feature's retention effect reported with its sample size, and a no-go allowed. The ladder: every card carries a level derived from its activity type; a section's next level opens only after the level below is retained at delay; its effect is read by a delayed transfer check against a no-ladder arm, a no-go allowed |
 | VIII. Models measured | 0.23.0 | Languages, the embedder, the reranker and figures, decided from measurements (§12) — **conditional** | #124, #377, #444, #445, #446 | Non-English degradation measured on the current stack first; every swap decided from its own numbers on two runs that agree, and a no-go is allowed and moves it to 1.1; at most one re-embed, through 0.17.0's rail |
 | | 1.0.0-rc → 1.0.0 | The release. **Checkpoint E** | | Zero open `bug` issues; every rung's exit gate green together, on one build; the code-quality targets met |
-| After 1.0 | 1.1.0 | Candidates. One moves onto a 0.x rung only by displacing planned work of equal size | #25, #103, #121, #137, #300, #314, #349, #411, #456, #460 | Each candidate's own done-when |
+| After 1.0 | 1.1.0 | Candidates. One moves onto a 0.x rung only by displacing planned work of equal size | #25, #103, #121, #137, #300, #314, #411, #460 | Each candidate's own done-when |
 
 **1.0.0 itself carries no new features.** Work not on a rung above is 1.1, not 1.0.
 
 **1.0.0 targets March 2027 (decided 2026-11-03).** 1.1 work moves onto a 0.x rung when it fits
 before then. The source-connector track and #348 moved to 0.18.0, so the architecture is open to
-contributors well before the release. The MCP server (#349) and Anki import (#456) went back to
-1.1.0 on 2026-12-17 to make room for the pedagogy rung (0.22.0).
+contributors well before the release. The MCP server (#349) and Anki import (#456) went to 1.1.0
+on 2026-12-17 for the pedagogy rung and came back on 2026-12-26 (Plan to 1.0.0).
 
 ### Plan to 1.0.0
 
-**Two-week iterations, each planned to about three quarters of its capacity.** The quarter left
-open takes what is filed during the iteration. The iterations are an order, not dates: the next one
-is re-planned at every tag.
+**1.0 carries the hard work users feel, in the order they gain from it; being hard moves nothing
+to 1.1 (decided 2026-12-26).** The order follows the learning loop: get material in, read and ask,
+practise, review anywhere, remember. Work bounded by calendar time rather than effort starts
+first: retention data accrues only with use, a device pass needs the devices, and a migration or a
+re-embed cannot be taken back once users have run it (`releasing.md`).
 
-| Iteration | Critical path | Beside it | Ends with |
+Each batch is planned to about three quarters of its capacity; the quarter left open takes what is
+filed meanwhile. The order is re-checked at every tag.
+
+**Settled first, because everything after builds on it.**
+
+| Order | What | Why first |
+|---|---|---|
+| 1 | One card-and-review model for #458, #456 and the Bloom's ladder (§11): a card's level from its activity type; a review that records its device, so offline reviews merge; an imported card's FSRS state and grounding (I-34, I-35) | Designed apart, these are three migrations, and every migration is one-way |
+| 2 | #211 found and fixed | Filed as a CI failure, but SQLite refuses at once only when a connection holds a read as it begins to write, which is the app's own connection handling. The phone's reviews, the extension and the MCP server each add a concurrent client |
+| 3 | #666 and #670 | Dates set outside Luminary: the iOS 27 SDK before April 2027, and the open dependency advisories |
+| 4 | #657 (Checkpoint D) | Never cut; what is left is a device pass and three measurements |
+| 5 | Daily study on the maintainer's library | 0.22.0's gate needs a day's delay and 30 cards per arm, and on 2026-12-26 the library held 47 review events. Every pedagogy claim, the ladder's included, waits on this |
+
+**Then by what users gain.**
+
+| Priority | Work | Issues | What the user gets |
 |---|---|---|---|
-| 1 | Connectors batch A (#431, #432; #430 fixed by #464); #435 begins | #211, #231 (0.17.1); the CI checks #24, #99, #355; #382; #330 run 1; #465 | 0.17.1 |
-| 2 | #435, then #434 and #433; #436 | #334; #330 run 2; the #348 spike; #440 | |
-| 3 | Connectors batch C (#437, #467, #438 with #348) | Checkpoint C's manual pass, with #162 and #231's last checks | 0.18.0, Checkpoint C |
-| 4 | #532 and #447 (done); #450, then #451; #533 (done); #453 | #441, #442; connector protocol 2 and SDK 0.2 (#541, #542) | |
-| 5 | #452; #448, #449 narrowed; #534; #535's design | #443; both connector repos on SDK 0.2 (#543) | 0.19.0 |
-| 6 | Study refresh and card quality (#566, #572, #575, #576); the design system to its Study screens | #66; #377's February re-check | |
-| 7 | The design system, surface by surface | | 0.20.0 |
-| 8 | #535, then #454, then #455, each released; Checkpoint D | | 0.21.0, 0.22.1, 0.22.2 |
-| 8b | #441–#443, #322, #330, #66; the styling lint rule; #173 | #457, #458; the folder source (#459), then Supernote (#544–#548); #444 measured | |
-| 9 | Pedagogy: #627, then #628, #629, #630 | #627's harness read on the maintainer's library as soon as it lands | 0.22.0 |
-| 10 | #445 (the one re-embed), #446, #124 | Feature freeze | 0.23.0 |
-| 11 | 1.0.0-rc and Checkpoint E | Bugs only | 1.0.0 |
+| 1 | Answers that can be trusted: the Ask track (§9), then Practice-panel cards | #440, #441, #322, #442, #443, #66; #330 | Follow-ups that retrieve the right passage, no citation to an index page, general knowledge labelled. Ask is where Luminary is judged, and these are 0.20.0 bugs |
+| 2 | Review on the phone, offline | #458 | The daily habit a phone is for; reading and notes already work offline |
+| 3 | Getting material in | #457, #367, #459, #456 | One click from the browser, a watched folder, and an Anki deck carried over with its schedule |
+| 4 | Deeper learning | the Bloom's ladder (§11), #173 | Practice that climbs from recall to application within a section; short notes merged into one |
+| 5 | Reach | #444, then #445; #349 | Non-English retrieval decided from numbers, with at most one re-embed; agents read the library, read-only |
+| 6 | Supernote | #544–#548 | Notebooks from the device's synced folder |
 
-**The critical path** is route-scope authorization (#532, done) → the mobile shell (#448, #449) → the
-mobile client (#454, #455). The 0.19.0 backend issues gate the phone: #450 the cache's change feed,
-#451 the outbox, #453 mobile review. No endpoint a phone calls lands before #532 (done). Work off
-that path runs beside it, never ahead of it.
+**The critical path** is the card-and-review model → #458 → #456 and the ladder's levels. The Ask
+track runs beside it: it changes retrieval and the answer prompts, which the card work does not.
+Work off the path runs beside it, never ahead of it.
 
 **Room for new issues.**
 
@@ -158,20 +168,21 @@ that path runs beside it, never ahead of it.
   contributor PR never holds a tag. A connector built on the published contract (#438, protocol 2
   from #541) needs no slot at all.
 - **Moved onto a rung by displacement (decided 2026-11-23).** The watch folder #459 moved from 1.1.0
-  to 0.21.0 as the folder source the Supernote connector needs. If 0.21.0 slips, page transcription
-  (#547) goes back to 1.1.0 first, then the notes mapping (#546) if #173 has slipped.
+  to 0.21.0 as the folder source the Supernote connector needs.
 - Work in progress: one batch per lane at a time, and one heavy job (an eval or a full ingest) on
   the host at a time.
 
-**If a rung slips one iteration, cut in this order.**
+**If the plan slips, cut in this order, each to 1.1.0.**
 
-1. 0.23.0's swaps (#446, #445, #124). Each allows a no-go, so a cut one is recorded as a no-go.
-2. Pedagogy #630, then #629, to 1.1.0. #627 is never cut while #628, #629 or #630 ships: without
-   it none of them can be claimed.
-3. Page transcription (#547), then the Supernote notes mapping (#546), to 1.1.0.
+1. 0.23.0's swaps (#446, #445, #124). Each allows a no-go, so a cut one is recorded as a no-go;
+   #444 is measured either way.
+2. Supernote: page transcription (#547), then the notes mapping (#546), then #544, #545 and #548.
+3. Topic notes (#173).
+4. The MCP server (#349).
+5. The ladder's Analyze level. Remember to Apply stays.
 
-**Never cut:** a checkpoint, a `bug`, or mobile reading and note capture, which is what 1.0 is
-(above).
+**Never cut:** a checkpoint, a `bug`, mobile reading and note capture (which is what 1.0 is),
+review on the phone (#458), the card-and-review migration, and #666.
 
 ### Checkpoint releases
 
@@ -1021,7 +1032,7 @@ parent:
 | 4 | #443 | One rule for general knowledge in an answer: labelled, never cited, refused for a question Luminary suggested |
 | 5 | #66 | Suggestions generated from chunk text, and dropped when retrieval cannot answer them |
 
-### 10. Capture, Supernote and mobile review; Anki import and the MCP server in 1.1.0
+### 10. Mobile review, capture, Anki import and the MCP server; Supernote last
 
 **Anki import (#456).** Export already ships: `export_service.py` writes a `.apkg` through genanki for a
 collection's deck. There is no import path. The hard part is not the file format. A Luminary card
@@ -1091,8 +1102,29 @@ beat open access. The plan is `pedagogy-plan.md`.
 | P3 | #629 | Attempt first in the reader's Ask, the answer one tap away | Replaces the keyword-triggered Socratic intent |
 | P4 | #630 | Free-recall quiz items graded against the passage | Stops the multiple-choice distractor track (`quiz.md`: the wrong option is the wall); MCQ stays Cloud-only |
 
-**What this rung displaces.** Anki import (#456) and the MCP server (#349) move to 1.1.0. Both are
-already next in the cut order, and neither touches the learner record.
+**The Bloom's ladder (decided 2026-12-26; no issue yet).** Bloom's levels exist in part:
+`bloom_level` on a card, derived from its type by `flashcard_prompts.bloom_from`; a 1.5× mastery
+weight from level 4 (`document_list_repo._BLOOM_WEIGHT`); a per-section coverage audit
+(`flashcard_audit.py`); and suggestion depth (`routers/chat_meta.py`). On the maintainer's two
+libraries (2026-12-26), 38 of 554 cards carry a level and none is at 6: unit-first cards
+(`FLASHCARD_UNIT_SELECTION`, on by default) set none, so the weight and the audit see 7% of the
+deck. The ladder makes the levels the order of Study.
+
+| Level | Activity | State |
+|---|---|---|
+| Remember | Recall cards, the chapter pretest (#628) | Shipped |
+| Understand | Teach-back, free-recall quiz items (#630) | Shipped |
+| Apply | A new problem or case from the section, technical material first | To build |
+| Analyze | Comparing two sections or documents | To build; cut first |
+| Evaluate, Create | — | Not in 1.0: no local grader passes a gate for them, and they have no source sentence to ground against (I-34, I-35) |
+
+- Every card carries a level derived from its activity type. A model never names a level and never
+  assigns one: asked for "level 5 (Evaluate)", a small model copied the register and suggested
+  questions became exam prose (CHANGELOG, "The suggested questions read like questions again").
+- A section's next level opens once the level below is retained at delay, as P1 defines it.
+- Retention at delay measures Remember only. The ladder is judged by a delayed transfer check, an
+  Apply item a day later graded by the teach-back grader, against a no-ladder arm; a no-go is
+  allowed.
 
 **Not on this rung.** The learner model's stage 1 (`learner-model-plan.md`) waits for P1, which
 supplies the measured read it needs and the comparison that would show whether it helps.
