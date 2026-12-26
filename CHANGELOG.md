@@ -6,15 +6,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.2] - 2026-12-26
+
+Mobile phase 1, step three: notes on the phone, offline, and a long document's place.
+
 ### Added
 - **Notes on the phone, online or off.** Write a note on its own or from the section you are reading, see your notes, and edit or delete them; what the phone writes offline is sent when it reconnects, once each (#455, #653, #654, #655).
 - **The phone never drops what you wrote.** An edit of a note changed or deleted on the computer meanwhile is kept as a new "Phone copy" note, a delete of a note changed meanwhile is not applied, and unsent notes outlive a revoked or forgotten pairing (#655).
 - **The phone reopens a document where you left it, and has its contents.** Contents jumps to any section, offline too, and a long book draws from the place being read instead of rendering every section first (#656).
+- **Writing a note on the phone works as in a notes app.** A note opens rendered and a checklist ticks with a tap; writing has a bar at the bottom, over the keyboard while typing, for headings, bold, italic, lists, checklists, quotes, code, links, and an undo that takes back one action at a time; a list carries on at Enter. Past 8 notes, a search finds one by its title or text (#668, #672).
+- **The phone reader has a text size and a page colour.** Four sizes, and Auto, Light, Sepia or Dark, kept on the phone; Auto follows the phone's dark mode (#668).
 - **A manual's contents page imports with its chapters.** A link to a page that lists 3 or more pages beneath its own path (`omarchy.org/manual/`) brings those pages in as one document, a heading each: one level deep, at most 100, honouring robots.txt, with the sidebar every page repeats removed. Before, only the contents page arrived, and most of its text was the list of links.
 
 ### Fixed
 - **A note written, edited or deleted on the computer reaches a phone that stays open.** The phone asked for changes only when it started or wrote, so the computer's notes waited for a restart; it now asks on return to the app and every 30 seconds while open.
+- **A document's pictures no longer show broken on the phone while they download, or offline.** An image not yet saved named the computer, which refuses a request without the phone's token; it now shows its caption until the phone holds it (#667).
+- **Editing a note no longer zooms an iPhone in.** iOS zooms into a focused field under 16px and does not zoom back; the phone's fields are 16px or more (#668).
+- **A web link opens in the phone's browser.** Followed in the app, it replaced the app, with no way back on an iPhone (#668).
+- **Android's back gesture, or the phone ending the app, no longer loses a note being written.** Back saves and closes the note; text not yet saved reopens after a restart (#668).
+- **The iPhone app targets iOS 15.0.** App Store Connect warned that 14.0 is too low (#668).
 - **A heading's permalink glyph no longer reaches the imported text.** omarchy.org's aria-hidden `#` read `Boot and login#` on 237 headings of its manual.
+
+### Security
+- **Two high-severity front-end advisories fixed.** parse5 8.1.1 (GHSA-wp8c-jm64-5g84, a denial of service on crafted HTML, which rendering an imported document parses) and es-toolkit 1.54.0 (GHSA-mc5p-3gj7-h877) (#664).
+
+### Known issues
+- **The real-device pass (#657) is not complete.** On an iPhone (TestFlight build 62), notes created and deleted on the computer reached the phone at once and after a restart, and documents, their note links and web links worked; a large manual took a while to open. The note bar did nothing there and a ticked checklist item would not untick; both are fixed after that test (#672) and not yet retested on a phone. Android was last tested before #662. Checkpoint D's measurements (storage, a long document's first render, a large library's first sync) are not taken.
+- **The phone shows no collections;** its library is one list, searchable past 8 documents.
+- **The iPhone app is built with the iOS 26 SDK.** App Store Connect asks for iOS 27's, which needs Xcode 27; no GitHub runner image has it yet (#666).
+- **No feature's retention effect is reported yet,** as in 0.22.0.
+- **Advisories with no fix to take**, as in 0.22.0: orjson, lxml-html-clean (held by justext), KaTeX, and Rust crates under Tauri; chrono (RUSTSEC-2026-0543) has no fixed release.
+- **The Windows CI worker exit** (#211, #476) still fails a run now and then; a re-run passes.
+
+### Not exercised in this release
+- The phone's conflict copy, contents and saved place ran in tests and the browser build; on an iPhone only opening documents and their links did.
+- The note bar and checklist as fixed (#672) ran in Chromium with real touch events (36 checks across notes, the reader and links) and in WKWebView on a Mac, not on a phone.
 
 ## [0.22.1] - 2026-12-20
 
