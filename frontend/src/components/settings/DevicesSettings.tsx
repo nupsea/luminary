@@ -11,6 +11,7 @@ import { Notice } from "@/components/ui/notice"
 import { Skeleton } from "@/components/ui/skeleton"
 import { apiDelete, apiGet, apiPost, detailFromError } from "@/lib/apiClient"
 import { splitDevices } from "@/lib/deviceList"
+import { unreachableReason } from "@/lib/pairingReach"
 import type { components } from "@/types/api"
 
 import { PairingQr } from "./PairingQr"
@@ -40,6 +41,9 @@ export function DevicesSettings() {
   const [confirming, setConfirming] = useState<string | null>(null)
   const [showOlder, setShowOlder] = useState(false)
   const split = data ? splitDevices(data) : null
+  const unreachable = code ? unreachableReason(code) : null
+  // No QR code and no address for a phone when the address leads to another app.
+  const server = code && !unreachable ? code.server : null
 
   const issue = useMutation({
     mutationFn: () => apiPost<PairingCode>("/devices/pairing-code"),
@@ -70,18 +74,18 @@ export function DevicesSettings() {
         </Button>
         {code && (
           <div className="flex flex-wrap items-center gap-4">
-            {code.server && <PairingQr invite={{ server: code.server, code: code.code }} />}
+            {server && <PairingQr invite={{ server, code: code.code }} />}
             {/* The labels are the phone app's field names, so what to type where is plain. */}
             <div className="flex flex-col gap-2">
-              {code.server && (
+              {server && (
                 <p className="text-caption text-ink-2">
                   On the phone, tap Scan the code and point it here, or type these two.
                 </p>
               )}
-              {code.server && (
+              {server && (
                 <div>
                   <p className="text-caption text-ink-2">Server address</p>
-                  <p className="select-all font-mono text-ui text-ink-1">{code.server}</p>
+                  <p className="select-all font-mono text-ui text-ink-1">{server}</p>
                 </div>
               )}
               <div>
@@ -91,6 +95,7 @@ export function DevicesSettings() {
               <p className="text-caption text-ink-2">
                 Use it before {new Date(code.expires_at).toLocaleTimeString()}. It works once.
               </p>
+              {unreachable && <Notice tone="caution">No QR code for a phone: {unreachable}</Notice>}
               {!code.server && (
                 <Notice tone="caution">
                   No QR code for a phone yet: turn on Reach from your phone above, then Show a new code.

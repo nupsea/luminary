@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -36,8 +37,11 @@ class TailscaleState:
     name: str | None
     # Whether the tailnet issues HTTPS certificates; without them `tailscale serve` has none.
     https_ready: bool
-    # Whether `tailscale serve` forwards to the given port.
-    serving: bool
+    # Whether `tailscale serve` forwards to the given port; None when its config could not be read.
+    serving: bool | None
+    # The loopback ports `tailscale serve` forwards to: another app on this computer may hold the
+    # address, and then a phone given it reaches that app, not this one.
+    serve_ports: tuple[int, ...] = ()
 
 
 def _cli() -> str | None:
@@ -68,10 +72,19 @@ def _run_json(cli: str, *args: str) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
+# A proxy target on this computer. The port is matched whole: 5769 is not 57699.
+_LOOPBACK_TARGET = re.compile(r"(?:127\.0\.0\.1|localhost):(\d+)(?!\d)")
+
+
+def served_ports(serve_config: dict) -> tuple[int, ...]:
+    """The loopback ports a `tailscale serve status --json` config proxies to, in order."""
+    found = (int(p) for p in _LOOPBACK_TARGET.findall(json.dumps(serve_config)))
+    return tuple(dict.fromkeys(found))
+
+
 def forwards_to(serve_config: dict, port: int) -> bool:
     """Whether a `tailscale serve status --json` config proxies anywhere to this port."""
-    text = json.dumps(serve_config)
-    return any(f"{host}:{port}" in text for host in ("127.0.0.1", "localhost"))
+    return port in served_ports(serve_config)
 
 
 def read_state(
@@ -81,10 +94,17 @@ def read_state(
     if not status or status.get("BackendState") != "Running":
         return None
     name = str((status.get("Self") or {}).get("DNSName") or "").rstrip(".").lower()
+    if port is None:
+        serving: bool | None = False
+    elif serve_config is None:
+        serving = None  # the CLI answered `status` but not `serve status`: unknown, not off
+    else:
+        serving = forwards_to(serve_config, port)
     return TailscaleState(
         name=name if name.endswith(".ts.net") else None,
         https_ready=bool(status.get("CertDomains")),
-        serving=port is not None and serve_config is not None and forwards_to(serve_config, port),
+        serving=serving,
+        serve_ports=served_ports(serve_config) if serve_config else (),
     )
 
 

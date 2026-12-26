@@ -26,6 +26,13 @@ class PairingCodeResponse(BaseModel):
     expires_at: datetime
     # The https address a phone pairs with, for the QR code; None until one is set.
     server: str | None = None
+    # Whether Tailscale forwards that address to this app. False: a phone given it reaches
+    # nothing, or another app on this computer, which refuses a code it never issued.
+    # None: Tailscale could not be asked, as in a container with a sidecar.
+    serving: bool | None = None
+    # The port this app answers on, and the ports Tailscale forwards to instead.
+    port: int | None = None
+    serve_ports: list[int] = Field(default_factory=list)
 
 
 class RemoteAccessResponse(BaseModel):
@@ -82,15 +89,29 @@ def _to_response(device: DeviceModel) -> DeviceResponse:
 
 
 @router.post("/pairing-code", response_model=PairingCodeResponse)
-async def create_pairing_code() -> PairingCodeResponse:
+async def create_pairing_code(request: Request) -> PairingCodeResponse:
     code, expires_at = device_service.issue_pairing_code()
     server = remote_access.phone_server()
-    return PairingCodeResponse(code=code, expires_at=expires_at, server=server)
+    response = PairingCodeResponse(code=code, expires_at=expires_at, server=server)
+    if server is None:
+        return response
+    # The code lives in this process only, so the address must lead here (phone-testing.md).
+    port = _request_port(request)
+    tailscale = await tailscale_status.probe(port)
+    if tailscale is not None:
+        response.serving = tailscale.serving
+        response.port = port
+        response.serve_ports = list(tailscale.serve_ports)
+    return response
+
+
+def _request_port(request: Request) -> int | None:
+    server = request.scope.get("server")
+    return server[1] if server else None
 
 
 async def _remote_response(request: Request) -> RemoteAccessResponse:
-    server = request.scope.get("server")
-    port = server[1] if server else None
+    port = _request_port(request)
     tailscale = await tailscale_status.probe(port)
     return RemoteAccessResponse(
         host=remote_access.phone_host(),

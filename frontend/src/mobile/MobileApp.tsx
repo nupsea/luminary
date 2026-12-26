@@ -9,6 +9,7 @@ import { cancelScan, forgetPairing, loadPairing, savePairing, scanInvite } from 
 import { Library } from "./Reading"
 import { ScanView } from "./ScanView"
 import { type Pairing, pairWith, parseServer, serveFrom } from "./server"
+import { isUnreachable } from "./sync"
 
 type State =
   | { kind: "loading" }
@@ -54,7 +55,12 @@ export function MobileApp() {
       serveFrom(pairing)
       setState({ kind: "paired", pairing })
     } catch (err) {
-      setState({ kind: "unpaired", error: detailFromError(err, "Pairing failed.").message })
+      // A request that got no answer: the phone shows only "Load failed" or "Failed to fetch".
+      const error = isUnreachable(err)
+        ? `Could not reach ${server.origin}. Check that Tailscale is on and connected on this phone, ` +
+          "and that the computer showing the code runs tailscale serve."
+        : detailFromError(err, "Pairing failed.").message
+      setState({ kind: "unpaired", error })
     }
   }
 

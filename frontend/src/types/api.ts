@@ -11115,6 +11115,12 @@ export interface components {
             expires_at: string;
             /** Server */
             server?: string | null;
+            /** Serving */
+            serving?: boolean | null;
+            /** Port */
+            port?: number | null;
+            /** Serve Ports */
+            serve_ports?: number[];
         };
         /** PatchDocumentRequest */
         PatchDocumentRequest: {
