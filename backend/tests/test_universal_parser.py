@@ -520,3 +520,28 @@ def test_markdown_headings_inside_code_fences_are_code(tmp_path):
         ("Borrowing", 2),
     ]
     assert "# load the data" in result.sections[0].text
+
+
+def test_a_title_underlined_with_tildes_is_not_a_code_block(tmp_path):
+    """An unclosed `~~~` line counted as a fence, so the title above Chapter I became content."""
+    text = textwrap.dedent("""\
+        THE VOYAGE
+        ~~~~~~~~~~
+
+        CHAPTER I.
+        THE STARTING POINT
+
+        This is the first chapter body. It has some text.
+
+        CHAPTER II.
+        THE SECOND LEG
+
+        This is the second chapter body. It also has text.
+    """)
+    f = tmp_path / "book.txt"
+    f.write_text(text)
+
+    result = up.parse(f, "txt")
+
+    assert len(result.sections) == 2
+    assert result.sections[0].heading.startswith("CHAPTER I.")
