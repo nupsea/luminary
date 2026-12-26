@@ -358,11 +358,12 @@
     font-size: 1rem;
   }
   .lum-phone .lum-phone-note-title {
-    font: 600 1.375rem / 1.3 var(--font-sans);
+    font: 600 calc(var(--phone-text, 1.125rem) * 1.25) / 1.3 var(--font-sans);
     color: hsl(var(--lum-ink-1));
   }
+  /* The reader's text size (Aa), so a note reads at the size its documents do; never under 16px. */
   .lum-phone .lum-phone-editor {
-    font: 400 1.0625rem / 1.6 var(--font-sans);
+    font: 400 var(--phone-text, 1.125rem) / 1.6 var(--font-sans);
   }
   /* While scanning, the camera is drawn behind the page, so only the scan view shows. */
   html.lum-scanning,

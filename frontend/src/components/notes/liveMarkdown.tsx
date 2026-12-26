@@ -12,7 +12,7 @@
 import { useState } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { syntaxTree } from "@codemirror/language"
-import { Prec, StateField, type EditorState, type Extension, type Range } from "@codemirror/state"
+import { Prec, StateEffect, StateField, type EditorState, type Extension, type Range } from "@codemirror/state"
 import { Decoration, EditorView, WidgetType, keymap, type DecorationSet } from "@codemirror/view"
 import katex from "katex"
 import { Check, ChevronDown, ChevronUp, Copy, Highlighter, Pencil, PenTool, Trash2 } from "lucide-react"
@@ -137,7 +137,27 @@ export interface LiveMarkdownOptions {
   onAnnotateImage?: (target: AnnotationTarget) => void
   /** Handler to open a linked note when clicked. */
   onNoteLinkClick?: (noteId: string) => void
+  /**
+   * Source shows only while the editor has the focus: an unfocused note is all rendered, where
+   * otherwise the line the caret was left on keeps its markers. For a surface that is read
+   * as often as written, the phone's.
+   */
+  revealOnFocusOnly?: boolean
+  /** The move, edit, copy and delete tools over a rendered block, shown on hover (default on). */
+  blockTools?: boolean
 }
+
+/** The editor gained (true) or lost the focus; a view sends it, and a test may. */
+export const setFocused = StateEffect.define<boolean>()
+
+/** Whether the editor has the focus, for `revealOnFocusOnly`; a new view has not. */
+const focusedField = StateField.define<boolean>({
+  create: () => false,
+  update(value, tr) {
+    for (const effect of tr.effects) if (effect.is(setFocused)) value = effect.value
+    return value
+  },
+})
 
 class NoteLinkWidget extends WidgetType {
   readonly id: string
@@ -240,6 +260,7 @@ function RenderedBlockContent({
   delimited,
   view,
   host,
+  tools,
   onEditDiagram,
   onAnnotateImage,
   onNoteLinkClick,
@@ -248,6 +269,7 @@ function RenderedBlockContent({
   delimited: boolean
   view: EditorView
   host: HTMLElement
+  tools: boolean
   onEditDiagram?: (diagram: ExcalidrawNoteDiagramRef) => void
   onAnnotateImage?: (target: AnnotationTarget) => void
   onNoteLinkClick?: (noteId: string) => void
@@ -334,7 +356,7 @@ function RenderedBlockContent({
         isSelected && "ring-2 ring-focus ring-offset-2 ring-offset-canvas",
       )}
     >
-      <div
+      {tools && <div
         className={cn(
           "not-prose absolute -top-3 right-2 z-20 flex items-center gap-0.5 rounded-md border border-hairline bg-raised/95 px-1 py-0.5 shadow-sm backdrop-blur-sm transition-opacity duration-150",
           isSelected ? "opacity-100" : "opacity-0 focus-within:opacity-100 group-hover/md-block:opacity-100",
@@ -363,7 +385,7 @@ function RenderedBlockContent({
         <IconButton label="Delete block" tooltip={false} title="Delete block" onClick={handleDelete} className={cn(BLOCK_TOOL, "hover:text-danger")}>
           <Trash2 />
         </IconButton>
-      </div>
+      </div>}
 
       <MarkdownRenderer
         reading={false}
@@ -382,7 +404,7 @@ function RenderedBlockContent({
             : undefined
         }
         onAnnotateImage={onAnnotateImage && annotateImage}
-        onSetImageSize={(src, size) => {
+        onSetImageSize={tools ? (src, size) => {
           const blockPos = view.posAtDOM(host)
           const startLine = view.state.doc.lineAt(blockPos)
           const lineCount = source.split("\n").length
@@ -392,7 +414,7 @@ function RenderedBlockContent({
             view.dispatch({ changes: { from: startLine.from, to: lastLine.to, insert: newBlockText } })
             view.focus()
           }
-        }}
+        } : undefined}
       >
         {source}
       </MarkdownRenderer>
@@ -440,7 +462,10 @@ class RenderedBlock extends WidgetType {
         delimited={this.delimited}
         view={view}
         host={host}
-        {...this.options}
+        tools={this.options.blockTools !== false}
+        onEditDiagram={this.options.onEditDiagram}
+        onAnnotateImage={this.options.onAnnotateImage}
+        onNoteLinkClick={this.options.onNoteLinkClick}
       />,
     )
     // The renderer paints after this returns, and an image finishes later
@@ -557,7 +582,10 @@ class RenderedBlock extends WidgetType {
           delimited={this.delimited}
           view={view}
           host={dom}
-          {...this.options}
+          tools={this.options.blockTools !== false}
+          onEditDiagram={this.options.onEditDiagram}
+          onAnnotateImage={this.options.onAnnotateImage}
+          onNoteLinkClick={this.options.onNoteLinkClick}
         />,
       )
       return true
@@ -670,7 +698,7 @@ function blockRange(state: EditorState, from: number, to: number): TextRange {
 }
 
 function decorate(state: EditorState, options: LiveMarkdownOptions): DecorationSet {
-  const selection = state.selection.ranges
+  const selection = options.revealOnFocusOnly && !state.field(focusedField, false) ? [] : state.selection.ranges
   const marks: Range<Decoration>[] = []
   const rendered: TextRange[] = []
 
@@ -1252,7 +1280,8 @@ export function liveField(options: LiveMarkdownOptions) {
   return StateField.define<DecorationSet>({
     create: (state) => decorate(state, options),
     update(value, tr) {
-      if (!tr.docChanged && tr.state.selection.eq(tr.startState.selection)) return value
+      const refocused = tr.effects.some((effect) => effect.is(setFocused))
+      if (!tr.docChanged && !refocused && tr.state.selection.eq(tr.startState.selection)) return value
       return decorate(tr.state, options)
     },
     provide: (field) => EditorView.decorations.from(field),
@@ -1262,6 +1291,10 @@ export function liveField(options: LiveMarkdownOptions) {
 export function liveMarkdown(options: LiveMarkdownOptions = {}): Extension {
   const field = liveField(options)
   return [
+    // Before the field, which reads it.
+    options.revealOnFocusOnly
+      ? [focusedField, EditorView.focusChangeEffect.of((_state, focusing) => setFocused.of(focusing))]
+      : [],
     field,
     Prec.high(
       keymap.of([

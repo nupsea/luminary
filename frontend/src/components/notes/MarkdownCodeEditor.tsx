@@ -16,7 +16,7 @@ import {
   searchKeymap,
   searchPanelOpen,
 } from "@codemirror/search"
-import { HighlightStyle, syntaxHighlighting } from "@codemirror/language"
+import { syntaxHighlighting } from "@codemirror/language"
 import {
   deleteMarkupBackward,
   insertNewlineContinueMarkup,
@@ -24,7 +24,6 @@ import {
   markdownLanguage,
 } from "@codemirror/lang-markdown"
 import { languages } from "@codemirror/language-data"
-import { tags as t } from "@lezer/highlight"
 import {
   dedentMarkdownSpec,
   indentMarkdownSpec,
@@ -48,6 +47,7 @@ import {
   type NoteLinkCompletionConfig,
 } from "./noteLinkCompletion"
 import { liveMarkdown } from "./liveMarkdown"
+import { mdHighlight } from "./markdownHighlight"
 import { mathSource } from "./mathSource"
 import { clipboardToMarkdown } from "./pasteMarkdown"
 import { type AnnotationTarget, type ExcalidrawNoteDiagramRef } from "@/lib/noteDiagrams"
@@ -223,23 +223,6 @@ const editorTheme = EditorView.theme({
     whiteSpace: "pre-wrap",
   },
 })
-
-const mdHighlight = HighlightStyle.define([
-  { tag: t.heading1, fontSize: "1.45em", fontWeight: "700" },
-  { tag: t.heading2, fontSize: "1.25em", fontWeight: "600" },
-  { tag: t.heading3, fontSize: "1.12em", fontWeight: "600" },
-  { tag: t.heading, fontWeight: "600" },
-  { tag: t.strong, fontWeight: "700" },
-  { tag: t.emphasis, fontStyle: "italic" },
-  { tag: t.strikethrough, textDecoration: "line-through" },
-  { tag: t.link, color: "hsl(var(--primary))" },
-  { tag: t.url, color: "hsl(var(--primary))", textDecoration: "underline" },
-  { tag: t.monospace, color: "hsl(var(--primary))", fontFamily: "var(--font-mono)", fontSize: "0.92em" },
-  { tag: t.quote, color: "hsl(var(--muted-foreground))", fontStyle: "italic" },
-  { tag: t.meta, color: "hsl(var(--muted-foreground))" },
-  { tag: t.processingInstruction, color: "hsl(var(--muted-foreground))" },
-  { tag: t.labelName, color: "hsl(var(--primary))" },
-])
 
 function extractImageFromHtml(html: string): File | null {
   if (!html) return null

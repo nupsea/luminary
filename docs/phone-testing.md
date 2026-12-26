@@ -133,7 +133,7 @@ app, with the step that fixes each.
 | 27 | **New note**, tap the title and then the text | The page does not zoom; the formatting bar sits above the keyboard, and stays at the bottom with the keyboard down |
 | 28 | Type `- milk`, Enter, `eggs`, Enter, Enter | The second line starts `- `; the third ends the list |
 | 29 | Select a word, **Bold**, **Italic**, then **Undo** twice | `**word**`, then `***word***`, with the keyboard up; each Undo takes back one step, never the typing |
-| 30 | Make a checklist, back, open the note again, tap an item | It opens rendered; a tap ticks the item and a second tap unticks it, and **Save** sends it |
+| 30 | Make a checklist, back, open the note again, tap an item | It opens rendered with the keyboard down; a tap ticks the item and a second tap unticks it, and **Save** sends it |
 | 31 | Reading: the **Aa** button, pick XL and Sepia; open another document | Larger serif text on a sepia page, kept for every document |
 | 32 | A web link in a document or note | It opens in the phone's browser; back in Luminary, the page is where it was |
 | 33 | Android: type in a note, then the system back gesture; again from a document | The note is saved and the list shows; from a document, back returns to the library. The app closes only from the library |
@@ -141,5 +141,6 @@ app, with the step that fixes each.
 | 35 | With more than 8 notes, type a word from one note's text into **Find a note** | Only notes whose title or text holds it are listed |
 | 36 | Unpaired: **Scan the code**, then **Cancel**; again, then Android's back | Each returns to the pairing screen with no error; the camera has stopped |
 | 37 | Desktop app: Settings > Devices with Tailscale running | It offers this computer's Tailscale name with **Turn on**, and Pair a device then shows a QR code |
+| 38 | Open a note with a heading, **bold** text and a link; tap a word on one line, then **Hide the keyboard**; then tap the link | The tapped line shows its `#` or `**` while the others stay rendered, and the keyboard's suggestions work; hidden, all is rendered again; the link opens in the phone's browser without raising the keyboard |
 
 Report each row's result, the text of any unexpected error, and the phone model and OS version.
