@@ -136,7 +136,7 @@ runs no model: Ask, cards and ingestion stay on the computer.
 |---|---|---|
 | The phone app | TestFlight, by invite: not in the App Store yet | The APK from CI: not on Google Play yet |
 | Tailscale | [App Store](https://apps.apple.com/app/tailscale/id1470499037) | [Google Play](https://play.google.com/store/apps/details?id=com.tailscale.ipn) |
-| The computer | Luminary 0.22.2 or later, and [Tailscale](https://tailscale.com/download), both signed in to the same Tailscale account as the phone | same |
+| The computer | Luminary 0.22.3 or later, and [Tailscale](https://tailscale.com/download), both signed in to the same Tailscale account as the phone | same |
 
 ### 1. Tailscale, once
 
