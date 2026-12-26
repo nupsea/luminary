@@ -166,13 +166,22 @@ async def install_from_folder(folder: Path, *, locked: bool = False) -> Installe
 
 # Where uv keeps its cache, settings and Pythons, beside what a connector run gets.
 _UV_HOME_KEYS = ("XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "APPDATA", "LOCALAPPDATA")
+# What a Windows sdist build needs to find a shell and MSVC (vswhere reads ProgramFiles(x86)).
+# Not SSH_AUTH_SOCK or GIT_*: they would hand a build script the user's SSH agent and git
+# credentials, so a git+ssh dependency is refused; pin it to an https URL or a wheel (#648).
+_BUILD_KEYS = (
+    "PATHEXT", "COMSPEC", "SYSTEMDRIVE", "WINDIR",
+    "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "ProgramData",
+)  # fmt: skip
 
 
 def _install_env(env: Path) -> dict[str, str]:
     """A dependency built from an sdist runs its build script with this environment, so it gets
-    what a connector run gets plus uv's own settings, never the backend's keys (#560)."""
+    what a connector run gets plus uv's and the platform's build settings, never the backend's
+    keys (#560)."""
     uv_own = {k: v for k, v in os.environ.items() if k.startswith("UV_") or k in _UV_HOME_KEYS}
-    return child_env() | uv_own | {"UV_PROJECT_ENVIRONMENT": str(env)}
+    build = {k: os.environ[k] for k in _BUILD_KEYS if k in os.environ}
+    return child_env() | uv_own | build | {"UV_PROJECT_ENVIRONMENT": str(env)}
 
 
 async def _uv_sync(uv: str, folder: Path, env: Path, *, locked: bool) -> None:
