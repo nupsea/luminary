@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -36,8 +37,15 @@ class TailscaleState:
     name: str | None
     # Whether the tailnet issues HTTPS certificates; without them `tailscale serve` has none.
     https_ready: bool
-    # Whether `tailscale serve` forwards to the given port.
-    serving: bool
+    # Whether `tailscale serve` forwards to the given port; None when its config could not be read.
+    serving: bool | None
+    # The loopback ports `tailscale serve` forwards to: another app on this computer may hold the
+    # address, and then a phone given it reaches that app, not this one.
+    serve_ports: tuple[int, ...] = ()
+    # The https address that forwards to the given port, with its port unless it is 443. Two
+    # apps on one computer share the ts.net name, each on its own port (`make luminary
+    # TAILSCALE=1` serves on 8443 beside the desktop app's 443).
+    address: str | None = None
 
 
 def _cli() -> str | None:
@@ -68,10 +76,39 @@ def _run_json(cli: str, *args: str) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
+# A proxy target on this computer. The port is matched whole: 5769 is not 57699.
+_LOOPBACK_TARGET = re.compile(r"(?:127\.0\.0\.1|localhost):(\d+)(?!\d)")
+
+
+def served_ports(serve_config: dict) -> tuple[int, ...]:
+    """The loopback ports a `tailscale serve status --json` config proxies to, in order."""
+    found = (int(p) for p in _LOOPBACK_TARGET.findall(json.dumps(serve_config)))
+    return tuple(dict.fromkeys(found))
+
+
+def _proxies_to(entry: dict | None, port: int) -> bool:
+    """Whether one web listener's handlers proxy to this loopback port."""
+    handlers = (entry or {}).get("Handlers") or {}
+    targets = (str((h or {}).get("Proxy") or "") for h in handlers.values())
+    return any(int(p) == port for t in targets for p in _LOOPBACK_TARGET.findall(t))
+
+
+def served_address(serve_config: dict, port: int) -> str | None:
+    """The https address whose `tailscale serve` handler proxies to this port; 443 first."""
+    found = []
+    for listener, entry in (serve_config.get("Web") or {}).items():
+        host, _, https_port = str(listener).rpartition(":")
+        if host and https_port.isdigit() and _proxies_to(entry, port):
+            found.append((int(https_port) != 443, int(https_port), host.lower()))
+    if not found:
+        return None
+    _, https_port, host = min(found)
+    return f"https://{host}" if https_port == 443 else f"https://{host}:{https_port}"
+
+
 def forwards_to(serve_config: dict, port: int) -> bool:
     """Whether a `tailscale serve status --json` config proxies anywhere to this port."""
-    text = json.dumps(serve_config)
-    return any(f"{host}:{port}" in text for host in ("127.0.0.1", "localhost"))
+    return port in served_ports(serve_config)
 
 
 def read_state(
@@ -84,8 +121,18 @@ def read_state(
     return TailscaleState(
         name=name if name.endswith(".ts.net") else None,
         https_ready=bool(status.get("CertDomains")),
-        serving=port is not None and serve_config is not None and forwards_to(serve_config, port),
+        serving=_serving(serve_config, port),
+        serve_ports=served_ports(serve_config) if serve_config else (),
+        address=served_address(serve_config, port) if serve_config and port is not None else None,
     )
+
+
+def _serving(serve_config: dict | None, port: int | None) -> bool | None:
+    if port is None:
+        return False
+    if serve_config is None:
+        return None  # the CLI answered `status` but not `serve status`: unknown, not off
+    return forwards_to(serve_config, port)
 
 
 def _probe(port: int | None) -> TailscaleState | None:

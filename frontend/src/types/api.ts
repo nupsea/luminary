@@ -11115,6 +11115,12 @@ export interface components {
             expires_at: string;
             /** Server */
             server?: string | null;
+            /** Serving */
+            serving?: boolean | null;
+            /** Port */
+            port?: number | null;
+            /** Serve Ports */
+            serve_ports?: number[];
         };
         /** PatchDocumentRequest */
         PatchDocumentRequest: {
@@ -11765,6 +11771,8 @@ export interface components {
             https_ready?: boolean | null;
             /** Serving */
             serving?: boolean | null;
+            /** Serve Ports */
+            serve_ports?: number[];
         };
         /** RemoteAccessUpdate */
         RemoteAccessUpdate: {

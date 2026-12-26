@@ -9,6 +9,7 @@ declares a device scope, so a paired device cannot mint codes or revoke its peer
 """
 
 from datetime import datetime
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
@@ -26,6 +27,13 @@ class PairingCodeResponse(BaseModel):
     expires_at: datetime
     # The https address a phone pairs with, for the QR code; None until one is set.
     server: str | None = None
+    # Whether Tailscale forwards that address to this app. False: a phone given it reaches
+    # nothing, or another app on this computer, which refuses a code it never issued.
+    # None: Tailscale could not be asked, as in a container with a sidecar.
+    serving: bool | None = None
+    # The port this app answers on, and the ports Tailscale forwards to instead.
+    port: int | None = None
+    serve_ports: list[int] = Field(default_factory=list)
 
 
 class RemoteAccessResponse(BaseModel):
@@ -44,6 +52,8 @@ class RemoteAccessResponse(BaseModel):
     https_ready: bool | None = None
     # Whether `tailscale serve` already forwards to `port`.
     serving: bool | None = None
+    # The ports `tailscale serve` forwards to; one that is not `port` belongs to another app.
+    serve_ports: list[int] = Field(default_factory=list)
 
 
 class RemoteAccessUpdate(BaseModel):
@@ -82,24 +92,55 @@ def _to_response(device: DeviceModel) -> DeviceResponse:
 
 
 @router.post("/pairing-code", response_model=PairingCodeResponse)
-async def create_pairing_code() -> PairingCodeResponse:
+async def create_pairing_code(request: Request) -> PairingCodeResponse:
     code, expires_at = device_service.issue_pairing_code()
-    server = remote_access.phone_server()
-    return PairingCodeResponse(code=code, expires_at=expires_at, server=server)
+    response = PairingCodeResponse(
+        code=code, expires_at=expires_at, server=remote_access.phone_server()
+    )
+    if response.server is None:
+        return response
+    # The code lives in this process only, so the address must lead here (phone-testing.md).
+    port = _request_port(request)
+    tailscale = await tailscale_status.probe(port)
+    if tailscale is not None:
+        response.server = _address_here(response.server, tailscale)
+        response.serving = tailscale.serving
+        response.port = port
+        response.serve_ports = list(tailscale.serve_ports)
+    return response
+
+
+def _request_port(request: Request) -> int | None:
+    server = request.scope.get("server")
+    return server[1] if server else None
+
+
+def _address_here(
+    server: str | None, tailscale: tailscale_status.TailscaleState | None
+) -> str | None:
+    """The phone's address with the port Tailscale serves this app on, such as :8443.
+
+    Only for the name this server answers to: an address on another name would be refused
+    by the host check (`HostGuard`), so the configured one stands and Settings says why.
+    """
+    if server is None or tailscale is None or tailscale.address is None:
+        return server
+    same_name = urlsplit(tailscale.address).hostname == urlsplit(server).hostname
+    return tailscale.address if same_name else server
 
 
 async def _remote_response(request: Request) -> RemoteAccessResponse:
-    server = request.scope.get("server")
-    port = server[1] if server else None
+    port = _request_port(request)
     tailscale = await tailscale_status.probe(port)
     return RemoteAccessResponse(
         host=remote_access.phone_host(),
-        server=remote_access.phone_server(),
+        server=_address_here(remote_access.phone_server(), tailscale),
         from_environment=sorted(remote_access.remote_hosts() - {remote_access.phone_host()}),
         port=port,
         tailscale_name=tailscale.name if tailscale else None,
         https_ready=tailscale.https_ready if tailscale else None,
         serving=tailscale.serving if tailscale else None,
+        serve_ports=list(tailscale.serve_ports) if tailscale else [],
     )
 
 
