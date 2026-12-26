@@ -10,23 +10,40 @@ export interface Edit {
 export type Inline = "bold" | "italic" | "code"
 export type Block = "heading" | "bullet" | "numbered" | "task" | "quote"
 
-const MARK: Record<Inline, string> = { bold: "**", italic: "*", code: "`" }
+const MARK: Record<Inline, string> = { bold: "*", italic: "*", code: "`" }
+const WIDTH: Record<Inline, number> = { bold: 2, italic: 1, code: 1 }
 
 // Any one prefix a line can carry; a new block kind replaces it rather than stacking.
 export const PREFIX = /^(\s*)(#{1,6} |[-*+] \[[ xX]\] |[-*+] |\d+[.)] |> )?/
 
+function runOf(text: string, from: number, step: 1 | -1, ch: string): number {
+  let n = 0
+  while (text[from + n * step] === ch) n++
+  return n
+}
+
+// A run of asterisks around the text: 1 or 3 is italic, 2 or 3 is bold.
+function marked(kind: Inline, run: number): boolean {
+  if (kind === "bold") return run >= 2
+  if (kind === "italic") return run % 2 === 1
+  return run >= 1
+}
+
 /** Wraps the selection in the marker, or unwraps it when the marker is already there. */
 export function toggleInline(text: string, start: number, end: number, kind: Inline): Edit {
-  const mark = MARK[kind]
-  const n = mark.length
+  const ch = MARK[kind]
+  const n = WIDTH[kind]
   const selected = text.slice(start, end)
-  if (text.slice(start - n, start) === mark && text.slice(end, end + n) === mark) {
+  const outside = Math.min(runOf(text, start - 1, -1, ch), runOf(text, end, 1, ch))
+  if (marked(kind, outside)) {
     return { from: start - n, to: end + n, insert: selected, selStart: start - n, selEnd: end - n }
   }
-  if (selected.length >= 2 * n && selected.startsWith(mark) && selected.endsWith(mark)) {
+  const inside = Math.min(runOf(selected, 0, 1, ch), runOf(selected, selected.length - 1, -1, ch))
+  if (selected.length > 2 * inside && marked(kind, inside)) {
     const inner = selected.slice(n, -n)
     return { from: start, to: end, insert: inner, selStart: start, selEnd: start + inner.length }
   }
+  const mark = ch.repeat(n)
   return { from: start, to: end, insert: mark + selected + mark, selStart: start + n, selEnd: end + n }
 }
 
