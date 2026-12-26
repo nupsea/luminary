@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -21,6 +22,12 @@ _KNOWN_CLIS = (
 )
 # A local CLI answers in well under a second; a hung daemon must not hold the page.
 _TIMEOUT_S = 3
+
+
+def _cli_env() -> dict[str, str]:
+    """This process's environment with a TERM: the macOS app's binary runs as the CLI only when
+    it sees TERM or SHLVL, and the desktop app starts the backend with neither."""
+    return {"TERM": "dumb", **os.environ}
 
 
 @dataclass(frozen=True)
@@ -43,7 +50,12 @@ def _cli() -> str | None:
 def _run_json(cli: str, *args: str) -> dict | None:
     try:
         done = subprocess.run(  # noqa: S603 -- fixed argv, no request data
-            [cli, *args, "--json"], capture_output=True, text=True, timeout=_TIMEOUT_S, check=False
+            [cli, *args, "--json"],
+            capture_output=True,
+            text=True,
+            timeout=_TIMEOUT_S,
+            check=False,
+            env=_cli_env(),
         )
     except (OSError, subprocess.SubprocessError):
         return None
