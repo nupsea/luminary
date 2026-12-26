@@ -27,4 +27,12 @@ describe("ChapterPracticeSetup", () => {
     expect(html).toContain("Recall")
     expect(html).toContain("Explain it")
   })
+
+  it("takes no start while the quiz is starting", () => {
+    // A practice run started then won over the quiz, which kept building with nobody to see it.
+    const html = renderToStaticMarkup(
+      <ChapterPracticeSetup chapter={chapter} starting="quiz" onStart={() => {}} />,
+    )
+    expect(html.match(/<button[^>]*disabled/g)).toHaveLength(2)
+  })
 })

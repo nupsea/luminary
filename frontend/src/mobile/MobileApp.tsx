@@ -5,8 +5,9 @@ import { Input } from "@/components/ui/input"
 import { detailFromError } from "@/lib/apiClient"
 import type { PairingInvite } from "@/lib/pairingQr"
 
-import { forgetPairing, loadPairing, savePairing, scanInvite } from "./native"
+import { cancelScan, forgetPairing, loadPairing, savePairing, scanInvite } from "./native"
 import { Library } from "./Reading"
+import { ScanView } from "./ScanView"
 import { type Pairing, pairWith, parseServer, serveFrom } from "./server"
 
 type State =
@@ -93,19 +94,24 @@ function PairForm({
   const [server, setServer] = useState("")
   const [code, setCode] = useState("")
   const [name, setName] = useState("Phone")
+  const [scanning, setScanning] = useState(false)
 
   async function scanCode() {
+    setScanning(true)
     try {
       const invite = await scanInvite()
-      if ("error" in invite) onError(invite.error)
-      else onPair(invite, name)
+      if (invite && "error" in invite) onError(invite.error)
+      else if (invite) onPair(invite, name)
     } catch (err) {
       onError(`The camera could not scan: ${String(err)}`)
+    } finally {
+      setScanning(false)
     }
   }
 
   return (
     <section className="flex flex-col gap-3">
+      {scanning && <ScanView onCancel={() => void cancelScan()} />}
       <p className="text-sm text-muted-foreground">
         On your computer, open Settings &gt; Devices and choose Pair a device. Then scan the QR
         code it shows.

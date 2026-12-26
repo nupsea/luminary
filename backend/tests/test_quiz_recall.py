@@ -124,8 +124,13 @@ async def all_on(library):  # noqa: F811
     await _draw(library)
 
 
-async def _recall_quiz(library, count=2):  # noqa: F811
-    body = {"document_id": library["doc"].id, "question_kinds": "recall", "question_count": count}
+async def _recall_quiz(library, count=2, mode="practice"):  # noqa: F811
+    body = {
+        "document_id": library["doc"].id,
+        "question_kinds": "recall",
+        "question_count": count,
+        "mode": mode,
+    }
     resp = await _call("POST", "/study/quizzes", json=body)
     assert resp.status_code == 201, resp.text
     await _settle()
@@ -211,6 +216,30 @@ async def test_the_grader_reads_only_the_learners_own_words(
     assert shown["answer"]["grading"]["credited"] == "It is careful with each case."
     # Revealed in practice: the answer and its quote.
     assert len(shown["options"]) == 1 and shown["options"][0]["quote"]
+
+
+@pytest.mark.asyncio
+async def test_an_exam_answer_shows_no_grading_until_the_quiz_is_finished(
+    library,  # noqa: F811
+    stub,  # noqa: F811
+    private_mode,
+    all_on,
+    grader,
+):
+    quiz = await _recall_quiz(library, count=1, mode="exam")
+
+    resp = await _call(
+        "POST",
+        f"/study/quizzes/{quiz['id']}/answers",
+        json={"position": 0, "answer_text": "It writes in order."},
+    )
+
+    assert resp.status_code == 200, resp.text
+    shown = resp.json()["question"]
+    assert not shown["revealed"] and shown["options"] == []
+    assert shown["answer"]["grading"] is None
+    finished = (await _call("POST", f"/study/quizzes/{quiz['id']}/finish")).json()
+    assert finished["questions"][0]["answer"]["grading"]["credited"] == "It writes in order."
 
 
 @pytest.mark.asyncio

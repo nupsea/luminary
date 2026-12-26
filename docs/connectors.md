@@ -126,6 +126,11 @@ folder, into `<machine root>/connectors/<name>/env/`. The catalogue pins each en
 archive by sha256 and refuses a tampered archive before unpacking it. The connector's
 dependencies never meet the core's.
 
+The build sees a connector run's environment plus uv's settings and the Windows build keys
+(`ProgramFiles(x86)` and the rest, `_BUILD_KEYS` in `connectors.py`). Never the backend's keys,
+the SSH agent or `GIT_*`: a `git+ssh` dependency fails to install, so pin it to an https URL or
+a wheel.
+
 ## Conformance kit
 
 Run it in the connector's environment against a source whose table of contents you wrote down

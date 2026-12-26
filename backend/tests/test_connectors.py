@@ -46,6 +46,20 @@ def test_a_connectors_build_step_sees_none_of_the_backends_keys(installed):
     assert "PATH" in seen
 
 
+def test_a_windows_build_finds_its_compiler_and_no_ssh_agent(monkeypatch, tmp_path):
+    """An sdist with a C extension needs vswhere's ProgramFiles(x86); the agent is a credential."""
+    monkeypatch.setenv("ProgramFiles(x86)", r"C:\Program Files (x86)")
+    monkeypatch.setenv("PATHEXT", ".COM;.EXE")
+    monkeypatch.setenv("SSH_AUTH_SOCK", "/tmp/agent.sock")
+    monkeypatch.setenv("GIT_ASKPASS", "/usr/bin/askpass")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-backend-secret")
+
+    env = connectors._install_env(tmp_path)
+
+    assert env["ProgramFiles(x86)"] == r"C:\Program Files (x86)" and env["PATHEXT"] == ".COM;.EXE"
+    assert not {"SSH_AUTH_SOCK", "GIT_ASKPASS", "OPENAI_API_KEY"} & env.keys()
+
+
 def test_install_records_what_the_connector_describes(installed):
     assert installed.name == "fixture-source"
     assert installed.description["terms"]["url"] == "https://fixture.example/terms"

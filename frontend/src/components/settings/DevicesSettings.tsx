@@ -92,7 +92,9 @@ export function DevicesSettings() {
                 Use it before {new Date(code.expires_at).toLocaleTimeString()}. It works once.
               </p>
               {!code.server && (
-                <p className="text-caption text-ink-2">To pair a phone, turn on Reach from your phone first.</p>
+                <Notice tone="caution">
+                  No QR code for a phone yet: turn on Reach from your phone above, then Show a new code.
+                </Notice>
               )}
             </div>
           </div>

@@ -67,6 +67,9 @@
     /* QR codes: dark on light in both themes, or a phone camera may not read them */
     --lum-qr-dark: 0 0% 0%;
     --lum-qr-light: 0 0% 100%;
+    /* Over the phone's camera, whatever the theme. */
+    --lum-scrim: 0 0% 0%;
+    --lum-on-scrim: 0 0% 100%;
 
     /* shadcn names, kept as aliases so untouched components follow the tokens */
     --background: var(--lum-canvas);
@@ -360,6 +363,26 @@
   }
   .lum-phone .lum-phone-editor {
     font: 400 1.0625rem / 1.6 var(--font-sans);
+  }
+  /* While scanning, the camera is drawn behind the page, so only the scan view shows. */
+  html.lum-scanning,
+  html.lum-scanning body {
+    background: transparent;
+    transition: none;
+  }
+  html.lum-scanning body * {
+    visibility: hidden;
+  }
+  html.lum-scanning .lum-scan,
+  html.lum-scanning .lum-scan * {
+    visibility: visible;
+  }
+  .lum-scan-window {
+    border: 2px solid hsl(var(--lum-on-scrim));
+    box-shadow: 0 0 0 100vmax hsl(var(--lum-scrim) / 0.6);
+  }
+  .lum-scan-hint {
+    color: hsl(var(--lum-on-scrim));
   }
   /* Read at length, so serif (design-system.md); the size is the reader's choice. */
   .lum-phone-prose {

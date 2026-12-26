@@ -331,13 +331,15 @@ def _option_view(option: QuizOptionModel, revealed: bool) -> QuizOption:
     )
 
 
-def _answer_view(attempt: QuizAttemptModel | None) -> QuizAnswerView | None:
+def _answer_view(attempt: QuizAttemptModel | None, revealed: bool) -> QuizAnswerView | None:
     if attempt is None:
         return None
+    # The grading names the missing points and quotes the passage: unrevealed, it is the answer.
+    grading = QuizRecallGrading(**attempt.grading) if attempt.grading and revealed else None
     return QuizAnswerView(
         selected_option_ids=list(attempt.selected_option_ids),
         answer_text=attempt.answer_text,
-        grading=QuizRecallGrading(**attempt.grading) if attempt.grading else None,
+        grading=grading,
         confidence=attempt.confidence,  # type: ignore[arg-type]
         outcome=attempt.outcome,  # type: ignore[arg-type]
         score=attempt.score,
@@ -374,7 +376,7 @@ def _question_view(
         section_id=item.section_id,
         revealed=revealed,
         options=[_option_view(by_id[i], revealed) for i in shown if i in by_id],
-        answer=_answer_view(attempt),
+        answer=_answer_view(attempt, revealed),
     )
 
 

@@ -163,13 +163,8 @@ def _has_page_nav(lines: list[str]) -> bool:
 
 def _recurring_lines(lines: list[str]) -> list[bool]:
     """Whether each line repeats often enough, and sits where, page furniture would."""
-    # An indented line is never furniture. Scrape chrome arrives flush-left --
-    # 0 of 516 recurring lines in the corpus this was written for carry any
-    # indentation -- while repeated *content* is usually indented: a three-line
-    # `try/except` idiom shared by three functions repeats at exactly the
-    # threshold, and collapsing it deleted the bodies of the second and third
-    # functions outright. Frequency cannot tell the two apart; the left margin
-    # can, and it does so without a number to tune.
+    # An indented line is never furniture: scrape chrome arrives flush-left, while repeated
+    # content (a shared `try/except` idiom) is indented, and frequency cannot tell them apart.
     freq = Counter(line.strip() for line in lines if line.strip())
     # Nor is a fenced line: diagrams and listings repeat their own lines, and each needs all of
     # them (I-90).
