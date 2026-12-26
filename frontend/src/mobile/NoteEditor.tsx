@@ -89,6 +89,9 @@ export function NoteEditor({
   const [content, setContent] = useState(restored?.content ?? note?.content ?? "")
   const [mode, setMode] = useState<Mode>(!restored && note?.content.trim() ? "read" : "write")
   const [typing, setTyping] = useState(false)
+  // Redraws the rendered note on a tick: its renderer passes `checked` only when true, and a
+  // checkbox whose prop goes away keeps the tick it had.
+  const [ticks, setTicks] = useState(0)
   const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState<string>()
   const area = useVisibleArea()
@@ -225,6 +228,7 @@ export function NoteEditor({
       if (next === null) return
       steps.record({ text: content, sel: lastSel.current }, Date.now(), false)
       setContent(next)
+      setTicks((n) => n + 1)
       return
     }
     write()
@@ -315,7 +319,9 @@ export function NoteEditor({
         <div className="lum-safe-bottom min-h-0 flex-1 overflow-y-auto px-5 py-3">
           {title.trim() && <h1 className="lum-phone-note-title pb-2">{title}</h1>}
           <div className="lum-phone-prose" onClick={onReadTap}>
-            <MarkdownRenderer bracketMath={false}>{content}</MarkdownRenderer>
+            <MarkdownRenderer key={ticks} bracketMath={false}>
+              {content}
+            </MarkdownRenderer>
           </div>
         </div>
       ) : (
