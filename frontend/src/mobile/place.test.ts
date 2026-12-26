@@ -20,6 +20,12 @@ describe("placeOf", () => {
     expect(placeOf([])).toBeNull()
   })
 
+  it("is the section a jump scrolled to, though the scroll rounded it below the line", () => {
+    const jumped = [{ id: "a", top: -1800, height: 1920 }, { id: "b", top: READING_LINE + 0.44, height: 900 }]
+    expect(placeOf(jumped)).toEqual({ sectionId: "b", fraction: 0 })
+    expect(placeOf([jumped[0], { id: "b", top: READING_LINE + 2, height: 900 }])!.sectionId).toBe("a")
+  })
+
   it("scrolls back to the same place it read", () => {
     const place = placeOf(boxes)!
     const b = boxes[1]

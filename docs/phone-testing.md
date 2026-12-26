@@ -123,10 +123,10 @@ app, with the step that fixes each.
 | 24 | Scroll up from there for a few screens | Earlier sections appear without the text jumping |
 | 25 | Back, then reopen the book; and again with airplane mode on | It reopens where you were reading, both times |
 | 26 | Phone open on **Notes**; Mac: edit one note and delete another; wait 30 seconds | The edit shows and the deleted note is gone, without touching the phone |
-| 27 | **New note**, tap the title and then the text | The page does not zoom; a formatting bar sits above the keyboard |
+| 27 | **New note**, tap the title and then the text | The page does not zoom; the formatting bar sits above the keyboard, and stays at the bottom with the keyboard down |
 | 28 | Type `- milk`, Enter, `eggs`, Enter, Enter | The second line starts `- `; the third ends the list |
-| 29 | Select a word, **Bold**, then **Undo** | It is wrapped in `**` and the keyboard stays up; Undo takes it off |
-| 30 | Make a checklist, back, open the note again, tap an item | It opens rendered; the tick toggles, and **Save** sends it |
+| 29 | Select a word, **Bold**, **Italic**, then **Undo** twice | `**word**`, then `***word***`, with the keyboard up; each Undo takes back one step, never the typing |
+| 30 | Make a checklist, back, open the note again, tap an item | It opens rendered; a tap ticks the item and a second tap unticks it, and **Save** sends it |
 | 31 | Reading: the **Aa** button, pick XL and Sepia; open another document | Larger serif text on a sepia page, kept for every document |
 | 32 | A web link in a document or note | It opens in the phone's browser; back in Luminary, the page is where it was |
 | 33 | Android: type in a note, then the system back gesture; again from a document | The note is saved and the list shows; from a document, back returns to the library. The app closes only from the library |

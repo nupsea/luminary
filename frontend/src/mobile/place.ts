@@ -6,6 +6,9 @@
  */
 export const READING_LINE = 120
 
+/** A scroll lands on whole pixels, so a section scrolled to the line can sit up to a pixel below it. */
+const ROUNDING = 1
+
 /** Sections drawn at a time, and added when the reader nears either end of them. */
 export const CHUNK = 20
 
@@ -26,10 +29,10 @@ export function placeOf(boxes: SectionBox[]): Place | null {
   if (boxes.length === 0) return null
   let box = boxes[0]
   for (const b of boxes) {
-    if (b.top > READING_LINE) break
+    if (b.top > READING_LINE + ROUNDING) break
     box = b
   }
-  const into = READING_LINE - box.top
+  const into = Math.max(0, READING_LINE - box.top)
   const fraction = box.height > 0 ? Math.min(1, Math.max(0, into / box.height)) : 0
   return { sectionId: box.id, fraction }
 }

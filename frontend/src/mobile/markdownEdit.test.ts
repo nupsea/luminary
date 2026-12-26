@@ -25,6 +25,20 @@ describe("toggleInline", () => {
   it("unwraps a selection that includes the markers", () => {
     expect(show("`x` y", toggleInline("`x` y", 0, 3, "code"))).toBe("[x] y")
   })
+
+  it("makes bold text italic too, instead of taking one of its asterisks", () => {
+    expect(show("**eggs**", toggleInline("**eggs**", 2, 6, "italic"))).toBe("***[eggs]***")
+    expect(show("***eggs***", toggleInline("***eggs***", 3, 7, "italic"))).toBe("**[eggs]**")
+  })
+
+  it("takes bold off bold italic text, keeping the italic", () => {
+    expect(show("***eggs***", toggleInline("***eggs***", 3, 7, "bold"))).toBe("*[eggs]*")
+  })
+
+  it("makes italic text bold, and leaves a selected bold word bold when italic is added", () => {
+    expect(show("*eggs*", toggleInline("*eggs*", 1, 5, "bold"))).toBe("***[eggs]***")
+    expect(apply("**eggs**", toggleInline("**eggs**", 0, 8, "italic"))).toBe("***eggs***")
+  })
 })
 
 describe("toggleBlock", () => {
