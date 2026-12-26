@@ -132,5 +132,7 @@ app, with the step that fixes each.
 | 33 | Android: type in a note, then the system back gesture; again from a document | The note is saved and the list shows; from a document, back returns to the library. The app closes only from the library |
 | 34 | Type in a note, swipe the app away from the app switcher, reopen | The note opens with the text typed, saying it is back where you were writing |
 | 35 | With more than 8 notes, type a word from one note's text into **Find a note** | Only notes whose title or text holds it are listed |
+| 36 | Unpaired: **Scan the code**, then **Cancel**; again, then Android's back | Each returns to the pairing screen with no error; the camera has stopped |
+| 37 | Desktop app: Settings > Devices with Tailscale running | It offers this computer's Tailscale name with **Turn on**, and Pair a device then shows a QR code |
 
 Report each row's result, the text of any unexpected error, and the phone model and OS version.
