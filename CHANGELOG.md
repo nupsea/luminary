@@ -6,6 +6,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.3] - 2026-12-26
+
+Pairing a phone from the Mac app, and fixes from the 0.22.0 review.
+
+### Fixed
+- **The Mac app shows a QR code for pairing a phone again.** The app starts its backend without a terminal's settings, so Tailscale's Mac app would not answer and Luminary never found the computer's Tailscale name; it now asks Tailscale as a terminal would, and says why when there is no code to show (#673, #674).
+- **The phone's QR scanner can be cancelled.** On an iPhone it covered the app with no way back; it now shows a frame and Cancel, and Android's back gesture cancels too (#673, #674).
+- **A Markdown file opening with a rule and a "Note:" line keeps its text.** It was read as YAML front matter up to the next rule and dropped; front matter is now stripped only when every line reads as YAML, and the same way however many headings the file has (#646).
+- **A title underlined with `~~~~` no longer becomes a section of its own** (#645).
+- **An exam's recall answer no longer shows the missing points before the quiz is finished** (#647).
+- **Practice cannot start while Quiz me is starting,** which left a quiz building that nobody could reach (#644).
+- **A connector with a C-extension dependency installs on Windows.** Its build now gets `ProgramFiles(x86)` and the other build settings; never the SSH agent or git credentials, so a `git+ssh` dependency must be pinned to an https URL or a wheel (#648).
+
+### Added
+- **The README explains setting up a phone,** iPhone and Android: Tailscale on both machines, the app, turning on phone access, pairing, and switching to another computer or library (#674).
+
+### Known issues
+- **The real-device pass (#657) is not complete.** The note bar and checklist fixed in 0.22.2 (#672) and the scanner's Cancel are not yet retested on a phone; Android was last tested before #662; Checkpoint D's measurements are not taken.
+- **The phone shows no collections;** its library is one list, searchable past 8 documents.
+- **The iPhone app is built with the iOS 26 SDK.** App Store Connect asks for iOS 27's, which needs Xcode 27; no GitHub runner image has it yet (#666).
+- **No feature's retention effect is reported yet,** as in 0.22.0.
+- **Advisories with no fix to take**, as in 0.22.2: orjson, lxml-html-clean (held by justext), KaTeX, and Rust crates under Tauri; chrono (RUSTSEC-2026-0543) has no fixed release.
+- **The Windows CI worker exit** (#211, #476) still fails a run now and then; a re-run passes.
+
 ## [0.22.2] - 2026-12-26
 
 Mobile phase 1, step three: notes on the phone, offline, and a long document's place.
