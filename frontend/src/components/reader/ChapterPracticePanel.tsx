@@ -124,7 +124,7 @@ export function ChapterPracticePanel({
           <div className="mx-auto w-full max-w-2xl rounded-xl border border-border bg-card p-5">
             <ChapterPracticeSetup
               chapter={chapter}
-              starting={starting === "quiz" ? null : starting}
+              starting={starting}
               onStart={(mode, count) => void start(mode, count)}
             />
             <div className="mt-3">

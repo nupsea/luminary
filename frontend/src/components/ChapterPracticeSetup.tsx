@@ -17,7 +17,7 @@ export function ChapterPracticeSetup({
   onStart,
 }: {
   chapter: Chapter
-  starting: StudyMode | null
+  starting: StudyMode | "quiz" | null
   onStart: (mode: StudyMode, count: number) => void
 }) {
   const [count, setCount] = useState(() => defaultDrawCount(chapter))
