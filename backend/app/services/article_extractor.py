@@ -293,10 +293,8 @@ class ArticleExtractor:
     async def extract(
         self, url: str, doc_id: str | None = None, rendered_html: str | None = None
     ) -> ParsedDocument:
-        # The desktop shell may hand over the post-JS DOM from its hidden webview.
-        # It matters only for pages that compute their content: across four
-        # JS-heavy articles it changed nothing on three and was 0 vs 78 figures
-        # on the fourth. Everywhere else the static fetch is the whole story.
+        # The desktop shell may hand over the post-JS DOM from its hidden webview; it matters
+        # only for a page that computes its content.
         if rendered_html:
             return await self.extract_html(url, rendered_html, doc_id, "webview")
         return await self.extract_html(url, await self.fetch_html(url), doc_id, "static")
