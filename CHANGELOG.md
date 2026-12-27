@@ -6,6 +6,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.4] - 2026-12-26
+
+The phone's notes render as they are written, and pairing a phone with a development web app.
+
+### Changed
+- **A note on the phone renders as it is written.** There is no Read or Edit mode any more: headings, bold, links and checklists draw as you type, only the line being written shows its Markdown, and with the keyboard down the whole note reads rendered. The bar, undo, a list's next item at Enter, drafts and saving on back work as before; a tapped link opens in the phone's browser, and a ticked box does not raise the keyboard (#679).
+- **A note takes the reader's text size and page colour.** The note editor has the **Aa** panel; one choice of size and page (Auto, Light, Sepia, Dark) is kept for documents and notes alike (#679).
+- **The phone starts without loading the note editor,** which loads when a note opens (#679).
+
+### Added
+- **`make luminary TAILSCALE=1` serves the web app to a phone beside the Mac app.** It serves the development backend on its own HTTPS port (8443 by default, `TAILSCALE_HTTPS_PORT`), sets the phone address, checks it answers, and removes only its own port on exit (#678).
+
+### Fixed
+- **A pairing QR code always leads to the app that showed it.** With the Mac app and a development web app on one computer, the web app's code sent the phone to the Mac app, which refused it as "not valid"; a code now carries the port Tailscale serves this app on, and Settings shows the command to run instead of a code that cannot work (#678).
+- **A phone that cannot reach the computer says so.** Pairing showed only "Failed to fetch" or "Load failed"; it now asks to check that Tailscale is on and connected on the phone (#678).
+
+### Known issues
+- **The real-device pass (#657) is not complete.** The live note editor (#679), the note bar and checklist (#672) and the scanner's Cancel (#674) are not yet tested on a phone; Android was last tested before #662; Checkpoint D's measurements are not taken.
+- **A numbered checklist item (`1. [ ]`) shows its brackets** in the live editor, on the phone and the desktop alike; the bar writes `- [ ]`, which draws a box.
+- **The phone shows no collections;** its library is one list, searchable past 8 documents.
+- **The iPhone app is built with the iOS 26 SDK.** App Store Connect asks for iOS 27's, which needs Xcode 27; no GitHub runner image has it yet (#666).
+- **No feature's retention effect is reported yet,** as in 0.22.0.
+- **Advisories with no fix to take**, as in 0.22.3: orjson, lxml-html-clean (held by justext), KaTeX, and Rust crates under Tauri; chrono (RUSTSEC-2026-0543) has no fixed release.
+- **The Windows CI worker exit** (#211, #476) still fails a run now and then; a re-run passes.
+
 ## [0.22.3] - 2026-12-26
 
 Pairing a phone from the Mac app, and fixes from the 0.22.0 review.

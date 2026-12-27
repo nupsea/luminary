@@ -1799,7 +1799,7 @@ wheels = [
 
 [[package]]
 name = "luminary-backend"
-version = "0.22.3"
+version = "0.22.4"
 source = { virtual = "." }
 default-groups = ["dev", "full", "media"]
 dependencies = [
