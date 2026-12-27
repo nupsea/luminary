@@ -40,8 +40,9 @@ import {
   markWords,
   settleIntoView,
 } from "@/lib/citation"
+import { type DocumentFigure, fetchDocumentFigures, figuresBySection } from "@/lib/sectionFigures"
 
-type DocumentImage = components["schemas"]["ImageItem"] & { section_id?: string | null }
+type DocumentImage = DocumentFigure
 
 /**
  * The box a citation is centred within.
@@ -336,49 +337,6 @@ const fetchSectionMeta = (documentId: string): Promise<SectionMeta[]> =>
 /** One section entire, for a section too long to travel in the list. */
 const fetchWholeSection = (documentId: string, sectionId: string): Promise<SectionContentItem> =>
   apiGet<SectionContentItem>(`/sections/${documentId}/content/${sectionId}`)
-
-const fetchDocumentImages = (documentId: string): Promise<DocumentImage[]> =>
-  apiGet<{ items: DocumentImage[] }>(`/documents/${documentId}/images`).then((r) => r.items)
-
-// ImageModel.page is the 0-based pymupdf page index, while SectionModel.page_start
-// is 1-based. Without this the figures land a page off, in the wrong section.
-const imageDisplayPage = (image: DocumentImage) => image.page + 1
-
-function imagesForSection(
-  section: SectionContentItem,
-  images: DocumentImage[],
-): DocumentImage[] {
-  // 1. Direct section binding (works for EPUBs, web articles, notes, any non-paginated format)
-  const bySection = images.filter((img) => img.section_id && img.section_id === section.section_id)
-  if (bySection.length > 0) {
-    return bySection
-  }
-
-  // 2. Paginated formats (e.g. PDF) with page_start
-  if (section.page_start) {
-    const end = section.page_end || section.page_start
-    return images.filter((img) => {
-      const page = imageDisplayPage(img)
-      return page >= section.page_start && page <= end
-    })
-  }
-
-  // 3. Match image filename or figure reference in section body if present (e.g. web articles)
-  if (section.content) {
-    const content = section.content.toLowerCase()
-    return images.filter((img) => {
-      const filename = img.path.split("/").pop()?.toLowerCase()
-      if (filename && content.includes(filename)) return true
-      if (img.description && img.description.length > 15) {
-        const snippet = img.description.slice(0, 40).toLowerCase()
-        if (content.includes(snippet)) return true
-      }
-      return false
-    })
-  }
-
-  return []
-}
 
 /** Normalize whitespace for fuzzy matching: collapse runs to single space, trim. */
 function normalizeWs(s: string): string {
@@ -675,7 +633,7 @@ export function ReadView({
   // query has no error branch and simply yields no images.
   const { data: docImages } = useQuery({
     queryKey: ["document-images", documentId],
-    queryFn: () => fetchDocumentImages(documentId),
+    queryFn: () => fetchDocumentFigures(documentId),
     staleTime: 300_000,
   })
 
@@ -690,21 +648,12 @@ export function ReadView({
     return map
   }, [annotations])
 
-  // An image inside a section's page range renders once, under that section.
-  // Sections without page ranges (non-paginated formats) get none.
-  const imagesBySection = useMemo(() => {
-    const map = new Map<string, DocumentImage[]>()
-    if (!sections || !docImages?.length) return map
-    const claimed = new Set<string>()
-    for (const section of sections) {
-      const matched = imagesForSection(section, docImages).filter((i) => !claimed.has(i.id))
-      if (matched.length) {
-        matched.forEach((i) => claimed.add(i.id))
-        map.set(section.section_id, matched)
-      }
-    }
-    return map
-  }, [sections, docImages])
+  // Each figure renders once, under the section it belongs to (sectionFigures.ts; the phone
+  // places them the same way).
+  const imagesBySection = useMemo(
+    () => (sections && docImages ? figuresBySection(sections, docImages) : new Map<string, DocumentImage[]>()),
+    [sections, docImages],
+  )
 
   // Scroll to the initial section -- but never on top of a citation.
   //

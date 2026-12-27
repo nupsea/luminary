@@ -10,6 +10,7 @@ import { detailFromError } from "@/lib/apiClient"
 import { useBack } from "./back"
 import type { CachedContent, CachedDocument, ReadingCache, SectionText } from "./cache"
 import { takeDraft } from "./draft"
+import { useHeldImages } from "./heldImages"
 import { ListSearch } from "./ListSearch"
 import { type Attachment, HeldNotes, NotesList } from "./Notes"
 import { heldElsewhere, type PhoneNote } from "./outbox"
@@ -64,6 +65,8 @@ export function Library({ pairing, onForget }: { pairing: Pairing; onForget: () 
     return (
       <Suspense fallback={<div className="fixed inset-0 z-20 bg-canvas" />}>
         <NoteEditor
+          cache={cache}
+          noteImages={lib.noteImages}
           server={pairing.server}
           note={editing.note}
           attach={editing.attach}
@@ -261,7 +264,9 @@ function Reader({
   const [jump, setJump] = useState<Goto | null>(null)
   const [panel, setPanel] = useState<"contents" | "type" | null>(null)
   const [imagesSaved, setImagesSaved] = useState(0)
-  const imageUrls = useHeldImages(cache, doc.id, imagesSaved)
+  // Only what is drawn is read from the phone's storage: a book's figures can be 75 MB.
+  const [drawnImages, setDrawnImages] = useState<string[]>([])
+  const imageUrls = useHeldImages(cache, doc.id, imagesSaved, drawnImages)
 
   useEffect(() => {
     let live = true
@@ -370,7 +375,9 @@ function Reader({
           <SectionFlow
             documentId={doc.id}
             sections={sections}
+            figures={state.content.figures}
             imageUrls={imageUrls}
+            onImagesDrawn={setDrawnImages}
             goto={jump ?? start}
             onPlace={savePlace}
           />
@@ -400,30 +407,6 @@ function Contents({ sections, onPick }: { sections: SectionText[]; onPick: (sect
       </ul>
     </nav>
   )
-}
-
-/** Object URLs for the images the phone holds for a document, revoked when they change. */
-function useHeldImages(cache: ReadingCache, documentId: string, revision: number): Map<string, string> {
-  const [urls, setUrls] = useState<Map<string, string>>(new Map())
-  useEffect(() => {
-    let live = true
-    const made: string[] = []
-    void cache.images(documentId).then((images) => {
-      if (!live) return
-      const next = new Map<string, string>()
-      for (const image of images) {
-        const url = URL.createObjectURL(new Blob([image.bytes], { type: image.type }))
-        made.push(url)
-        next.set(image.path, url)
-      }
-      setUrls(next)
-    })
-    return () => {
-      live = false
-      for (const url of made) URL.revokeObjectURL(url)
-    }
-  }, [cache, documentId, revision])
-  return urls
 }
 
 function ServerFooter({

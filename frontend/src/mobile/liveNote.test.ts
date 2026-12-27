@@ -4,9 +4,9 @@ import { EditorState, type Extension } from "@codemirror/state"
 import type { EditorView } from "@codemirror/view"
 import { describe, expect, it } from "vitest"
 
-import { liveMarkdown, setFocused } from "@/components/notes/liveMarkdown"
+import { liveMarkdown, redrawImages, setFocused } from "@/components/notes/liveMarkdown"
 
-import { continueList, redoEdit, renderedLinkAt, runEdit, undoEdit } from "./liveNote"
+import { continueList, liveNoteExtensions, redoEdit, renderedLinkAt, runEdit, undoEdit } from "./liveNote"
 import { toggleInline } from "./markdownEdit"
 
 interface Deco {
@@ -174,3 +174,73 @@ describe("checklists in the live preview", () => {
     expect(drawn("x\n\n-  [x]  done")).toEqual(['TaskWidget "-  [x]  "'])
   })
 })
+
+describe("a note's images in the live preview", () => {
+  const NOTE = "Text\n\n![shot|medium](__LUMINARY_IMG__/notes/a.png)\n\nMore"
+
+  /**
+   * The rendered blocks: the text they cover and the text they draw. The phone's math source
+   * has a set of its own, so each set is read, and a widget held twice (the field and the
+   * facet's copy of it) counts once.
+   */
+  function blocks(state: EditorState): { source: string; shown: string }[] {
+    const seen = new Set<object>()
+    const out: { source: string; shown: string }[] = []
+    // @ts-expect-error private field access for test assertion
+    for (const value of state.values as unknown[]) {
+      if (!value || typeof value !== "object" || !("between" in value && "size" in value)) continue
+      ;(value as DecoSet).between(0, state.doc.length, (_f, _t, d) => {
+        const w = d.spec?.widget as { source?: string; shown?: string } | undefined
+        if (!w || typeof w.shown !== "string" || seen.has(w)) return
+        seen.add(w)
+        out.push({ source: w.source!, shown: w.shown })
+      })
+    }
+    return out
+  }
+
+  function noteState(urls: { current: ReadonlyMap<string, string> }): EditorState {
+    return EditorState.create({
+      doc: NOTE,
+      selection: { anchor: 0 },
+      extensions: liveNoteExtensions({
+        placeholder: "",
+        onChange: () => {},
+        onFocusChange: () => {},
+        onOpenLink: () => {},
+        imageUrls: () => urls.current,
+      }),
+    })
+  }
+
+  it("draws the phone's copy, never the server's address, and leaves the note's text alone", () => {
+    const urls = { current: new Map([["/images/local/notes/a.png", "blob:a"]]) }
+    const state = noteState(urls)
+    expect(blocks(state)).toEqual([
+      { source: "![shot|medium](__LUMINARY_IMG__/notes/a.png)", shown: "![shot|medium](blob:a)" },
+    ])
+    expect(state.doc.toString()).toBe(NOTE)
+  })
+
+  it("draws nothing for an image not saved yet, and the copy once a redraw is sent", () => {
+    const urls: { current: ReadonlyMap<string, string> } = { current: new Map() }
+    let state = noteState(urls)
+    expect(blocks(state)[0].shown).toBe("![shot|medium](about:blank)")
+
+    urls.current = new Map([["/images/local/notes/a.png", "blob:a"]])
+    state = state.update({}).state
+    // Without the effect nothing is drawn again: a sync that changed nothing costs nothing.
+    expect(blocks(state)[0].shown).toBe("![shot|medium](about:blank)")
+    state = state.update({ effects: redrawImages.of(null) }).state
+    expect(blocks(state)[0].shown).toBe("![shot|medium](blob:a)")
+  })
+
+  it("draws a block as it is written where nothing swaps its images, as on the desktop", () => {
+    const state = EditorState.create({
+      doc: NOTE,
+      extensions: [markdown({ base: markdownLanguage }), liveMarkdown()],
+    })
+    expect(blocks(state)[0].shown).toBe(blocks(state)[0].source)
+  })
+})
+

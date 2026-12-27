@@ -1,5 +1,7 @@
 /** What the phone keeps to read and write without a network (#454, #455): IndexedDB in the app's webview. */
 
+import type { DocumentFigure } from "@/lib/sectionFigures"
+
 import type { Place } from "./place"
 
 export interface CachedDocument {
@@ -20,6 +22,9 @@ export interface SectionText {
   content: string
   content_source: string
   truncated: boolean
+  /** A paginated document's pages, which place its figures (sectionFigures.ts). */
+  page_start?: number | null
+  page_end?: number | null
 }
 
 /** One window of GET /sections/{id}/content as stored, with the ETag that revalidates it. */
@@ -33,6 +38,8 @@ export interface ContentPage {
 export interface CachedContent {
   documentId: string
   pages: ContentPage[]
+  /** The figures drawn under its sections; absent in a copy saved before they were kept. */
+  figures?: DocumentFigure[]
   savedAt: string
 }
 
@@ -201,9 +208,13 @@ export class ReadingCache {
     await committed(tx)
   }
 
-  async images(documentId: string): Promise<CachedImage[]> {
+  /** Every image held for *documentId*, or only those at *paths*: a note needs a few of hundreds. */
+  async images(documentId: string, paths?: Iterable<string>): Promise<CachedImage[]> {
     const tx = this.db.transaction(IMAGES, "readonly")
-    return (await settle(tx.objectStore(IMAGES).getAll(imagesOf(documentId)))) as CachedImage[]
+    const store = tx.objectStore(IMAGES)
+    if (!paths) return (await settle(store.getAll(imagesOf(documentId)))) as CachedImage[]
+    const found = await Promise.all([...paths].map((path) => settle(store.get([documentId, path]))))
+    return found.filter((image): image is CachedImage => image !== undefined)
   }
 
   async imagePaths(documentId: string): Promise<Set<string>> {

@@ -4,7 +4,7 @@ import { detailFromError } from "@/lib/apiClient"
 
 import { type CachedDocument, type OutboxEntry, ReadingCache } from "./cache"
 import { discard, drainOutbox, type NoteWrite, notesView, type PhoneNote, queueWrite } from "./outbox"
-import { isRevoked, isUnreachable, syncLibrary } from "./sync"
+import { isRevoked, isUnreachable, saveNoteImages, syncLibrary } from "./sync"
 
 export type SyncState = "syncing" | "synced" | "offline" | "revoked" | { error: string }
 
@@ -42,6 +42,8 @@ export function usePhoneLibrary(server: string) {
   const [outbox, setOutbox] = useState<OutboxEntry[]>([])
   const [sync, setSync] = useState<SyncState>("syncing")
   const [notices, setNotices] = useState<string[]>([])
+  // Counts the passes that saved note images, so an open note draws ones that arrived.
+  const [noteImages, setNoteImages] = useState(0)
   const running = useRef<Promise<void>>(Promise.resolve())
   const queued = useRef(0)
   const isRevokedNow = useRef(false)
@@ -74,11 +76,13 @@ export function usePhoneLibrary(server: string) {
       running.current = running.current.then(async () => {
         // A routine sync from a good state stays quiet; one after a failure shows it is trying.
         setSync((s) => (s === "synced" ? s : "syncing"))
+        let synced = false
         try {
           const sent = await drainOutbox(c, server)
           if (sent.notices.length > 0) setNotices((n) => [...n, ...sent.notices])
           await syncLibrary(c, server)
           setSync("synced")
+          synced = true
         } catch (err) {
           if (isRevoked(err)) return revoked(c)
           setSync(isUnreachable(err) ? "offline" : { error: detailFromError(err, "Sync failed.").message })
@@ -86,6 +90,17 @@ export function usePhoneLibrary(server: string) {
           queued.current--
         }
         await refresh(c)
+        if (!synced) return
+        // After the list is shown: a first pass fetches every note's images. One the server
+        // cannot send is asked for again at the next sync, and a lost one leaves the note's text.
+        try {
+          if ((await saveNoteImages(c, server)).changed) setNoteImages((n) => n + 1)
+        } catch (err) {
+          if (isRevoked(err)) return revoked(c)
+          if (isUnreachable(err)) setSync("offline")
+          // Some may have been saved before it stopped.
+          setNoteImages((n) => n + 1)
+        }
       })
       return running.current
     },
@@ -148,6 +163,7 @@ export function usePhoneLibrary(server: string) {
     outbox,
     sync,
     notices,
+    noteImages,
     clearNotices: () => setNotices([]),
     retry: cache ? () => void runSync(cache) : undefined,
     onSaved,

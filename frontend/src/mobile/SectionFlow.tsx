@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import { MarkdownRenderer } from "@/components/MarkdownRenderer"
 import { hasAuthoredHeading } from "@/components/reader/sectionTitle"
+import { type DocumentFigure, figurePath, figuresBySection } from "@/lib/sectionFigures"
 
 import type { SectionText } from "./cache"
-import { withLocalImages } from "./images"
+import { imagePathsIn, withLocalImages } from "./images"
 import { CHUNK, type Place, placeOf, scrollFor, windowAt } from "./place"
 
 /** Draw more before the reader reaches the end of what is drawn. */
@@ -25,18 +26,37 @@ export interface Goto {
 export function SectionFlow({
   documentId,
   sections,
+  figures,
   imageUrls,
+  onImagesDrawn,
   goto,
   onPlace,
 }: {
   documentId: string
   sections: SectionText[]
+  /** The document's figures, drawn under their sections as the desktop reader draws them. */
+  figures?: DocumentFigure[]
   imageUrls: Map<string, string>
+  /** The server paths of the images the drawn sections show, text and figures, as they change. */
+  onImagesDrawn?: (paths: string[]) => void
   goto: Goto | null
   onPlace: (place: Place) => void
 }) {
+  const placed = useMemo(() => figuresBySection(sections, figures ?? []), [sections, figures])
   const indexOf = (id: string) => Math.max(0, sections.findIndex((s) => s.section_id === id))
   const [range, setRange] = useState(() => windowAt(goto ? indexOf(goto.place.sectionId) : 0, sections.length))
+  const drawnImages = useMemo(() => {
+    const drawn = sections.slice(range.lo, range.hi)
+    const paths = imagePathsIn(
+      drawn.map((s) => s.content),
+      documentId,
+    )
+    for (const section of drawn) for (const figure of placed.get(section.section_id) ?? []) paths.add(figurePath(figure))
+    return [...paths].sort().join("\n")
+  }, [sections, range.lo, range.hi, documentId, placed])
+  useEffect(() => {
+    onImagesDrawn?.(drawnImages ? drawnImages.split("\n") : [])
+  }, [drawnImages, onImagesDrawn])
   const root = useRef<HTMLDivElement>(null)
   const top = useRef<HTMLDivElement>(null)
   const bottom = useRef<HTMLDivElement>(null)
@@ -126,9 +146,37 @@ export function SectionFlow({
           <MarkdownRenderer documentId={documentId} bracketMath={false}>
             {withLocalImages(section.content, documentId, imageUrls)}
           </MarkdownRenderer>
+          <SectionFigures figures={placed.get(section.section_id)} imageUrls={imageUrls} />
         </section>
       ))}
       <div ref={bottom} aria-hidden />
+    </div>
+  )
+}
+
+/**
+ * A section's figures, from the phone's copies. One not saved yet is left out, as an image in
+ * the text shows only its alt text: the reader has already said the copy is incomplete.
+ */
+function SectionFigures({ figures, imageUrls }: { figures?: DocumentFigure[]; imageUrls: Map<string, string> }) {
+  const shown = (figures ?? []).flatMap((figure) => {
+    const url = imageUrls.get(figurePath(figure))
+    return url ? [{ figure, url }] : []
+  })
+  if (shown.length === 0) return null
+  return (
+    <div className="flex flex-col gap-4">
+      {shown.map(({ figure, url }) => (
+        <figure key={figure.id} className="flex flex-col gap-1">
+          <img
+            src={url}
+            alt={figure.description || "Figure from this document"}
+            loading="lazy"
+            className="mx-auto h-auto max-w-full rounded"
+          />
+          {figure.description && <figcaption className="text-caption text-ink-3">{figure.description}</figcaption>}
+        </figure>
+      ))}
     </div>
   )
 }

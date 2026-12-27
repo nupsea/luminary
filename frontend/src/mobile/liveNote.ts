@@ -17,6 +17,7 @@ import { lineIsBeingEdited } from "@/components/notes/liveMarkdownRules"
 import { mdHighlight } from "@/components/notes/markdownHighlight"
 import { mathSource } from "@/components/notes/mathSource"
 
+import { withLocalImages } from "./images"
 import { linkAction } from "./links"
 import { listBreak, type Edit } from "./markdownEdit"
 
@@ -80,7 +81,14 @@ export interface LiveNoteOptions {
   onFocusChange: (focused: boolean) => void
   /** A web or mail address to give the phone's browser. */
   onOpenLink: (url: string) => void
+  /**
+   * The phone's saved copy of each note image, by server path (images.ts). Read each time a
+   * block is drawn: send `redrawImages` when it changes.
+   */
+  imageUrls?: () => ReadonlyMap<string, string>
 }
+
+const NONE: ReadonlyMap<string, string> = new Map()
 
 /** Everything the phone's note body is built from, in one place so a test builds the same. */
 export function liveNoteExtensions(options: LiveNoteOptions): Extension[] {
@@ -93,7 +101,12 @@ export function liveNoteExtensions(options: LiveNoteOptions): Extension[] {
     syntaxHighlighting(mdHighlight),
     syntaxHighlighting(phoneLinks),
     mathSource(),
-    liveMarkdown({ revealOnFocusOnly: true, blockTools: false }),
+    liveMarkdown({
+      revealOnFocusOnly: true,
+      blockTools: false,
+      // An <img> cannot carry the phone's token: a note's images are drawn from the phone's copies.
+      showImages: (md) => withLocalImages(md, null, options.imageUrls?.() ?? NONE),
+    }),
     cmPlaceholder(options.placeholder),
     Prec.high(keymap.of([{ key: "Enter", run: continueList }])),
     keymap.of([...historyKeymap, ...defaultKeymap]),
@@ -132,7 +145,9 @@ const phoneTheme = EditorView.theme({
   "&": { height: "100%", fontSize: "inherit" },
   "&.cm-focused": { outline: "none" },
   ".cm-scroller": { fontFamily: "inherit", lineHeight: "inherit", overscrollBehavior: "contain" },
-  ".cm-content": { padding: "0.75rem 1.25rem 2rem", caretColor: "hsl(var(--lum-ink-1))" },
+  // minWidth 0: a flex item is never narrower than its widest child, so a long code line
+  // widened the whole note past the screen; now its own block scrolls sideways.
+  ".cm-content": { padding: "0.75rem 1.25rem 2rem", caretColor: "hsl(var(--lum-ink-1))", minWidth: "0" },
   ".cm-line": { padding: "0" },
   ".cm-placeholder": { color: "hsl(var(--lum-ink-3))" },
 })

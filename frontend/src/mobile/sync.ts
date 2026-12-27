@@ -1,7 +1,8 @@
 import { ApiError, apiFetch, apiGet } from "@/lib/apiClient"
+import { type DocumentFigure, fetchDocumentFigures, figurePath } from "@/lib/sectionFigures"
 
 import type { CachedContent, CachedDocument, CachedNote, ContentPage, ReadingCache, SectionText } from "./cache"
-import { imagePathsIn } from "./images"
+import { imagePathsIn, NOTE_IMAGES } from "./images"
 
 interface Change {
   entity: "document" | "note"
@@ -210,17 +211,32 @@ export async function saveDocumentText(cache: ReadingCache, documentId: string):
   for (let offset = 0; offset === 0 || offset < pages[pages.length - 1].total; offset += CONTENT_PAGE) {
     pages.push(await fetchPage(documentId, offset, before?.pages.find((p) => p.offset === offset)))
   }
-  const content = { documentId, pages, savedAt: new Date().toISOString() }
+  const figures = await figuresNow(documentId, before?.figures)
+  const content = { documentId, pages, figures, savedAt: new Date().toISOString() }
   await cache.putContent(content)
   return content
+}
+
+/**
+ * The figures the desktop reader draws under each section. They are extras: a server that
+ * cannot list them leaves the phone with the list it had, and the text still opens. A revoked
+ * token or a server out of reach is the text's failure too, and is reported as that.
+ */
+async function figuresNow(documentId: string, held: DocumentFigure[] | undefined): Promise<DocumentFigure[]> {
+  try {
+    return await fetchDocumentFigures(documentId)
+  } catch (err) {
+    if (isRevoked(err) || isUnreachable(err)) throw err
+    return held ?? []
+  }
 }
 
 const IMAGE_FETCHES = 4
 
 /**
- * Save the images a document's saved text names, and drop the ones it no longer names. An image
- * already held is not fetched again: its path names one file. Returns how many the server could
- * not send, so the reader can say the copy is incomplete.
+ * Save the images a document's saved text names, and its figures, and drop the ones it no
+ * longer has. Returns how many the server could not send, so the reader can say the copy is
+ * incomplete.
  */
 export async function saveDocumentImages(cache: ReadingCache, content: CachedContent): Promise<number> {
   const { documentId } = content
@@ -228,9 +244,35 @@ export async function saveDocumentImages(cache: ReadingCache, content: CachedCon
     sectionsOf(content).map((s) => s.content),
     documentId,
   )
-  const held = await cache.imagePaths(documentId)
+  for (const figure of content.figures ?? []) wanted.add(figurePath(figure))
+  return (await saveImages(cache, documentId, wanted)).missing
+}
+
+/**
+ * Save the images the phone's notes name, its unsent edits' included, and drop the ones none
+ * names now. Every note shares one set, as on the server; a sync runs it, so a note's images
+ * are on the phone before it is opened, as its text is.
+ */
+export async function saveNoteImages(cache: ReadingCache, server: string): Promise<SavedImages> {
+  const notes = await cache.notes()
+  const unsent = (await cache.outbox()).filter((e) => e.server === server && e.draft)
+  const texts = [...notes.map((n) => n.content), ...unsent.map((e) => e.draft!.content)]
+  return saveImages(cache, NOTE_IMAGES, imagePathsIn(texts, null))
+}
+
+export interface SavedImages {
+  /** How many the server could not send. */
+  missing: number
+  /** Whether any was saved or dropped: an open note redraws only then. */
+  changed: boolean
+}
+
+/** Hold exactly *wanted* under *owner*. An image already held is not fetched again: its path names one file. */
+async function saveImages(cache: ReadingCache, owner: string, wanted: Set<string>): Promise<SavedImages> {
+  const held = await cache.imagePaths(owner)
   const queue = [...wanted].filter((path) => !held.has(path))
   let missing = 0
+  let saved = 0
   async function worker() {
     for (let path = queue.shift(); path !== undefined; path = queue.shift()) {
       const res = await apiFetch(path)
@@ -240,15 +282,14 @@ export async function saveDocumentImages(cache: ReadingCache, content: CachedCon
         missing++
         continue
       }
-      await cache.putImage({ documentId, path, type, bytes: await res.arrayBuffer() })
+      await cache.putImage({ documentId: owner, path, type, bytes: await res.arrayBuffer() })
+      saved++
     }
   }
   await Promise.all(Array.from({ length: IMAGE_FETCHES }, worker))
-  await cache.dropImages(
-    documentId,
-    [...held].filter((path) => !wanted.has(path)),
-  )
-  return missing
+  const gone = [...held].filter((path) => !wanted.has(path))
+  await cache.dropImages(owner, gone)
+  return { missing, changed: saved > 0 || gone.length > 0 }
 }
 
 export function sectionsOf(content: CachedContent): SectionText[] {

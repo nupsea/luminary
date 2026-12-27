@@ -11,6 +11,14 @@ describe("imageServerPath", () => {
       expect(imageServerPath(other, "d1")).toBeNull()
     }
   })
+
+  it("resolves only Luminary's own images in a note, which has no document to hold the rest", () => {
+    expect(imageServerPath("__LUMINARY_IMG__/notes/a.png", null)).toBe("/images/local/notes/a.png")
+    expect(imageServerPath("images/b.png", null)).toBeNull()
+    expect(withLocalImages("![a](images/b.png) ![c](__LUMINARY_IMG__/notes/c.png)", null, new Map())).toBe(
+      "![a](images/b.png) ![c](about:blank)",
+    )
+  })
 })
 
 describe("withLocalImages", () => {

@@ -20,13 +20,16 @@ import {
 } from "lucide-react"
 import { type ReactNode, useEffect, useRef, useState } from "react"
 
+import { redrawImages } from "@/components/notes/liveMarkdown"
 import { Button, IconButton } from "@/components/ui/button"
 import { Notice } from "@/components/ui/notice"
 import { cn } from "@/lib/utils"
 
 import { useBack } from "./back"
-import type { CachedDocument, NoteDraft } from "./cache"
+import type { CachedDocument, NoteDraft, ReadingCache } from "./cache"
 import { dropDraft, keepDraft } from "./draft"
+import { useHeldImages } from "./heldImages"
+import { imagePathsIn, NOTE_IMAGES } from "./images"
 import { liveNoteExtensions, type MakeEdit, redoEdit, runEdit, undoEdit } from "./liveNote"
 import { type Block, type Inline, insertLink, toggleBlock, toggleInline } from "./markdownEdit"
 import { openLink } from "./native"
@@ -44,6 +47,8 @@ import { useVisibleArea } from "./useVisibleArea"
  * dropped by it.
  */
 export function NoteEditor({
+  cache,
+  noteImages,
   server,
   note,
   attach,
@@ -53,6 +58,9 @@ export function NoteEditor({
   onClose,
   onOpenDocument,
 }: {
+  cache: ReadingCache
+  /** Bumped when a sync has saved note images, so ones that arrived are drawn. */
+  noteImages: number
   server: string
   note: PhoneNote | null
   attach: Attachment | null
@@ -72,6 +80,10 @@ export function NoteEditor({
   const area = useVisibleArea()
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
+  // The images the note named when it opened: the phone has no way to add one.
+  const [named] = useState(() => [...imagePathsIn([content], null)])
+  const imageUrls = useHeldImages(cache, NOTE_IMAGES, noteImages, named)
+  const imagesNow = useRef(imageUrls)
   const titleChanged = title !== (note?.title ?? "")
   const changed = content !== (note?.content ?? "") || titleChanged
 
@@ -91,6 +103,7 @@ export function NoteEditor({
           onChange: setContent,
           onFocusChange: setTyping,
           onOpenLink: (url) => void openLink(url).catch(() => {}),
+          imageUrls: () => imagesNow.current,
         }),
       }),
     })
@@ -101,6 +114,12 @@ export function NoteEditor({
       v.destroy()
     }
   }, [])
+
+  // The editor reads the copies when it draws a block; a new set redraws the blocks.
+  useEffect(() => {
+    imagesNow.current = imageUrls
+    view.current?.dispatch({ effects: redrawImages.of(null) })
+  }, [imageUrls])
 
   useEffect(() => {
     if (changed) keepDraft({ server, note, attach, title, content })
