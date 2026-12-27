@@ -143,5 +143,10 @@ app, with the step that fixes each.
 | 37 | Desktop app: Settings > Devices with Tailscale running | It offers this computer's Tailscale name with **Turn on**, and Pair a device then shows a QR code |
 | 38 | Open a note with a heading, **bold** text and a link; tap a word on one line, then **Hide the keyboard**; then tap the link | The tapped line shows its `#` or `**` while the others stay rendered, and the keyboard's suggestions work; hidden, all is rendered again; the link opens in the phone's browser without raising the keyboard |
 | 39 | On the desktop, paste an image into a note; on the phone, sync, turn on airplane mode, open the note | The image shows, fitting the screen. Open a PDF with figures that was opened while connected: they show under their sections |
+| 40 | Open the Documents tab after a sync | Each document is a tile: a book's or PDF's cover, or a drawn cover with its kind's colour, title and format; the title and kind with its length sit under it |
+| 41 | Open two documents, then go back to the library | **Recently opened** lists them, the last one first, and scrolls sideways; the **On this phone** count is 2 |
+| 42 | Tap a tile's star; on the computer, open the library | The star fills; the computer lists it as a favorite. Unstar it on the computer: after a sync the phone's star is empty and it leaves **Favorites** |
+| 43 | Tap **Favorites**, then Android's back; switch to the list layout, sort by **A to Z**, close and reopen the app | Back returns to all documents; the list layout and the sort are kept |
+| 44 | Airplane mode, open the library, tap a star | The covers still show; the star says starring needs a connection and stays as it was |
 
 Report each row's result, the text of any unexpected error, and the phone model and OS version.

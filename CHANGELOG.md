@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **The phone's library shows covers, with Recently opened and Favorites rows.** Documents are tiles with the computer's cover, or one drawn from the kind and title, saved on the phone so they show offline; a list layout, shelves for Favorites and On this phone, and a sort by newest, last opened or title are a tap away. Android's back returns from a shelf or a search to the whole library.
+- **A document can be starred from the phone.** A favorite is the computer's: the phone shows the same stars, and one set on either shows on the other. A paired phone may set it under its note-writing permission; a computer on an older Luminary says to update it.
+
 ## [0.22.6] - 2026-12-27
 
 A note's images and a document's figures on the phone, offline too.
@@ -19,7 +23,7 @@ A note's images and a document's figures on the phone, offline too.
 
 ### Known issues
 - **The real-device pass (#657) is not complete.** The live note editor (#679), the note bar and checklist (#672), the scanner's Cancel (#674) and note images and document figures (#684) are not yet tested on a phone: the editor is tested in Chrome with touch, and the apps start on the iOS simulator and an Android emulator in CI, but a phone keyboard's suggestions and autocorrect in the editor are not yet seen. Android was last tested before #662; Checkpoint D's measurements are not taken.
-- **The phone shows no collections;** its library is one list, searchable past 8 documents.
+- **The phone shows no collections;** its library is shelved by favorites and what is on the phone, searchable past 8 documents.
 - **The iPhone app is built with the iOS 26 SDK.** App Store Connect asks for iOS 27's, which needs Xcode 27; no GitHub runner image has it yet (#666).
 - **No feature's retention effect is reported yet,** as in 0.22.0.
 - **Advisories with no fix to take**, as in 0.22.5: orjson, lxml-html-clean (held by justext), KaTeX, and Rust crates under Tauri; chrono (RUSTSEC-2026-0543) has no fixed release.
@@ -36,7 +40,7 @@ Checklists in a note, and steadier release builds.
 
 ### Known issues
 - **The real-device pass (#657) is not complete.** The live note editor (#679), the note bar and checklist (#672) and the scanner's Cancel (#674) are not yet tested on a phone: the editor is tested in Chrome with touch, and the apps start on the iOS simulator and an Android emulator in CI, but a phone keyboard's suggestions and autocorrect in the editor are not yet seen. Android was last tested before #662; Checkpoint D's measurements are not taken.
-- **The phone shows no collections;** its library is one list, searchable past 8 documents.
+- **The phone shows no collections;** its library is shelved by favorites and what is on the phone, searchable past 8 documents.
 - **The iPhone app is built with the iOS 26 SDK.** App Store Connect asks for iOS 27's, which needs Xcode 27; no GitHub runner image has it yet (#666).
 - **No feature's retention effect is reported yet,** as in 0.22.0.
 - **Advisories with no fix to take**, as in 0.22.4: orjson, lxml-html-clean (held by justext), KaTeX, and Rust crates under Tauri; chrono (RUSTSEC-2026-0543) has no fixed release.
@@ -61,7 +65,7 @@ The phone's notes render as they are written, and pairing a phone with a develop
 ### Known issues
 - **The real-device pass (#657) is not complete.** The live note editor (#679), the note bar and checklist (#672) and the scanner's Cancel (#674) are not yet tested on a phone; Android was last tested before #662; Checkpoint D's measurements are not taken.
 - **A numbered checklist item (`1. [ ]`) shows its brackets** in the live editor, on the phone and the desktop alike; the bar writes `- [ ]`, which draws a box.
-- **The phone shows no collections;** its library is one list, searchable past 8 documents.
+- **The phone shows no collections;** its library is shelved by favorites and what is on the phone, searchable past 8 documents.
 - **The iPhone app is built with the iOS 26 SDK.** App Store Connect asks for iOS 27's, which needs Xcode 27; no GitHub runner image has it yet (#666).
 - **No feature's retention effect is reported yet,** as in 0.22.0.
 - **Advisories with no fix to take**, as in 0.22.3: orjson, lxml-html-clean (held by justext), KaTeX, and Rust crates under Tauri; chrono (RUSTSEC-2026-0543) has no fixed release.
@@ -85,7 +89,7 @@ Pairing a phone from the Mac app, and fixes from the 0.22.0 review.
 
 ### Known issues
 - **The real-device pass (#657) is not complete.** The note bar and checklist fixed in 0.22.2 (#672) and the scanner's Cancel are not yet retested on a phone; Android was last tested before #662; Checkpoint D's measurements are not taken.
-- **The phone shows no collections;** its library is one list, searchable past 8 documents.
+- **The phone shows no collections;** its library is shelved by favorites and what is on the phone, searchable past 8 documents.
 - **The iPhone app is built with the iOS 26 SDK.** App Store Connect asks for iOS 27's, which needs Xcode 27; no GitHub runner image has it yet (#666).
 - **No feature's retention effect is reported yet,** as in 0.22.0.
 - **Advisories with no fix to take**, as in 0.22.2: orjson, lxml-html-clean (held by justext), KaTeX, and Rust crates under Tauri; chrono (RUSTSEC-2026-0543) has no fixed release.
@@ -117,7 +121,7 @@ Mobile phase 1, step three: notes on the phone, offline, and a long document's p
 
 ### Known issues
 - **The real-device pass (#657) is not complete.** On an iPhone (TestFlight build 62), notes created and deleted on the computer reached the phone at once and after a restart, and documents, their note links and web links worked; a large manual took a while to open. The note bar did nothing there and a ticked checklist item would not untick; both are fixed after that test (#672) and not yet retested on a phone. Android was last tested before #662. Checkpoint D's measurements (storage, a long document's first render, a large library's first sync) are not taken.
-- **The phone shows no collections;** its library is one list, searchable past 8 documents.
+- **The phone shows no collections;** its library is shelved by favorites and what is on the phone, searchable past 8 documents.
 - **The iPhone app is built with the iOS 26 SDK.** App Store Connect asks for iOS 27's, which needs Xcode 27; no GitHub runner image has it yet (#666).
 - **No feature's retention effect is reported yet,** as in 0.22.0.
 - **Advisories with no fix to take**, as in 0.22.0: orjson, lxml-html-clean (held by justext), KaTeX, and Rust crates under Tauri; chrono (RUSTSEC-2026-0543) has no fixed release.

@@ -24,6 +24,7 @@ from app.runtime.request_auth import (
     route_scopes,
 )
 from app.types import DEFAULT_DEVICE_SCOPES, DEVICE_SCOPES
+from tests.factories import make_document
 from tests.test_drop_content_type_migration import _migrate
 
 OWN = "http://127.0.0.1:7820"
@@ -41,6 +42,7 @@ DEVICE_ROUTES = {
     ("POST", "/notes", "notes:write"),
     ("POST", "/notes/{note_id}/links", "notes:write"),
     ("PUT", "/notes/{note_id}", "notes:write"),
+    ("PUT", "/documents/{document_id}/favorite", "notes:write"),
     # read
     ("GET", "/changes", "read"),
     ("GET", "/documents", "read"),
@@ -232,6 +234,29 @@ async def test_a_device_reads_writes_notes_and_reviews_within_its_scopes(client)
     # A phone's cache learns of the delete from the change feed's tombstone (#450).
     deleted = await client.delete(f"/notes/{note_id}", headers=device)
     assert deleted.status_code == 204, deleted.text
+
+
+async def test_a_device_stars_a_document_and_the_feed_carries_it(client, memory_db):
+    async with memory_db.factory() as session:
+        session.add(make_document(id="doc-star", title="Starred", stage="complete"))
+        await session.commit()
+    device = await _device(client)
+    since = (await client.get("/changes", headers=device)).json()
+    star = {"is_favorite": True}
+    starred = await client.put("/documents/doc-star/favorite", json=star, headers=device)
+    assert starred.status_code == 200, starred.text
+    assert (await client.get("/documents/doc-star", headers=device)).json()["is_favorite"] is True
+    feed = await client.get(
+        "/changes", params={"epoch": since["epoch"], "since": since["next"]}, headers=device
+    )
+    changed = {(c["entity"], c["entity_id"]) for c in feed.json()["changes"]}
+    assert changed == {("document", "doc-star")}
+    assert (
+        await client.put("/documents/missing/favorite", json=star, headers=device)
+    ).status_code == 404
+    # The phone's star is the only library write it has: a title stays the computer's.
+    renamed = await client.patch("/documents/doc-star", json={"title": "x"}, headers=device)
+    assert renamed.status_code == 403
 
 
 async def test_a_device_without_a_scope_is_refused_what_it_needs(client, memory_db):

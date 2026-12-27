@@ -1,4 +1,4 @@
-import { ApiError, apiFetch, apiGet } from "@/lib/apiClient"
+import { ApiError, apiFetch, apiGet, apiPut } from "@/lib/apiClient"
 import { type DocumentFigure, fetchDocumentFigures, figurePath } from "@/lib/sectionFigures"
 
 import type { CachedContent, CachedDocument, CachedNote, ContentPage, ReadingCache, SectionText } from "./cache"
@@ -26,6 +26,8 @@ interface DocumentFields {
   stage: string
   word_count: number
   created_at: string
+  is_favorite?: boolean
+  page_count?: number | null
 }
 
 interface DocumentList {
@@ -64,6 +66,8 @@ function toCached(doc: DocumentFields): CachedDocument {
     stage: doc.stage,
     wordCount: doc.word_count,
     createdAt: doc.created_at,
+    favorite: doc.is_favorite === true,
+    pageCount: doc.page_count ?? 0,
   }
 }
 
@@ -290,6 +294,58 @@ async function saveImages(cache: ReadingCache, owner: string, wanted: Set<string
   const gone = [...held].filter((path) => !wanted.has(path))
   await cache.dropImages(owner, gone)
   return { missing, changed: saved > 0 || gone.length > 0 }
+}
+
+const COVER_FETCHES = 4
+
+/**
+ * Save the cover of each listed document the phone has not asked for since its stage changed,
+ * so the library's tiles draw offline. A server with no cover answers 204 and the tile draws
+ * its own; one that fails is asked again at the next sync. Returns whether any was saved.
+ */
+export async function saveCovers(cache: ReadingCache, docs: CachedDocument[]): Promise<boolean> {
+  const held = await cache.coverStages()
+  const queue = docs.filter((doc) => held.get(doc.id) !== doc.stage)
+  let changed = false
+  async function worker() {
+    for (let doc = queue.shift(); doc !== undefined; doc = queue.shift()) {
+      const res = await apiFetch(`/documents/${encodeURIComponent(doc.id)}/cover`)
+      if (res.status === 401) throw new ApiError(res.status, res.statusText, await res.text().catch(() => ""))
+      const type = res.headers.get("Content-Type") ?? ""
+      if (res.status === 204) {
+        await cache.putCover({ documentId: doc.id, stage: doc.stage, type: "", bytes: null })
+      } else if (res.ok && type.startsWith("image/")) {
+        const bytes = await res.arrayBuffer()
+        await cache.putCover({ documentId: doc.id, stage: doc.stage, type, bytes })
+        changed = true
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: COVER_FETCHES }, worker))
+  return changed
+}
+
+/**
+ * Star or unstar a document on the server, then on the phone: the feed would bring the change
+ * back at the next sync, but the tile should not wait for it. Needs the server; throws offline.
+ */
+export async function setFavorite(cache: ReadingCache, doc: CachedDocument, favorite: boolean): Promise<void> {
+  await apiPut(`/documents/${encodeURIComponent(doc.id)}/favorite`, { is_favorite: favorite })
+  await cache.putDocument({ ...doc, favorite })
+}
+
+/**
+ * A server from before the phone could star: it has no such route, so it answers with the
+ * framework's own 404 or 405, not a document's "not found".
+ */
+export function isOlderServer(err: unknown): boolean {
+  if (!(err instanceof ApiError) || (err.status !== 404 && err.status !== 405)) return false
+  try {
+    const detail = (JSON.parse(err.body) as { detail?: unknown }).detail
+    return detail === "Not Found" || detail === "Method Not Allowed"
+  } catch {
+    return false
+  }
 }
 
 export function sectionsOf(content: CachedContent): SectionText[] {

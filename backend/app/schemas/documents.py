@@ -101,6 +101,10 @@ class PatchDocumentRequest(BaseModel):
     is_favorite: bool | None = None
 
 
+class FavoriteRequest(BaseModel):
+    is_favorite: bool
+
+
 class SectionItem(BaseModel):
     id: str
     heading: str

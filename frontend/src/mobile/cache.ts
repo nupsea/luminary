@@ -12,6 +12,20 @@ export interface CachedDocument {
   stage: string
   wordCount: number
   createdAt: string
+  /** Starred, here or on the computer; absent in a row saved before favorites were kept. */
+  favorite?: boolean
+  pageCount?: number
+}
+
+/**
+ * A document's cover as the server drew it, or `bytes: null` when it has none. `stage` is the
+ * document's when it was asked: one still importing may have a cover once it is done.
+ */
+export interface CachedCover {
+  documentId: string
+  stage: string
+  type: string
+  bytes: ArrayBuffer | null
 }
 
 export interface SectionText {
@@ -108,15 +122,19 @@ const DB_NAME = "luminary-reading"
 const DOCUMENTS = "documents"
 const CONTENT = "content"
 const IMAGES = "images"
+const COVERS = "covers"
 const NOTES = "notes"
 const OUTBOX = "outbox"
 const META = "meta"
 const CURSOR_KEY = "cursor"
 /** Everything copied from the server. The outbox is the user's own writing and is not in it. */
-const SYNCED = [DOCUMENTS, CONTENT, IMAGES, NOTES, META]
+const SYNCED = [DOCUMENTS, CONTENT, IMAGES, COVERS, NOTES, META]
 
 /** Where the reader left a document (#656): kept with the cursor, so it goes when the copy does. */
 const placeKey = (documentId: string) => `place:${documentId}`
+/** When this phone last opened a document, for the library's Recently opened row. */
+const OPENED = "opened:"
+const openedKey = (documentId: string) => `${OPENED}${documentId}`
 
 /** Every image key of one document: keys are [documentId, path]. */
 function imagesOf(documentId: string): IDBKeyRange {
@@ -146,7 +164,7 @@ export class ReadingCache {
   }
 
   static async open(): Promise<ReadingCache> {
-    const request = indexedDB.open(DB_NAME, 3)
+    const request = indexedDB.open(DB_NAME, 4)
     request.onupgradeneeded = (event) => {
       const db = request.result
       if (event.oldVersion < 1) {
@@ -159,6 +177,11 @@ export class ReadingCache {
         db.createObjectStore(NOTES, { keyPath: "id" })
         db.createObjectStore(OUTBOX, { keyPath: "seq", autoIncrement: true })
         // Earlier versions passed note changes by, so the next sync lists the library whole.
+        if (event.oldVersion >= 1) request.transaction!.objectStore(META).delete(CURSOR_KEY)
+      }
+      if (event.oldVersion < 4) {
+        db.createObjectStore(COVERS, { keyPath: "documentId" })
+        // Rows saved before lack the favorite and page count, which a change never resends.
         if (event.oldVersion >= 1) request.transaction!.objectStore(META).delete(CURSOR_KEY)
       }
     }
@@ -178,6 +201,48 @@ export class ReadingCache {
     const tx = this.db.transaction(DOCUMENTS, "readonly")
     const docs = (await settle(tx.objectStore(DOCUMENTS).getAll())) as CachedDocument[]
     return docs.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  }
+
+  /** One document as the server last sent it, changed here: a star set before the feed says so. */
+  async putDocument(doc: CachedDocument): Promise<void> {
+    const tx = this.db.transaction(DOCUMENTS, "readwrite")
+    tx.objectStore(DOCUMENTS).put(doc)
+    await committed(tx)
+  }
+
+  /** Every cover held, without its bytes' meaning: what a sync need not ask for again. */
+  async coverStages(): Promise<Map<string, string>> {
+    const tx = this.db.transaction(COVERS, "readonly")
+    const all = (await settle(tx.objectStore(COVERS).getAll())) as CachedCover[]
+    return new Map(all.map((c) => [c.documentId, c.stage]))
+  }
+
+  async covers(documentIds: Iterable<string>): Promise<CachedCover[]> {
+    const tx = this.db.transaction(COVERS, "readonly")
+    const store = tx.objectStore(COVERS)
+    const found = await Promise.all([...documentIds].map((id) => settle(store.get(id))))
+    return found.filter((c): c is CachedCover => c !== undefined)
+  }
+
+  async putCover(cover: CachedCover): Promise<void> {
+    const tx = this.db.transaction(COVERS, "readwrite")
+    tx.objectStore(COVERS).put(cover)
+    await committed(tx)
+  }
+
+  async markOpened(documentId: string, at = new Date().toISOString()): Promise<void> {
+    const tx = this.db.transaction(META, "readwrite")
+    tx.objectStore(META).put(at, openedKey(documentId))
+    await committed(tx)
+  }
+
+  /** When each document was last opened on this phone, by id. */
+  async openedTimes(): Promise<Map<string, string>> {
+    const tx = this.db.transaction(META, "readonly")
+    const store = tx.objectStore(META)
+    const range = IDBKeyRange.bound(OPENED, `${OPENED}\uffff`)
+    const [keys, values] = await Promise.all([settle(store.getAllKeys(range)), settle(store.getAll(range))])
+    return new Map(keys.map((key, i) => [String(key).slice(OPENED.length), values[i] as string]))
   }
 
   /** Ids of the documents whose text is on the phone. */
@@ -243,7 +308,9 @@ export class ReadingCache {
       tx.objectStore(DOCUMENTS).delete(id)
       tx.objectStore(CONTENT).delete(id)
       tx.objectStore(IMAGES).delete(imagesOf(id))
+      tx.objectStore(COVERS).delete(id)
       tx.objectStore(META).delete(placeKey(id))
+      tx.objectStore(META).delete(openedKey(id))
     }
     for (const note of delta.notes) tx.objectStore(NOTES).put(note)
     for (const id of delta.noteDeletes) tx.objectStore(NOTES).delete(id)
@@ -255,13 +322,17 @@ export class ReadingCache {
   async replaceAll(docs: CachedDocument[], notes: CachedNote[], cursor: Cursor): Promise<void> {
     const keep = new Set(docs.map((d) => d.id))
     const saved = await this.savedIds()
+    const listed = (await settle(this.db.transaction(DOCUMENTS, "readonly").objectStore(DOCUMENTS).getAllKeys())) as string[]
     const tx = this.db.transaction(SYNCED, "readwrite")
     tx.objectStore(DOCUMENTS).clear()
     for (const doc of docs) tx.objectStore(DOCUMENTS).put(doc)
-    for (const id of saved) {
+    for (const id of new Set([...saved, ...listed])) {
       if (keep.has(id)) continue
       tx.objectStore(CONTENT).delete(id)
       tx.objectStore(IMAGES).delete(imagesOf(id))
+      tx.objectStore(COVERS).delete(id)
+      tx.objectStore(META).delete(placeKey(id))
+      tx.objectStore(META).delete(openedKey(id))
     }
     tx.objectStore(NOTES).clear()
     for (const note of notes) tx.objectStore(NOTES).put(note)
