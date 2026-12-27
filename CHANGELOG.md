@@ -6,6 +6,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.5] - 2026-12-27
+
+Checklists in a note, and steadier release builds.
+
+### Fixed
+- **A numbered checklist item draws a box,** on the phone and the desktop. The checklist shortcut turned `1. item` into `1. [ ] item`, whose brackets then showed as text, and the shortcut again made `1. [ ] [ ] item`; the box now sits after the number, and the shortcut ticks it (#682).
+- **A checklist item written with two spaces, `-  [ ] item`, no longer shows a stray bracket** beside its box (#682).
+- **The installer builds retry a download GitHub refuses for a moment.** 0.22.4's Linux build failed twice on a 503 for Ollama's licence file (#681).
+
+### Known issues
+- **The real-device pass (#657) is not complete.** The live note editor (#679), the note bar and checklist (#672) and the scanner's Cancel (#674) are not yet tested on a phone: the editor is tested in Chrome with touch, and the apps start on the iOS simulator and an Android emulator in CI, but a phone keyboard's suggestions and autocorrect in the editor are not yet seen. Android was last tested before #662; Checkpoint D's measurements are not taken.
+- **The phone shows no collections;** its library is one list, searchable past 8 documents.
+- **The iPhone app is built with the iOS 26 SDK.** App Store Connect asks for iOS 27's, which needs Xcode 27; no GitHub runner image has it yet (#666).
+- **No feature's retention effect is reported yet,** as in 0.22.0.
+- **Advisories with no fix to take**, as in 0.22.4: orjson, lxml-html-clean (held by justext), KaTeX, and Rust crates under Tauri; chrono (RUSTSEC-2026-0543) has no fixed release.
+- **The Windows CI worker exit** (#211, #476) still fails a run now and then; a re-run passes.
+
 ## [0.22.4] - 2026-12-26
 
 The phone's notes render as they are written, and pairing a phone with a development web app.
