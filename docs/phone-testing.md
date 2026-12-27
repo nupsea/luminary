@@ -142,5 +142,6 @@ app, with the step that fixes each.
 | 36 | Unpaired: **Scan the code**, then **Cancel**; again, then Android's back | Each returns to the pairing screen with no error; the camera has stopped |
 | 37 | Desktop app: Settings > Devices with Tailscale running | It offers this computer's Tailscale name with **Turn on**, and Pair a device then shows a QR code |
 | 38 | Open a note with a heading, **bold** text and a link; tap a word on one line, then **Hide the keyboard**; then tap the link | The tapped line shows its `#` or `**` while the others stay rendered, and the keyboard's suggestions work; hidden, all is rendered again; the link opens in the phone's browser without raising the keyboard |
+| 39 | On the desktop, paste an image into a note; on the phone, sync, turn on airplane mode, open the note | The image shows, fitting the screen. Open a PDF with figures that was opened while connected: they show under their sections |
 
 Report each row's result, the text of any unexpected error, and the phone model and OS version.

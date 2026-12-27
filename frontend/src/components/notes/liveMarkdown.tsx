@@ -147,7 +147,16 @@ export interface LiveMarkdownOptions {
   revealOnFocusOnly?: boolean
   /** The move, edit, copy and delete tools over a rendered block, shown on hover (default on). */
   blockTools?: boolean
+  /**
+   * A rendered block's text as drawn, for a surface whose images live somewhere other than the
+   * server: the phone points each at the copy it saved. The note's text is not changed. Send
+   * `redrawImages` when what it returns changes.
+   */
+  showImages?: (markdown: string) => string
 }
+
+/** Draw the rendered blocks again, after what `showImages` returns has changed. */
+export const redrawImages = StateEffect.define<null>()
 
 /** The editor gained (true) or lost the focus; a view sends it, and a test may. */
 export const setFocused = StateEffect.define<boolean>()
@@ -259,6 +268,7 @@ function forceEditorMeasure(view: EditorView) {
 // eslint-disable-next-line react-refresh/only-export-components
 function RenderedBlockContent({
   source,
+  shown,
   delimited,
   view,
   host,
@@ -268,6 +278,8 @@ function RenderedBlockContent({
   onNoteLinkClick,
 }: {
   source: string
+  /** The text drawn: `source` with its images pointed where `showImages` says. */
+  shown: string
   delimited: boolean
   view: EditorView
   host: HTMLElement
@@ -418,7 +430,7 @@ function RenderedBlockContent({
           }
         } : undefined}
       >
-        {source}
+        {shown}
       </MarkdownRenderer>
     </div>
   )
@@ -432,12 +444,14 @@ class RenderedBlock extends WidgetType {
   private endDrag: (() => void) | null = null
   private observer: ResizeObserver | null = null
   readonly source: string
+  readonly shown: string
   readonly delimited: boolean
   private readonly options: LiveMarkdownOptions
 
   constructor(source: string, delimited: boolean, options: LiveMarkdownOptions = {}) {
     super()
     this.source = source
+    this.shown = options.showImages ? options.showImages(source) : source
     this.delimited = delimited
     this.options = options
   }
@@ -451,7 +465,7 @@ class RenderedBlock extends WidgetType {
   }
 
   eq(other: RenderedBlock) {
-    return other.source === this.source && other.delimited === this.delimited
+    return other.source === this.source && other.shown === this.shown && other.delimited === this.delimited
   }
 
   toDOM(view: EditorView) {
@@ -461,6 +475,7 @@ class RenderedBlock extends WidgetType {
     this.root.render(
       <RenderedBlockContent
         source={this.source}
+        shown={this.shown}
         delimited={this.delimited}
         view={view}
         host={host}
@@ -581,6 +596,7 @@ class RenderedBlock extends WidgetType {
       this.root.render(
         <RenderedBlockContent
           source={this.source}
+          shown={this.shown}
           delimited={this.delimited}
           view={view}
           host={dom}
@@ -1285,8 +1301,12 @@ export function liveField(options: LiveMarkdownOptions) {
   return StateField.define<DecorationSet>({
     create: (state) => decorate(state, options),
     update(value, tr) {
-      const refocused = tr.effects.some((effect) => effect.is(setFocused))
-      if (!tr.docChanged && !refocused && tr.state.selection.eq(tr.startState.selection)) return value
+      const redraw = tr.effects.some((effect) => effect.is(setFocused) || effect.is(redrawImages))
+      // A long note is parsed a stretch at a time, after it opens: a block past the first
+      // stretch is drawn when the parser reaches it, or it would stay source until the next
+      // edit or tap (a 14 KB note showed every image below its first 3 KB as markdown).
+      const parsed = syntaxTree(tr.state) !== syntaxTree(tr.startState)
+      if (!tr.docChanged && !redraw && !parsed && tr.state.selection.eq(tr.startState.selection)) return value
       return decorate(tr.state, options)
     },
     provide: (field) => EditorView.decorations.from(field),

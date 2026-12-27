@@ -2,14 +2,18 @@ import { IDBFactory, IDBKeyRange } from "fake-indexeddb"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { configureTransport } from "@/lib/apiClient"
+import type { DocumentFigure } from "@/lib/sectionFigures"
 
 import { ReadingCache, type SectionText } from "./cache"
+import { NOTE_IMAGES } from "./images"
 import {
   CONTENT_PAGE,
   isRevoked,
   isUnreachable,
+  type NoteFields,
   saveDocumentImages,
   saveDocumentText,
+  saveNoteImages,
   sectionsOf,
   syncLibrary,
 } from "./sync"
@@ -31,6 +35,10 @@ class FakeServer {
   offline = false
   inlineLimit = 1000
   files = new Map<string, { type: string; body: string }>()
+  notes: NoteFields[] = []
+  /** A document's extracted figures; one not here has none. */
+  figures = new Map<string, DocumentFigure[]>()
+  figuresFail = false
   requests: { path: string; ifNoneMatch: string | null }[] = []
 
   put(doc: Doc) {
@@ -57,7 +65,15 @@ class FakeServer {
     if (this.revoked) return json({ detail: "revoked" }, 401)
     const q = url.searchParams
     if (path === "/changes") return json(this.changes(q))
-    if (path === "/notes") return json([])
+    if (path === "/notes") return json(this.notes)
+    const figures = path.match(/^\/documents\/([^/]+)\/images$/)
+    if (figures) {
+      if (this.figuresFail) return json({ detail: "boom" }, 500)
+      const all = this.figures.get(figures[1]) ?? []
+      const page = Number(q.get("page") ?? 1)
+      const size = Number(q.get("page_size") ?? 20)
+      return json({ items: all.slice((page - 1) * size, page * size), total: all.length, page, page_size: size })
+    }
     if (path === "/documents") {
       const items = [...this.docs.values()].map(docFields)
       return json({ items, total: items.length, page: 1, page_size: 100 })
@@ -254,7 +270,8 @@ describe("saveDocumentText", () => {
 
     server.requests = []
     const again = await saveDocumentText(cache, "1")
-    expect(server.requests).toHaveLength(1)
+    // The text's one window, by its ETag, and the figure list beside it.
+    expect(server.requests.map((r) => r.path)).toEqual(["/sections/1/content", "/documents/1/images"])
     expect(server.requests[0].ifNoneMatch).not.toBeNull()
     expect(sectionsOf(again)[0].content).toBe("First.")
 
@@ -346,5 +363,171 @@ describe("saveDocumentImages", () => {
     await saveDocumentImages(cache, await saveDocumentText(cache, "3"))
     await cache.clear()
     expect(await heldPaths("3")).toEqual([])
+  })
+})
+
+function figure(id: string, documentId = "1"): DocumentFigure {
+  return {
+    id,
+    document_id: documentId,
+    chunk_id: null,
+    section_id: `${documentId}-s0`,
+    page: 0,
+    path: `images/${documentId}/${id}.png`,
+    width: 10,
+    height: 10,
+    content_hash: id,
+    image_type: null,
+    description: `Figure ${id}`,
+    created_at: "2026-12-27T00:00:00Z",
+  }
+}
+
+describe("a document's figures", () => {
+  it("keeps every figure the server lists, past its first page, and saves each one's bytes", async () => {
+    const many = Array.from({ length: 205 }, (_, i) => figure(`f${i}`))
+    server.put(book("1"))
+    server.figures.set("1", many)
+    for (const f of many) server.files.set(`/images/${f.id}/raw`, { type: "image/png", body: f.id })
+    await syncLibrary(cache, ORIGIN)
+
+    const content = await saveDocumentText(cache, "1")
+    expect(content.figures).toHaveLength(205)
+    expect(server.requests.filter((r) => r.path === "/documents/1/images")).toHaveLength(2)
+    expect(await saveDocumentImages(cache, content)).toBe(0)
+    expect((await cache.imagePaths("1")).size).toBe(205)
+
+    // Offline the reader still has them, list and bytes.
+    server.offline = true
+    expect((await cache.content("1"))?.figures).toHaveLength(205)
+  })
+
+  it("opens the text with the figures it had when the server cannot list them", async () => {
+    server.put(book("1"))
+    server.figures.set("1", [figure("a")])
+    await syncLibrary(cache, ORIGIN)
+    await saveDocumentText(cache, "1")
+
+    server.figuresFail = true
+    const again = await saveDocumentText(cache, "1")
+    expect(again.figures?.map((f) => f.id)).toEqual(["a"])
+  })
+
+  it("drops a figure's bytes when the document no longer has it", async () => {
+    server.put(book("1"))
+    server.figures.set("1", [figure("a"), figure("b")])
+    server.files.set("/images/a/raw", { type: "image/png", body: "a" })
+    server.files.set("/images/b/raw", { type: "image/png", body: "b" })
+    await syncLibrary(cache, ORIGIN)
+    await saveDocumentImages(cache, await saveDocumentText(cache, "1"))
+
+    server.figures.set("1", [figure("b")])
+    await saveDocumentImages(cache, await saveDocumentText(cache, "1"))
+    expect([...(await cache.imagePaths("1"))]).toEqual(["/images/b/raw"])
+  })
+})
+
+describe("saveNoteImages", () => {
+  const PASTED = "/images/local/notes/pasted.png"
+  const SKETCH = "/images/local/notes/sketch.svg"
+
+  function note(id: string, content: string): NoteFields {
+    return {
+      id,
+      document_id: null,
+      section_id: null,
+      title: null,
+      content,
+      rev: 1,
+      created_at: "2026-12-27T00:00:00Z",
+      updated_at: "2026-12-27T00:00:00Z",
+    }
+  }
+
+  const held = async () => [...(await cache.imagePaths(NOTE_IMAGES))].sort()
+
+  beforeEach(() => {
+    server.files.set(PASTED, { type: "image/png", body: "png" })
+    server.files.set(SKETCH, { type: "image/svg+xml", body: "<svg/>" })
+  })
+
+  it("saves the images every note names, so a note shows them offline", async () => {
+    server.notes = [
+      note("n1", "Text\n\n![shot|medium](__LUMINARY_IMG__/notes/pasted.png)"),
+      note(
+        "n2",
+        "![Sketch|large](__LUMINARY_IMG__/notes/sketch.svg)\n<!-- luminary:excalidraw=__LUMINARY_IMG__/notes/sketch.excalidraw.json -->",
+      ),
+    ]
+    await syncLibrary(cache, ORIGIN)
+    expect(await saveNoteImages(cache, ORIGIN)).toEqual({ missing: 0, changed: true })
+    expect(await held()).toEqual([PASTED, SKETCH])
+    // The diagram's scene is the desktop's to edit: not an image, never fetched.
+    expect(server.requests.some((r) => r.path.endsWith(".excalidraw.json"))).toBe(false)
+
+    server.offline = true
+    const [image] = await cache.images(NOTE_IMAGES, [PASTED])
+    expect(new TextDecoder().decode(image.bytes)).toBe("png")
+  })
+
+  it("fetches nothing again, says nothing changed, and drops one no note names", async () => {
+    server.notes = [note("n1", "![a](__LUMINARY_IMG__/notes/pasted.png) ![b](__LUMINARY_IMG__/notes/sketch.svg)")]
+    await syncLibrary(cache, ORIGIN)
+    await saveNoteImages(cache, ORIGIN)
+
+    server.requests = []
+    expect(await saveNoteImages(cache, ORIGIN)).toEqual({ missing: 0, changed: false })
+    expect(server.requests).toEqual([])
+
+    server.epoch = "e2"
+    server.notes = [note("n1", "![a](__LUMINARY_IMG__/notes/pasted.png)")]
+    await syncLibrary(cache, ORIGIN)
+    expect(await saveNoteImages(cache, ORIGIN)).toEqual({ missing: 0, changed: true })
+    expect(await held()).toEqual([PASTED])
+  })
+
+  it("keeps an image an unsent edit still names", async () => {
+    server.notes = [note("n1", "![a](__LUMINARY_IMG__/notes/pasted.png)")]
+    await syncLibrary(cache, ORIGIN)
+    await saveNoteImages(cache, ORIGIN)
+    const draft = { content: "Edited\n![a](__LUMINARY_IMG__/notes/pasted.png)", title: null, documentId: null, sectionId: null }
+    await cache.commitOutbox({
+      put: [
+        {
+          server: ORIGIN,
+          key: "k1",
+          op: "update",
+          noteId: "n1",
+          baseRev: 1,
+          draft,
+          attempted: false,
+          queuedAt: "2026-12-27T00:00:00Z",
+          error: null,
+        },
+      ],
+    })
+
+    server.epoch = "e2"
+    server.notes = [note("n1", "Image removed on the desktop")]
+    await syncLibrary(cache, ORIGIN)
+    await saveNoteImages(cache, ORIGIN)
+    expect(await held()).toEqual([PASTED])
+  })
+
+  it("leaves a note's relative paths and other sites alone, and counts what the server lost", async () => {
+    server.notes = [
+      note("n1", "![x](diagram.png) ![gone](__LUMINARY_IMG__/notes/deleted.png) ![w](https://example.org/a.png)"),
+    ]
+    await syncLibrary(cache, ORIGIN)
+    server.requests = []
+    expect(await saveNoteImages(cache, ORIGIN)).toEqual({ missing: 1, changed: false })
+    expect(server.requests.map((r) => r.path)).toEqual(["/images/local/notes/deleted.png"])
+  })
+
+  it("passes a revoked pairing up", async () => {
+    server.notes = [note("n1", "![a](__LUMINARY_IMG__/notes/pasted.png)")]
+    await syncLibrary(cache, ORIGIN)
+    server.revoked = true
+    await expect(saveNoteImages(cache, ORIGIN)).rejects.toSatisfy(isRevoked)
   })
 })

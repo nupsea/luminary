@@ -69,10 +69,11 @@ export interface MarkdownRendererProps {
   bracketMath?: boolean
 }
 
+// Never wider than the text: a phone is 390px wide, and an inline width beats any stylesheet cap.
 const IMAGE_SIZE_STYLE: Record<ImageSize, { maxWidth: string; maxHeight: string; objectFit: "contain" }> = {
-  small: { maxWidth: "240px", maxHeight: "200px", objectFit: "contain" },
-  medium: { maxWidth: "480px", maxHeight: "360px", objectFit: "contain" },
-  large: { maxWidth: "800px", maxHeight: "600px", objectFit: "contain" },
+  small: { maxWidth: "min(240px, 100%)", maxHeight: "200px", objectFit: "contain" },
+  medium: { maxWidth: "min(480px, 100%)", maxHeight: "360px", objectFit: "contain" },
+  large: { maxWidth: "min(800px, 100%)", maxHeight: "600px", objectFit: "contain" },
 }
 
 const IMAGE_SIZE_CLASS: Record<ImageSize, string> = {
