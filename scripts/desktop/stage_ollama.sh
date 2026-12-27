@@ -22,12 +22,12 @@ mkdir -p "$BUILD_DIR"
 
 if [ ! -f "$ARCHIVE" ]; then
     _step "Downloading Ollama $OLLAMA_VERSION ($ASSET)"
-    curl -fL --progress-bar "$BASE/$ASSET" -o "$ARCHIVE.part"
+    curl -fL --retry 5 --retry-delay 3 --retry-all-errors --progress-bar "$BASE/$ASSET" -o "$ARCHIVE.part"
     mv "$ARCHIVE.part" "$ARCHIVE"
 fi
 
 _step "Checking the archive against the release checksums"
-expected="$(curl -fsSL "$BASE/sha256sum.txt" \
+expected="$(_fetch "$BASE/sha256sum.txt" \
     | awk -v a="$ASSET" '{ n = $2; sub(/^\*/, "", n); sub(/^\.\//, "", n); if (n == a) print $1 }')"
 [ -n "$expected" ] || _die "$ASSET is not listed in the release's sha256sum.txt"
 actual="$(sha256sum "$ARCHIVE" | awk '{print $1}')"

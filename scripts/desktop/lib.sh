@@ -42,6 +42,9 @@ _step() { printf '\n\033[1;36m==>\033[0m \033[1m%s\033[0m\n' "$*"; }
 _info() { printf '    %s\n' "$*"; }
 _warn() { printf '\033[1;33m  ! %s\033[0m\n' "$*" >&2; }
 _die()  { printf '\033[1;31m  x %s\033[0m\n' "$*" >&2; exit 1; }
+# GitHub's raw and release hosts answer a CI runner 503 now and then: v0.22.4's Linux build
+# failed twice on a licence file that downloads fine. Retried, the build does not hang on it.
+_fetch() { curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors "$@"; }
 
 # Keep in step with PYTHON_BINARY in src-tauri/src/stage.rs.
 staged_python() {
