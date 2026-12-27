@@ -1107,8 +1107,8 @@ export function toggleCheckboxSpec(state: EditorState): TransactionSpec | null {
   const line = state.doc.lineAt(from)
   const lineText = line.text
   
-  // Check for task list item (e.g. `- [ ] `, `* [x] `, `+ [ ] `)
-  const taskMatch = lineText.match(/^( *)([-*+])\s+\[([ xX])\](.*)$/)
+  // Check for task list item (e.g. `- [ ] `, `* [x] `, `1. [ ] `)
+  const taskMatch = lineText.match(/^( *)([-*+]|\d+[.)])\s+\[([ xX])\](.*)$/)
   if (taskMatch) {
     const indent = taskMatch[1]
     const bullet = taskMatch[2]
