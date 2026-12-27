@@ -11,7 +11,7 @@ import { useBack } from "./back"
 import type { CachedContent, CachedDocument, ReadingCache, SectionText } from "./cache"
 import { takeDraft } from "./draft"
 import { useHeldImages } from "./heldImages"
-import { ListSearch } from "./ListSearch"
+import { LibraryShelf } from "./LibraryShelf"
 import { type Attachment, HeldNotes, NotesList } from "./Notes"
 import { heldElsewhere, type PhoneNote } from "./outbox"
 import { type Place, placeOf } from "./place"
@@ -32,7 +32,6 @@ const NoteEditor = lazy(() => import("./NoteEditor").then((m) => ({ default: m.N
 
 /** Stages whose sections exist; anything earlier has nothing to read yet. */
 const READABLE = new Set(["complete", "enriching"])
-/** A short list is read at a glance; past this many titles, a search box finds one. */
 
 type Tab = "documents" | "notes"
 type Editing = { note: PhoneNote | null; attach: Attachment | null; restored?: { title: string; content: string } }
@@ -59,6 +58,11 @@ export function Library({ pairing, onForget }: { pairing: Pairing; onForget: () 
     await onForget()
   }
 
+  function open(doc: CachedDocument, at?: string) {
+    void lib.opening(doc)
+    setReading({ doc, at })
+  }
+
   if (editing && cache) {
     const doc = docsById.get(editing.note?.documentId ?? editing.attach?.documentId ?? "")
     const at = editing.note?.sectionId ?? undefined
@@ -78,7 +82,7 @@ export function Library({ pairing, onForget }: { pairing: Pairing; onForget: () 
             doc && editing.note && canOpen(doc)
               ? () => {
                   setEditing(null)
-                  setReading({ doc, at })
+                  open(doc, at)
                 }
               : undefined
           }
@@ -142,64 +146,21 @@ export function Library({ pairing, onForget }: { pairing: Pairing; onForget: () 
         </>
       )}
       {tab === "documents" && (
-        <DocumentList
+        <LibraryShelf
+          cache={cache}
           docs={docs}
           saved={saved}
+          opened={lib.opened}
+          covers={lib.covers}
           empty={sync === "synced"}
+          importing={(doc) => !READABLE.has(doc.stage) && doc.stage !== "error"}
           canOpen={canOpen}
-          onOpen={(doc) => setReading({ doc })}
+          onOpen={open}
+          onStar={lib.star}
         />
       )}
       <ServerFooter pairing={pairing} unsent={unsent} onForget={forget} />
     </section>
-  )
-}
-
-function DocumentList({
-  docs,
-  saved,
-  empty,
-  canOpen,
-  onOpen,
-}: {
-  docs: CachedDocument[]
-  saved: Set<string>
-  empty: boolean
-  canOpen: (doc: CachedDocument) => boolean
-  onOpen: (doc: CachedDocument) => void
-}) {
-  const [query, setQuery] = useState("")
-  if (docs.length === 0) {
-    return empty ? (
-      <p className="text-ui text-ink-2">Nothing in this library yet. Add documents on your computer.</p>
-    ) : null
-  }
-  const q = query.trim().toLowerCase()
-  const shown = q ? docs.filter((doc) => doc.title.toLowerCase().includes(q)) : docs
-  return (
-    <>
-      <ListSearch count={docs.length} label="Find a document" value={query} onChange={setQuery} />
-      {shown.length === 0 && <p className="text-ui text-ink-2">No document matches.</p>}
-      <ul className="flex flex-col divide-y divide-hairline border-y border-hairline">
-        {shown.map((doc) => (
-          <li key={doc.id}>
-            <Button
-              variant="ghost"
-              disabled={!canOpen(doc)}
-              onClick={() => onOpen(doc)}
-              className="h-auto w-full flex-col items-start gap-0.5 whitespace-normal rounded-none px-0 py-3 text-left"
-            >
-              <span className="text-title font-semibold text-ink-1">{doc.title}</span>
-              <span className="text-caption text-ink-3">
-                {doc.kind}
-                {saved.has(doc.id) && " · on this phone"}
-                {!READABLE.has(doc.stage) && doc.stage !== "error" && " · importing"}
-              </span>
-            </Button>
-          </li>
-        ))}
-      </ul>
-    </>
   )
 }
 

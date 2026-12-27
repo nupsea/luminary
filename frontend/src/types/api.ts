@@ -1719,6 +1719,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/documents/{document_id}/favorite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Document Favorite
+         * @description Star or unstar a document. A paired phone may: a favorite is the reader's own mark, like
+         *     a note, and changes nothing the library is built from. The change feed carries it back.
+         */
+        put: operations["set_document_favorite_documents__document_id__favorite_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/documents/{document_id}/retag": {
         parameters: {
             query?: never;
@@ -9424,6 +9445,11 @@ export interface components {
             /** Days Since */
             days_since: number;
         };
+        /** FavoriteRequest */
+        FavoriteRequest: {
+            /** Is Favorite */
+            is_favorite: boolean;
+        };
         /** FeynmanCompleteResponse */
         FeynmanCompleteResponse: {
             /** Gap Count */
@@ -16406,6 +16432,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_document_favorite_documents__document_id__favorite_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FavoriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */

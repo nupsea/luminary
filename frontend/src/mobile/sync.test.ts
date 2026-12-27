@@ -8,13 +8,16 @@ import { ReadingCache, type SectionText } from "./cache"
 import { NOTE_IMAGES } from "./images"
 import {
   CONTENT_PAGE,
+  isOlderServer,
   isRevoked,
   isUnreachable,
   type NoteFields,
   saveDocumentImages,
+  saveCovers,
   saveDocumentText,
   saveNoteImages,
   sectionsOf,
+  setFavorite,
   syncLibrary,
 } from "./sync"
 
@@ -24,6 +27,8 @@ interface Doc {
   id: string
   title: string
   sections: { id: string; text: string }[]
+  favorite?: boolean
+  stage?: string
 }
 
 /** The few routes the phone reads, over an in-memory library with a change log. */
@@ -40,6 +45,10 @@ class FakeServer {
   figures = new Map<string, DocumentFigure[]>()
   figuresFail = false
   requests: { path: string; ifNoneMatch: string | null }[] = []
+  /** Documents whose cover the server cannot draw: it answers 204. */
+  noCover = new Set<string>()
+  /** A server from before the favorite route: the framework's own 404. */
+  routeless = false
 
   put(doc: Doc) {
     this.docs.set(doc.id, doc)
@@ -51,9 +60,11 @@ class FakeServer {
     this.record(id, "delete")
   }
 
+  private seq = 0
+
   private record(id: string, op: "upsert" | "delete") {
     this.log = this.log.filter((c) => c.id !== id)
-    this.log.push({ seq: (this.log.at(-1)?.seq ?? 0) + 1, id, op })
+    this.log.push({ seq: ++this.seq, id, op })
   }
 
   fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -66,6 +77,16 @@ class FakeServer {
     const q = url.searchParams
     if (path === "/changes") return json(this.changes(q))
     if (path === "/notes") return json(this.notes)
+    const star = path.match(/^\/documents\/([^/]+)\/favorite$/)
+    if (star && this.routeless) return json({ detail: "Not Found" }, 404)
+    if (star && init?.method === "PUT") {
+      const doc = this.docs.get(star[1])
+      if (!doc) return json({ detail: "Document not found" }, 404)
+      this.put({ ...doc, favorite: (JSON.parse(String(init.body)) as { is_favorite: boolean }).is_favorite })
+      return json({ document_id: doc.id, is_favorite: doc.favorite })
+    }
+    const cover = path.match(/^\/documents\/([^/]+)\/cover$/)
+    if (cover && this.noCover.has(cover[1])) return new Response(null, { status: 204 })
     const figures = path.match(/^\/documents\/([^/]+)\/images$/)
     if (figures) {
       if (this.figuresFail) return json({ detail: "boom" }, 500)
@@ -146,8 +167,10 @@ function docFields(doc: Doc) {
     title: doc.title,
     kind: "book",
     format: "epub",
-    stage: "complete",
+    stage: doc.stage ?? "complete",
     word_count: 10,
+    page_count: 3,
+    is_favorite: doc.favorite === true,
     created_at: `2026-12-${doc.id.padStart(2, "0")}T00:00:00Z`,
   }
 }
@@ -529,5 +552,134 @@ describe("saveNoteImages", () => {
     await syncLibrary(cache, ORIGIN)
     server.revoked = true
     await expect(saveNoteImages(cache, ORIGIN)).rejects.toSatisfy(isRevoked)
+  })
+})
+
+describe("the library's tiles", () => {
+  const coverOf = async (id: string) => (await cache.covers([id]))[0]
+
+  it("keeps the computer's favorites and page counts", async () => {
+    server.put({ ...book("1"), favorite: true })
+    server.put(book("2"))
+    await syncLibrary(cache, ORIGIN)
+    const docs = await cache.documents()
+    expect(docs.map((d) => [d.id, d.favorite, d.pageCount])).toEqual([
+      ["2", false, 3],
+      ["1", true, 3],
+    ])
+  })
+
+  it("stars on the server and on the phone at once, and the feed agrees after", async () => {
+    server.put(book("1"))
+    await syncLibrary(cache, ORIGIN)
+    const [doc] = await cache.documents()
+    await setFavorite(cache, doc, true)
+    expect(server.docs.get("1")!.favorite).toBe(true)
+    expect((await cache.documents())[0].favorite).toBe(true)
+    await syncLibrary(cache, ORIGIN)
+    expect((await cache.documents())[0].favorite).toBe(true)
+
+    // A document gone since is the server's answer to show; a missing route means an old server.
+    await expect(setFavorite(cache, { ...doc, id: "9" }, true)).rejects.not.toSatisfy(isOlderServer)
+    server.routeless = true
+    await expect(setFavorite(cache, doc, false)).rejects.toSatisfy(isOlderServer)
+    server.routeless = false
+
+    server.offline = true
+    await expect(setFavorite(cache, doc, false)).rejects.toSatisfy(isUnreachable)
+    expect((await cache.documents())[0].favorite).toBe(true)
+  })
+
+  it("saves each cover once, notes a document with none, and asks again for one that failed", async () => {
+    server.put(book("1"))
+    server.put(book("2"))
+    server.put(book("3"))
+    server.files.set("/documents/1/cover", { type: "image/webp", body: "cover" })
+    server.noCover.add("2")
+    await syncLibrary(cache, ORIGIN)
+    expect(await saveCovers(cache, await cache.documents())).toBe(true)
+    expect(new TextDecoder().decode((await coverOf("1")).bytes!)).toBe("cover")
+    expect((await coverOf("2")).bytes).toBeNull()
+    expect(await coverOf("3")).toBeUndefined()
+
+    server.requests = []
+    expect(await saveCovers(cache, await cache.documents())).toBe(false)
+    expect(server.requests.map((r) => r.path)).toEqual(["/documents/3/cover"])
+  })
+
+  it("asks again for the cover of a document that finished importing", async () => {
+    server.put({ ...book("1"), stage: "parsing" })
+    server.noCover.add("1")
+    await syncLibrary(cache, ORIGIN)
+    await saveCovers(cache, await cache.documents())
+    expect((await coverOf("1")).bytes).toBeNull()
+
+    server.noCover.delete("1")
+    server.files.set("/documents/1/cover", { type: "image/png", body: "done" })
+    server.put({ ...book("1"), stage: "complete" })
+    await syncLibrary(cache, ORIGIN)
+    expect(await saveCovers(cache, await cache.documents())).toBe(true)
+    expect((await coverOf("1")).bytes).not.toBeNull()
+  })
+
+  it("passes a revoked pairing up", async () => {
+    server.put(book("1"))
+    await syncLibrary(cache, ORIGIN)
+    server.revoked = true
+    await expect(saveCovers(cache, await cache.documents())).rejects.toSatisfy(isRevoked)
+  })
+
+  it("remembers what was opened last, and forgets a document's cover and time with it", async () => {
+    for (const id of ["1", "2", "3"]) {
+      server.put(book(id))
+      server.files.set(`/documents/${id}/cover`, { type: "image/png", body: id })
+    }
+    await syncLibrary(cache, ORIGIN)
+    await saveCovers(cache, await cache.documents())
+    await cache.markOpened("1", "2026-12-27T10:00:00Z")
+    await cache.markOpened("2", "2026-12-27T11:00:00Z")
+    await cache.markOpened("3", "2026-12-27T09:00:00Z")
+    expect([...(await cache.openedTimes()).keys()].sort()).toEqual(["1", "2", "3"])
+
+    server.remove("1")
+    await syncLibrary(cache, ORIGIN)
+    expect([...(await cache.openedTimes()).keys()].sort()).toEqual(["2", "3"])
+    expect(await coverOf("1")).toBeUndefined()
+
+    // A resync lists the library whole: a document gone from it goes, saved or not.
+    server.epoch = "e2"
+    server.docs.delete("2")
+    await syncLibrary(cache, ORIGIN)
+    expect([...(await cache.openedTimes()).keys()]).toEqual(["3"])
+    expect(await coverOf("2")).toBeUndefined()
+    expect(await coverOf("3")).toBeDefined()
+
+    await cache.clear()
+    expect(await cache.openedTimes()).toEqual(new Map())
+    expect(await coverOf("3")).toBeUndefined()
+  })
+
+  it("lists the library whole after upgrading from a version without favorites", async () => {
+    cache.close()
+    globalThis.indexedDB = new IDBFactory()
+    await new Promise<void>((resolve) => {
+      const open = indexedDB.open("luminary-reading", 3)
+      open.onupgradeneeded = () => {
+        const db = open.result
+        db.createObjectStore("documents", { keyPath: "id" })
+        db.createObjectStore("content", { keyPath: "documentId" })
+        db.createObjectStore("images", { keyPath: ["documentId", "path"] })
+        db.createObjectStore("notes", { keyPath: "id" })
+        db.createObjectStore("outbox", { keyPath: "seq", autoIncrement: true })
+        db.createObjectStore("meta").put({ server: ORIGIN, epoch: "e1", next: 5 }, "cursor")
+      }
+      open.onsuccess = () => {
+        open.result.close()
+        resolve()
+      }
+    })
+    cache = await ReadingCache.open()
+    expect(await cache.cursor()).toBeNull()
+    expect(await cache.covers(["1"])).toEqual([])
   })
 })

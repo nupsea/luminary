@@ -55,6 +55,7 @@ from app.schemas.documents import (
     EpubChapterResponse,
     EpubChapterTocItem,
     EpubTocResponse,
+    FavoriteRequest,
     IngestResponse,
     KindleIngestResponse,
     LearningObjectiveItem,
@@ -1390,6 +1391,18 @@ def _set_kind(doc: DocumentModel, kind: EditableKind) -> None:
 def _refuse_media_kind(fmt: str) -> None:
     if fmt in MEDIA_FORMATS:
         raise HTTPException(status_code=400, detail="A recording's kind follows its file format")
+
+
+@router.put("/{document_id}/favorite", dependencies=[device_scope("notes:write")])
+async def set_document_favorite(document_id: str, body: FavoriteRequest) -> dict:
+    """Star or unstar a document. A paired phone may: a favorite is the reader's own mark, like
+    a note, and changes nothing the library is built from. The change feed carries it back."""
+    async with get_session_factory()() as session:
+        repo = DocumentRepo(session)
+        doc = await repo.get_or_404(document_id)
+        doc.is_favorite = body.is_favorite
+        await repo.commit()
+    return {"document_id": document_id, "is_favorite": body.is_favorite}
 
 
 @router.patch("/{document_id}")

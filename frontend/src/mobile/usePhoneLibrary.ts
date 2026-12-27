@@ -4,7 +4,7 @@ import { detailFromError } from "@/lib/apiClient"
 
 import { type CachedDocument, type OutboxEntry, ReadingCache } from "./cache"
 import { discard, drainOutbox, type NoteWrite, notesView, type PhoneNote, queueWrite } from "./outbox"
-import { isRevoked, isUnreachable, saveNoteImages, syncLibrary } from "./sync"
+import { isOlderServer, isRevoked, isUnreachable, saveCovers, saveNoteImages, setFavorite, syncLibrary } from "./sync"
 
 export type SyncState = "syncing" | "synced" | "offline" | "revoked" | { error: string }
 
@@ -44,6 +44,9 @@ export function usePhoneLibrary(server: string) {
   const [notices, setNotices] = useState<string[]>([])
   // Counts the passes that saved note images, so an open note draws ones that arrived.
   const [noteImages, setNoteImages] = useState(0)
+  // Counts the passes that saved covers, so the tiles draw ones that arrived.
+  const [covers, setCovers] = useState(0)
+  const [opened, setOpened] = useState<Map<string, string>>(new Map())
   const running = useRef<Promise<void>>(Promise.resolve())
   const queued = useRef(0)
   const isRevokedNow = useRef(false)
@@ -55,6 +58,7 @@ export function usePhoneLibrary(server: string) {
       setSaved(await c.savedIds())
       setNotes(notesView(await c.notes(), entries, server))
       setOutbox(entries)
+      setOpened(await c.openedTimes())
     },
     [server],
   )
@@ -97,9 +101,17 @@ export function usePhoneLibrary(server: string) {
           if ((await saveNoteImages(c, server)).changed) setNoteImages((n) => n + 1)
         } catch (err) {
           if (isRevoked(err)) return revoked(c)
-          if (isUnreachable(err)) setSync("offline")
           // Some may have been saved before it stopped.
           setNoteImages((n) => n + 1)
+          if (isUnreachable(err)) return setSync("offline")
+        }
+        // Last: a tile without its cover draws one of its own meanwhile.
+        try {
+          if (await saveCovers(c, await c.documents())) setCovers((n) => n + 1)
+        } catch (err) {
+          if (isRevoked(err)) return revoked(c)
+          if (isUnreachable(err)) setSync("offline")
+          setCovers((n) => n + 1)
         }
       })
       return running.current
@@ -149,6 +161,30 @@ export function usePhoneLibrary(server: string) {
     if (sync !== "revoked") void runSync(cache)
   }
 
+  async function opening(doc: CachedDocument) {
+    if (!cache) return
+    await cache.markOpened(doc.id)
+    setOpened(await cache.openedTimes())
+  }
+
+  /** Star or unstar; refused offline, as the server keeps favorites. */
+  async function star(doc: CachedDocument, favorite: boolean): Promise<string | null> {
+    if (!cache) return null
+    try {
+      await setFavorite(cache, doc, favorite)
+    } catch (err) {
+      if (isRevoked(err)) {
+        await revoked(cache)
+        return null
+      }
+      if (isUnreachable(err)) return "Offline: a favorite is kept on your computer, so starring needs a connection."
+      if (isOlderServer(err)) return "Update Luminary on your computer to star documents from this phone."
+      return detailFromError(err, "The favorite could not be saved.").message
+    }
+    setDocs(await cache.documents())
+    return null
+  }
+
   async function discardHeld(entry: OutboxEntry) {
     if (!cache) return
     await discard(cache, new Set([entry.noteId]), entry.server)
@@ -164,6 +200,10 @@ export function usePhoneLibrary(server: string) {
     sync,
     notices,
     noteImages,
+    covers,
+    opened,
+    opening,
+    star,
     clearNotices: () => setNotices([]),
     retry: cache ? () => void runSync(cache) : undefined,
     onSaved,
