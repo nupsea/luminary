@@ -683,6 +683,13 @@ describe("toggleCheckboxSpec", () => {
     const spec = toggleCheckboxSpec(state)
     expect(spec).toBeNull()
   })
+
+  it("toggles a numbered task it made, instead of adding a second box", () => {
+    const state = mdState("1. [ ] Item 1", 8)
+    const next = apply(state, toggleCheckboxSpec(state)!)
+    expect(next.doc.toString()).toBe("1. [x] Item 1")
+    expect(apply(next, toggleCheckboxSpec(next)!).doc.toString()).toBe("1. [ ] Item 1")
+  })
 })
 
 describe("toggleCheckboxSpec", () => {

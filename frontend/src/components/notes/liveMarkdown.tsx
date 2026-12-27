@@ -56,6 +56,8 @@ const codeLine = Decoration.line({ class: "cm-md-code" })
 const fenceLine = Decoration.line({ class: "cm-md-fence" })
 const tableLine = Decoration.line({ class: "cm-md-table-line" })
 const orderedMark = Decoration.mark({ class: "cm-md-ordered-mark" })
+/** A task item, bulleted or numbered: indent, marker, the gap after it, the box's mark, trailing space. */
+const TASK_LINE = /^(\s*)([-*+]|\d+[.)])(\s+)\[([ xX])\](\s*)/
 
 class BulletWidget extends WidgetType {
   readonly level: number
@@ -109,7 +111,7 @@ class TaskWidget extends WidgetType {
     input.addEventListener("change", (e) => {
       e.stopPropagation()
       const line = view.state.doc.lineAt(this.taskPos)
-      const m = line.text.match(/^(\s*[-*+]\s+\[)([ xX])(\])/)
+      const m = line.text.match(/^(\s*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\])/)
       if (m) {
         const charPos = line.from + m[1].length
         const nextChar = this.checked ? " " : "x"
@@ -822,7 +824,7 @@ function decorate(state: EditorState, options: LiveMarkdownOptions): DecorationS
         const leadingSpaces = indentMatch ? indentMatch[1].length : 0
         const level = Math.min(Math.floor(leadingSpaces / 2), 4)
 
-        const isTaskDone = /^\s*[-*+]\s+\[[xX]\]/.test(line.text)
+        const isTaskDone = TASK_LINE.exec(line.text)?.[4].toLowerCase() === "x"
         const lineClass = `cm-md-list-line cm-md-list-l${level}${isTaskDone ? " cm-md-task-done" : ""}`
         marks.push(Decoration.line({ class: lineClass }).range(line.from))
       }
@@ -830,16 +832,19 @@ function decorate(state: EditorState, options: LiveMarkdownOptions): DecorationS
         if (rendered.some((r) => node.from >= r.from && node.to <= r.to)) return
         const line = state.doc.lineAt(node.from)
         if (!lineIsBeingEdited(selection, line.from, line.to)) {
-          // 1. Task list item: `- [ ] ` or `- [x] `
-          const taskMatch = line.text.match(/^(\s*)([-*+])\s+\[([ xX])\](\s*)/)
+          // 1. Task list item: `- [ ] `, `- [x] `, or numbered, `1. [ ] `
+          const taskMatch = TASK_LINE.exec(line.text)
           if (taskMatch) {
-            const start = line.from + taskMatch[1].length
-            const end = start + taskMatch[2].length + 1 + 3 + taskMatch[4].length
-            const isChecked = taskMatch[3].toLowerCase() === "x"
+            const [whole, indent, marker, gap, box] = taskMatch
+            const markFrom = line.from + indent.length
+            const markTo = markFrom + marker.length
+            const ordered = /^\d/.test(marker)
+            // A bullet's box takes the bullet's place; a numbered task keeps its number.
+            if (ordered) marks.push(orderedMark.range(markFrom, markTo))
             marks.push(
               Decoration.replace({
-                widget: new TaskWidget(isChecked, start),
-              }).range(start, end),
+                widget: new TaskWidget(box.toLowerCase() === "x", markFrom),
+              }).range(ordered ? markTo + gap.length : markFrom, line.from + whole.length),
             )
             return
           }

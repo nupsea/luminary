@@ -144,3 +144,33 @@ describe("renderedLinkAt", () => {
     expect(renderedLinkAt(phoneState(doc, 0), 2, false)).toBeNull()
   })
 })
+
+describe("checklists in the live preview", () => {
+  /** What draws over each range: the widget's or the mark's name, with the text it covers. */
+  function drawn(doc: string): string[] {
+    const state = EditorState.create({
+      doc,
+      selection: { anchor: 0 },
+      extensions: [markdown({ base: markdownLanguage }), liveMarkdown()],
+    })
+    const out: string[] = []
+    // @ts-expect-error private field access for test assertion
+    const set = (state.values as unknown[]).find((v) => v && typeof v === "object" && "between" in v && "size" in v) as {
+      between: (from: number, to: number, f: (from: number, to: number, d: { spec: { widget?: object; class?: string } }) => void) => void
+    }
+    set.between(0, state.doc.length, (f, t, d) => {
+      if (f === t) return
+      const what = d.spec.widget ? d.spec.widget.constructor.name : d.spec.class
+      out.push(`${what} ${JSON.stringify(state.sliceDoc(f, t))}`)
+    })
+    return out
+  }
+
+  it("draws a box for a numbered task and keeps its number", () => {
+    expect(drawn("x\n\n1. [ ] two")).toEqual(['cm-md-ordered-mark "1."', 'TaskWidget "[ ] "'])
+  })
+
+  it("draws a box over a bullet task's whole marker, however many spaces it has", () => {
+    expect(drawn("x\n\n-  [x]  done")).toEqual(['TaskWidget "-  [x]  "'])
+  })
+})
