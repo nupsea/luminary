@@ -7,11 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
-- **A note's images show on the phone, and offline.** The phone saved a note's text but none of its images, and an image drawn from the server is refused without the phone's token; each sync now saves the images the notes name, as a document's are saved, and the editor draws the phone's copy.
-- **A document's figures show on the phone.** The desktop reader draws a PDF's or book's extracted figures under their sections; the phone drew none. It now saves them with the text and places them as the desktop does.
-- **The desktop reader shows every figure, not the first 20, and none twice.** It asked for one page of a document's figures: DDIA showed 20 of its 104. An article's or EPUB's figures are mostly its own inline images, and each was drawn again under its section.
-- **A long note's images and blocks render as soon as it opens.** The live preview drew only what the parser had reached when the note opened, about the first 3 KB, and left the rest as markdown until the next tap or edit.
-- **On the phone, a large image or a long code line no longer widens the note past the screen**; the image fits the width, and the code block scrolls on its own.
+- **A note's images show on the phone, and offline.** The phone saved a note's text but none of its images, and an image drawn from the server is refused without the phone's token; each sync now saves the images the notes name, as a document's are saved, and the editor draws the phone's copy (#684).
+- **A document's figures show on the phone.** The desktop reader draws a PDF's or book's extracted figures under their sections; the phone drew none. It now saves them with the text and places them as the desktop does (#684).
+- **The desktop reader shows every figure, not the first 20, and none twice.** It asked for one page of a document's figures: DDIA showed 20 of its 104. An article's or EPUB's figures are mostly its own inline images, and each was drawn again under its section (#684).
+- **A long note's images and blocks render as soon as it opens.** The live preview drew only what the parser had reached when the note opened, about the first 3 KB, and left the rest as markdown until the next tap or edit (#684).
+- **On the phone, a large image or a long code line no longer widens the note past the screen**; the image fits the width, and the code block scrolls on its own (#684).
 
 ## [0.22.5] - 2026-12-27
 
