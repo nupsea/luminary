@@ -20,6 +20,7 @@ import rehypeRaw from "rehype-raw"
 import type { PluggableList } from "unified"
 import "katex/dist/katex.min.css"
 import { bracketMathToDollars } from "@/lib/bracketMath"
+import { rehypeInlineMathOrText, rescueOrphanMath } from "@/lib/orphanMath"
 import { copySource, rehypeMathCopySource } from "@/lib/copySource"
 import { apiBaseUrl } from "@/lib/apiClient"
 import {
@@ -409,14 +410,16 @@ function MarkdownBody({
 }: MarkdownRendererProps) {
   // Only inline substitutions — line numbering must survive for scroll sync.
   // Bracket math can add lines, but the notes editors that sync scroll turn it off.
-  const processed = preprocessLinks(bracketMath ? bracketMathToDollars(children) : children)
+  const dollars = bracketMath ? bracketMathToDollars(children) : children
+  // Wrapping a formula adds lines, which would shift the editor's line map.
+  const processed = preprocessLinks(trackSourceLines ? dollars : rescueOrphanMath(dollars))
   const [sizeMenu, setSizeMenu] = useState<{ src: string; x: number; y: number } | null>(null)
 
   const rehypePlugins: PluggableList = useMemo(
     () =>
       trackSourceLines
-        ? [rehypeCleanTableWhitespace, rehypeHighlight, rehypeKatex, rehypeMathCopySource, rehypeRaw, [rehypeSourceLine, sourceLineOffset]]
-        : [rehypeCleanTableWhitespace, rehypeHighlight, rehypeKatex, rehypeMathCopySource, rehypeRaw],
+        ? [rehypeCleanTableWhitespace, rehypeHighlight, rehypeInlineMathOrText, rehypeKatex, rehypeMathCopySource, rehypeRaw, [rehypeSourceLine, sourceLineOffset]]
+        : [rehypeCleanTableWhitespace, rehypeHighlight, rehypeInlineMathOrText, rehypeKatex, rehypeMathCopySource, rehypeRaw],
     [trackSourceLines, sourceLineOffset],
   )
 

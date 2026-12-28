@@ -10,11 +10,16 @@ const FENCE_CLOSE = /^\s*(`{3,}|~{3,})\s*$/
 /** Rewrites bracket-delimited math to dollars, leaving code untouched. */
 export function bracketMathToDollars(markdown: string): string {
   if (!markdown.includes("\\(") && !markdown.includes("\\[")) return markdown
+  return mapProse(markdown, convertProse)
+}
+
+/** Applies `convert` to each run of lines outside fenced code. */
+export function mapProse(markdown: string, convert: (prose: string) => string): string {
   const out: string[] = []
   let prose: string[] = []
   let fence: string | null = null
   const flush = () => {
-    if (prose.length) out.push(convertProse(prose.join("\n")))
+    if (prose.length) out.push(convert(prose.join("\n")))
     prose = []
   }
   for (const line of markdown.split("\n")) {

@@ -119,3 +119,34 @@ describe("MarkdownRenderer bracket math", () => {
     expect(count(html, "katex")).toBe(0)
   })
 })
+
+describe("MarkdownRenderer broken math from converted books", () => {
+  const count = (html: string, cls: string) => html.match(new RegExp(`class="${cls}"`, "g"))?.length ?? 0
+
+  it("typesets a formula that lost its $$ opener and \\begin", () => {
+    // From d2l, where the importer dropped `$$\begin{aligned}`.
+    const md = "the chain rule gives\n\nb_t &= \\frac{\\partial f}{\\partial w_h}, \\\\\nc_t &= \\frac{\\partial f}{\\partial h_{t-1}},\\end{aligned}$$\n\nso that"
+    const html = renderToStaticMarkup(<MarkdownRenderer bracketMath={false}>{md}</MarkdownRenderer>)
+
+    expect(count(html, "katex-display")).toBe(1)
+    expect(html).not.toContain("katex-error")
+    expect(html).not.toContain("\\end{aligned}$$")
+  })
+
+  it("shows shell text whose dollars paired up as the text, not as red TeX", () => {
+    // From DDIA: two shell variables on one line read as inline math.
+    const md = "Run `db.find` with $match: { family: \"Sharks\" } },$ and then $x^2$."
+    const html = renderToStaticMarkup(<MarkdownRenderer bracketMath={false}>{md}</MarkdownRenderer>)
+
+    expect(html).not.toContain("katex-error")
+    expect(html).toContain('$match: { family: &quot;Sharks&quot; } },$')
+    expect(count(html, "katex")).toBe(1)
+  })
+
+  it("keeps the editor's line map: no rescue when source lines are tracked", () => {
+    const md = "a &= b\\end{aligned}$$"
+    const html = renderToStaticMarkup(<MarkdownRenderer bracketMath={false} trackSourceLines>{md}</MarkdownRenderer>)
+
+    expect(count(html, "katex-display")).toBe(0)
+  })
+})
