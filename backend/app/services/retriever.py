@@ -35,6 +35,14 @@ RRF_K = 60
 _RERANK_DEPTH_MAX = 200
 
 
+# Logit 0 is the cross-encoder's own relevance boundary. Bracketed on the dev
+# library: "5-string vs 6-string bass guitar?" library-wide scored -0.41 and must
+# read low; the lowest answerable question whose best passage held the answer
+# scored +0.5 (I-73). Ask reads confidence by it; a suggested question is offered
+# only above it (#66).
+RELEVANT_RERANK_LOGIT = 0.0
+
+
 def _parse_iso_date(s: str) -> date | None:
     try:
         return date.fromisoformat(s[:10])
