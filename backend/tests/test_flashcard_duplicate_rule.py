@@ -112,7 +112,7 @@ class _PairedEmbedder:
 
 
 @pytest.mark.asyncio
-async def test_a_first_batch_is_checked_against_itself(test_db):
+async def test_a_first_batch_is_checked_against_itself(test_db, unit_writer):
     """No existing deck is not a reason to skip the check.
 
     The candidate encode used to be gated on there being cards to compare

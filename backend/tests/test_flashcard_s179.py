@@ -79,7 +79,7 @@ def test_analogy_chunk_is_classified_and_skipped():
 
 
 @pytest.mark.asyncio
-async def test_concept_chunk_produces_why_how_question(test_db):
+async def test_concept_chunk_produces_why_how_question(test_db, unit_writer):
     """Concept chunk yields a card with chunk_classification='concept'."""
     _, factory, _ = test_db
     doc_id = str(uuid.uuid4())

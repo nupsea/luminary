@@ -6,7 +6,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **The Practice panel writes its cards the way chapter cards are written.** The model first notes the ideas a student should learn from the passage, then writes one card per idea from the sentences that carry it, through the chapter cards' gates; it stops once it has the cards asked for. Chapter cards passed the owner-rated gate where the Practice panel's cards did not (#330). A reader's selection still gets one card per sentence. `FLASHCARD_WRITER` (`notes`, `units` or `prompt`) replaces `FLASHCARD_UNIT_SELECTION`, which is now ignored.
+
 ### Fixed
+- **A card whose answer only says its question back is refused**, such as "It was a deduction of the greatest importance" for a question about that deduction's importance (#330).
 - **A suggested question is offered only when Ask can answer it.** Each question a document's chips would show is first retrieved as Ask retrieves it; one whose quoted passage retrieval does not reach, or whose best passage the reranker scores irrelevant, is dropped. On the Odyssey this drops the question that started #66 ("How do Minerva's arguments lead to the Phaeacian ship journey"); a question whose premise is false but whose subject the text discusses ("Who is Calypso's husband?") still passes, as in #158 (#66).
 
 ## [0.22.7] - 2026-12-28

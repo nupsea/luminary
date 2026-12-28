@@ -29,6 +29,7 @@ import keyring.errors
 import pytest
 import pytest_asyncio
 from aiosqlite_closed_loop import install as _keep_aiosqlite_threads_serving
+from exit_trace import install_from_env as _trace_exits_if_asked
 from inherited_work import settle_inherited_work
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 from task_drain import dispose_engine
@@ -48,6 +49,9 @@ warnings.filterwarnings("ignore", category=DeprecationWarning, module="aiosqlite
 # A test's loop closing mid-query no longer kills that connection's thread and
 # strands its SQLite handle (#476, #211); see tests/aiosqlite_closed_loop.py.
 _keep_aiosqlite_threads_serving()
+
+# Who ends a Windows worker with status 1 and no output (#476, #211): on in that CI job only.
+_trace_exits_if_asked()
 
 
 class _InMemoryKeyring(keyring.backend.KeyringBackend):
@@ -184,7 +188,7 @@ def isolated_data_dir(tmp_path_factory):
         "LITELLM_GENERATION_MODEL",
         "VISION_MODEL",
         "FLASHCARD_FACTUALITY_MODEL",
-        "FLASHCARD_UNIT_SELECTION",
+        "FLASHCARD_WRITER",
         "LUMINARY_MEMORY_PROFILE",
     ):
         os.environ[_knob] = str(Settings.model_fields[_knob].default)
@@ -566,11 +570,22 @@ async def memory_db(tmp_path, monkeypatch, _schema_template):
 
 
 @pytest.fixture
-def single_prompt(monkeypatch):
-    """Flashcard generation on the single-prompt path, which unit-first replaced by default."""
+def unit_writer(monkeypatch):
+    """Flashcard generation on the unit path (#191), which the notes writer replaced."""
     from app.config import get_settings
 
-    monkeypatch.setenv("FLASHCARD_UNIT_SELECTION", "false")
+    monkeypatch.setenv("FLASHCARD_WRITER", "units")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+@pytest.fixture
+def single_prompt(monkeypatch):
+    """Flashcard generation on the single-prompt path, which the notes writer replaced."""
+    from app.config import get_settings
+
+    monkeypatch.setenv("FLASHCARD_WRITER", "prompt")
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
