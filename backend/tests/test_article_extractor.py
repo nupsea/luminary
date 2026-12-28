@@ -698,6 +698,15 @@ class TestImageMirroring:
         assert parsed.extraction_report["dropped"] == {"image": 1}
         assert parsed.extraction_report["complete"] is False
 
+    async def test_a_relative_image_that_cannot_be_stored_keeps_its_whole_url(self, web):
+        extract, _, fetched, _ = web
+
+        parsed = await extract('<figure><img src="/static/hero.png" alt="Hero"></figure>')
+
+        assert fetched == ["https://www.example.com/static/hero.png"]
+        assert "![Hero](https://www.example.com/static/hero.png)" in parsed.raw_text
+        assert "](/static/" not in parsed.raw_text
+
     async def test_an_image_outside_the_article_is_never_fetched(self, web):
         extract, responses, fetched, _ = web
         responses["https://cdn.test/d.png"] = (200, _image_bytes("PNG"))
