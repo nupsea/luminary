@@ -44,6 +44,7 @@ import { buildCitationTarget, targetToStateValue } from "@/lib/citation"
 import { drawSectionArm } from "@/lib/retentionApi"
 
 import { AnswerReceiptLine } from "./AnswerReceiptLine"
+import { GeneralKnowledgeBlock } from "./GeneralKnowledgeBlock"
 import { AttemptFirstPanel } from "./AttemptFirstPanel"
 import { isHeld } from "./attemptFirst"
 import { beginTurn, endTurn, isTurnInFlight, useTurnInFlight } from "./turns"
@@ -684,6 +685,8 @@ export function ChatConversation({
               const receipt = payload["receipt"] as AnswerReceipt | undefined
               const isDirect = Boolean(payload["direct"] === true || directEnabled)
               const stopped = payload["stopped"] as ChatMessage["stopped"]
+              const general_knowledge = payload["general_knowledge"] as string | undefined
+              const outside_documents = payload["outside_documents"] as ChatMessage["outside_documents"]
               const newWebCallsUsed = (payload["web_calls_used"] as number | undefined) ?? webCallsUsed
               setWebCallsUsed(newWebCallsUsed)
               setMessages((m) =>
@@ -704,6 +707,8 @@ export function ChatConversation({
                       receipt,
                       direct: isDirect,
                       stopped,
+                      general_knowledge,
+                      outside_documents,
                     }
                     : msg,
                 ),
@@ -737,6 +742,8 @@ export function ChatConversation({
                     transparency: transparencyAtDone,
                     direct: isDirect,
                     stopped,
+                    general_knowledge,
+                    outside_documents,
                   },
                 })
                   .then(() => qc.invalidateQueries({ queryKey: ["chat-sessions"] }))
@@ -1207,6 +1214,14 @@ export function ChatConversation({
                       <SourceCitationChips
                         citations={msg.source_citations ?? []}
                         navigateToCitation={navigateToCitation}
+                      />
+                    )}
+
+                    {/* General knowledge, apart from the sources above: it cites nothing (#443) */}
+                    {!msg.isStreaming && msg.general_knowledge && (
+                      <GeneralKnowledgeBlock
+                        text={msg.general_knowledge}
+                        wholeAnswer={msg.outside_documents === "all"}
                       />
                     )}
 

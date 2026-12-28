@@ -7,6 +7,7 @@ import json
 import logging
 import re
 
+from app.services.general_knowledge import GENERAL_KNOWLEDGE_LABEL
 from app.services.graph import get_graph_service
 from app.services.intent import matches_summary_request
 from app.services.llm import get_llm_service
@@ -256,8 +257,9 @@ QA_FACTUAL_SYSTEM_PROMPT = (
     "You are a knowledgeable learning assistant. "
     "Prefer the provided context when answering. "
     f"{PREMISE_RULE}"
-    "If the answer is not in the provided context, answer from your general knowledge "
-    "and begin that part of your answer with: 'This is not covered in your documents, but: '. "
+    "If the answer is not in the provided context, answer from your general knowledge: "
+    "put that part last, after everything the context supports, and begin it with: "
+    f"'{GENERAL_KNOWLEDGE_LABEL} '. "
     f"Only respond exactly: {NOT_FOUND_SENTINEL} if you have no knowledge of the topic whatsoever. "
     "Write your answer as Markdown prose (use **bold**, bullet lists, and headings where helpful). "
     "Then on a new line write this JSON: "
