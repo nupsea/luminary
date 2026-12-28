@@ -849,8 +849,9 @@ class ArticleExtractor:
         """Store each image whose token survived extraction; returns how many could not be.
 
         A stored image's token is pointed at the local copy. One that fails keeps its
-        source link, which the reader shows as missing rather than as a local file that
-        was never written.
+        source link, made absolute: the reader shows it as missing rather than as a
+        local file that was never written, and a `/static/...` path would have pointed
+        at the reader's own server.
         """
         import cloudscraper
 
@@ -868,6 +869,7 @@ class ArticleExtractor:
             name = stored[url]
             if name is None:
                 failed += 1
+                protected[token] = _md_image(alt, url)
             else:
                 protected[token] = _md_image(alt, f"__LUMINARY_IMG__/{doc_id}/{name}")
         return failed
