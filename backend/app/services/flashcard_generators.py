@@ -1092,10 +1092,10 @@ async def generate(
 
         if book is None:
             return []
+        by_id = {c.id: c for c in eligible_chunks}
         if note_stream is None or note_key != tuple(passage_chunk_ids):
             if note_stream is not None:
                 await note_stream.aclose()
-            by_id = {c.id: c for c in eligible_chunks}
             passages = [
                 Passage(
                     cid, by_id[cid].text, _resolve_section_heading(by_id[cid], section_ctx) or ""
@@ -1125,6 +1125,10 @@ async def generate(
                     "answer": card.answer,
                     "source_excerpt": card.source_excerpt,
                     "grounding": grounding_state(card.source_excerpt, " ".join(card.window.units)),
+                    # Its own window's: a top-up passage replaces eligible_chunks, and with
+                    # them what a card from an earlier passage would be filed under.
+                    "own_chunks": [by_id[cid] for cid in card.window.chunk_ids if cid in by_id],
+                    "chunk_classification": chunk_classification,
                 }
             )
         return cards
@@ -1212,13 +1216,19 @@ async def generate(
             span.set_attribute("flashcard.section_heading", section_heading)
 
         candidates = await _collect_with_backfill(count, _batch)
+
         # Resilient fallback: if the initial passage yields 0 cards and there are
         # unused chunks available in the document, advance to the next unused passage
         # instead of returning empty to the learner.
-        if not candidates and not (context and context.strip()) and chunks:
+        def _short() -> bool:
+            # The notes writer keeps about one note in four, the chapter writer's own rate, so
+            # one passage often gives fewer cards than asked for: it reads on, as in a chapter.
+            return not candidates or (writer == "notes" and len(candidates) < count)
+
+        if _short() and not (context and context.strip()) and chunks:
             tried_chunks = set(passage_chunk_ids)
             attempts_left = 2
-            while not candidates and attempts_left > 0:
+            while _short() and attempts_left > 0:
                 attempts_left -= 1
                 fallback_chunks = _passage_not_yet_used(
                     chunks, chunks, (exclude_chunk_ids or set()) | tried_chunks
@@ -1251,7 +1261,7 @@ async def generate(
                     len(fallback_chunks),
                     len(combined_text),
                 )
-                candidates = await _collect_with_backfill(count, _batch)
+                candidates += await _collect_with_backfill(count - len(candidates), _batch)
 
         span.set_attribute("flashcard.generated_count", len(candidates))
 
@@ -1282,8 +1292,13 @@ async def generate(
             else bloom_from(item)
         )
         card_difficulty = "easy" if unit_first else "medium" if writer == "notes" else difficulty
-        card_chunk_ids = _card_chunk_ids(eligible_chunks, passage_chunk_ids, source_excerpt)
-        home = home_chunk(eligible_chunks, card_chunk_ids, source_excerpt)
+        own_chunks = item.get("own_chunks")
+        if own_chunks:
+            card_chunk_ids = [c.id for c in own_chunks]
+            home = home_chunk(own_chunks, card_chunk_ids, source_excerpt)
+        else:
+            card_chunk_ids = _card_chunk_ids(eligible_chunks, passage_chunk_ids, source_excerpt)
+            home = home_chunk(eligible_chunks, card_chunk_ids, source_excerpt)
 
         card = FlashcardModel(
             id=str(uuid.uuid4()),
@@ -1300,7 +1315,7 @@ async def generate(
             reps=0,
             lapses=0,
             created_at=now,
-            chunk_classification=chunk_classification,
+            chunk_classification=item.get("chunk_classification", chunk_classification),
             bloom_level=card_bloom_level,
             section_heading=(
                 _resolve_section_heading(home, section_ctx) if home else resolved_section_heading

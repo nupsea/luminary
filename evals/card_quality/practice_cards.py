@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import logging
 import os
 import sqlite3
 import sys
@@ -86,7 +87,10 @@ def main() -> None:
     parser.add_argument("--run", type=int, default=1)
     parser.add_argument("--count", type=int, default=5)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--log", action="store_true", help="log why each card was dropped")
     args = parser.parse_args()
+    if args.log:
+        logging.basicConfig(level=logging.INFO, format="%(name)s: %(message)s")
     if args.work.resolve() == args.library.resolve():
         parser.error("--work must not be the library: generate() writes its cards there")
     _copy_library(args.library, args.work)

@@ -782,18 +782,91 @@ async def test_the_practice_panel_writes_its_cards_from_notes_in_the_foreground(
     assert card.section_heading == "Logs"
 
 
-async def test_the_notes_writer_stops_once_it_has_the_cards_asked_for(book, practice_fakes):
-    async with book.factory() as session:
-        for i in range(2, 6):
+# subject: (a sentence about it, a card on it). Worded apart, so no card is a near-duplicate.
+_TOPICS = {
+    "log": (
+        "A log is an append-only sequence of records stored on disk.",
+        ("What is a log?", "An append-only sequence of records."),
+    ),
+    "heap": (
+        "A heap file keeps table rows in no particular order inside its pages.",
+        ("How does a heap file order table rows?", "In no particular order inside pages."),
+    ),
+    "queue": (
+        "A queue delivers each message to consumers in arrival order.",
+        ("In what order does a queue deliver messages?", "To consumers in arrival order."),
+    ),
+    "cache": (
+        "A cache holds recently read blocks in memory for faster access.",
+        ("What does a cache hold in memory?", "Recently read blocks for faster access."),
+    ),
+}
+_SUBJECTS = tuple(_TOPICS)
+
+
+def _topic_text(subject: str) -> str:
+    """A window's worth (WINDOW_CHARS) of text about one subject."""
+    return " ".join([_TOPICS[subject][0]] * 60)
+
+
+class _TopicLLM(_FakeLLM):
+    """A note and a card about whichever subject the window or evidence is on."""
+
+    async def generate(self, prompt: str, *, system: str, **kw) -> str:
+        self.calls += 1
+        self.foreground += not kw.get("background")
+        self.systems.append(system)
+        subject = next(s for s, (text, _) in _TOPICS.items() if text in prompt)
+        if system.startswith(CHAPTER_NOTES_SYSTEM):
+            return json.dumps({"notes": [_TOPICS[subject][0]]})
+        return _reply(*_TOPICS[subject][1])
+
+
+@pytest.fixture
+async def topics(memory_db, monkeypatch):
+    """Four sections of one window each; the first three fill a passage (_CHUNK_CHAR_LIMIT)."""
+    async with memory_db.factory() as session:
+        session.add(make_document(id="doc", title="DDIA", format="pdf", file_path="/tmp/d.pdf"))
+        for i, subject in enumerate(_SUBJECTS, 1):
+            session.add(make_section(id=f"s{i}", document_id="doc", heading=subject.title()))
             session.add(
-                make_chunk(id=f"c{i}", document_id="doc", section_id="s1", text=LOG, chunk_index=i)
+                make_chunk(
+                    id=f"c{i}",
+                    document_id="doc",
+                    section_id=f"s{i}",
+                    text=_topic_text(subject),
+                    chunk_index=i,
+                )
             )
         await session.commit()
+    llm = _TopicLLM()
+    import app.services.embedder as embedder
+    import app.services.flashcard as flashcard
 
-    await _practice(book, count=1)
+    monkeypatch.setattr(flashcard, "get_llm_service", lambda: llm)
+    monkeypatch.setattr(embedder, "get_embedding_service", lambda: _Embedder())
+    return memory_db, llm
 
-    # One note call and one card call: the windows after the first are never read.
-    assert practice_fakes.calls == 2
+
+async def test_the_notes_writer_stops_once_it_has_the_cards_asked_for(topics):
+    memory_db, llm = topics
+    cards = await _practice(memory_db, count=1)
+
+    # One note call and one card call: the passage's later windows are never read.
+    assert len(cards) == 1 and llm.calls == 2
+
+
+async def test_a_short_passage_is_topped_up_from_the_next_and_each_card_keeps_its_chunk(topics):
+    memory_db, llm = topics
+    cards = await _practice(memory_db, count=4)
+
+    by_subject = {next(s for s in _SUBJECTS if s in c.question): c for c in cards}
+    assert sorted(by_subject) == sorted(_SUBJECTS)
+    # Filed under the window each was written from, not the passage read last.
+    for i, subject in enumerate(_SUBJECTS, 1):
+        card = by_subject[subject]
+        assert (card.source_chunk_ids, card.chunk_id) == ([f"c{i}"], f"c{i}")
+        assert card.section_heading == subject.title()
 
 
 async def test_a_reader_selection_keeps_the_unit_path(book, practice_fakes):
