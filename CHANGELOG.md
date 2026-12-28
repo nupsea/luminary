@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.7] - 2026-12-28
+
+Answers that cite what explains, and books that render: a book's index stays out of Ask, general knowledge sits apart from the sources, converted math typesets, and the phone's library has covers and favorites.
+
 ### Added
 - **The phone's library shows covers, with Recently opened and Favorites rows.** Documents are tiles with the computer's cover, or one drawn from the kind and title, saved on the phone so they show offline; a list layout, shelves for Favorites and On this phone, and a sort by newest, last opened or title are a tap away. Android's back returns from a shelf or a search to the whole library.
 - **A document can be starred from the phone.** A favorite is the computer's: the phone shows the same stars, and one set on either shows on the other. A paired phone may set it under its note-writing permission; a computer on an older Luminary says to update it.
@@ -15,6 +19,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Math in converted books is typeset.** Formulas whose opening `$$` the import lost now render, and shell text whose dollars paired up as math shows as text instead of red TeX (#687).
 - **A web image that could not be saved keeps its full address**, so it can still load from the site instead of asking the reader's own server for `/static/...` (#687).
 - **General knowledge in an answer is set apart and cites nothing.** An answer's "not covered in your documents" part now shows in its own block under the sources, with no passage chip; an answer wholly from outside the documents shows no sources, says the documents do not answer it, and never shows more than low confidence, and one partly outside never shows high. A question Luminary suggested loses any such part, and one answered only from outside the documents shows as not found (#443, #66).
+
+### Known issues
+- **The real-device pass (#657) is not complete.** Android was tested on a phone with 0.22.6 (notes, note images, documents); the phone library's tiles and favorites (#686) and the iPhone build are not yet tested on a phone, and a phone keyboard's suggestions and autocorrect in the live editor are not yet seen. Checkpoint D's measurements are not taken.
+- **General knowledge is still allowed only on factual questions.** #443's rule allows it, labelled, on every intent; that prompt change waits for the refusal and chat-routing evals.
+- **Web articles imported before 0.18.0 can keep a broken image** (a `/static/...` path, or an InfoQ URL cut at a parenthesis); Re-import repairs them.
+- **The iPhone app is built with the iOS 26 SDK.** App Store Connect asks for iOS 27's, which needs Xcode 27; no GitHub runner image has it yet (#666).
+- **No feature's retention effect is reported yet,** as in 0.22.0.
+- **Advisories with no fix to take**, as in 0.22.5: orjson, lxml-html-clean (held by justext), KaTeX, and Rust crates under Tauri; chrono (RUSTSEC-2026-0543) has no fixed release.
+- **The Windows CI worker exit** (#211, #476) still fails a run now and then; a re-run passes.
 
 ## [0.22.6] - 2026-12-27
 
