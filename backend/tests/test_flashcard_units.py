@@ -383,18 +383,7 @@ async def test_a_later_batch_asks_about_sentences_not_yet_used():
     assert sorted(line[3:13] for line in listed) == ["The first ", "The second"]
 
 
-@pytest.fixture()
-def unit_first(monkeypatch):
-    from app.config import get_settings
-
-    monkeypatch.setenv("FLASHCARD_UNIT_SELECTION", "true")
-    get_settings.cache_clear()
-    yield
-    monkeypatch.delenv("FLASHCARD_UNIT_SELECTION")
-    get_settings.cache_clear()
-
-
-async def test_generate_takes_the_unit_path_when_it_is_on(test_db, unit_first):
+async def test_generate_takes_the_unit_path_when_it_is_on(test_db, unit_writer):
     _engine, factory, _tmp = test_db
     text = (
         "Ulysses ordered his men to plug their ears with wax before they passed the Sirens.\n"

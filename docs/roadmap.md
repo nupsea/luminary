@@ -1107,8 +1107,8 @@ beat open access. The plan is `pedagogy-plan.md`.
 weight from level 4 (`document_list_repo._BLOOM_WEIGHT`); a per-section coverage audit
 (`flashcard_audit.py`); and suggestion depth (`routers/chat_meta.py`). On the maintainer's two
 libraries (2026-12-26), 38 of 554 cards carry a level and none is at 6: unit-first cards
-(`FLASHCARD_UNIT_SELECTION`, on by default) set none, so the weight and the audit see 7% of the
-deck. The ladder makes the levels the order of Study.
+(then the default) set none, and the notes writer that replaced them (`FLASHCARD_WRITER`, #330)
+sets none either, so the weight and the audit see 7% of the deck. The ladder makes the levels the order of Study.
 
 | Level | Activity | State |
 |---|---|---|

@@ -473,3 +473,62 @@ def test_a_numbered_locator_is_a_source_reference(question: str) -> None:
 )
 def test_a_subject_named_by_number_or_a_plain_noun_stays(question: str) -> None:
     assert card_rejection_reason(question, "An answer long enough to pass the other rules.") is None
+
+
+# The owner's rated Practice cards (#330, lm-cards-330-data/runs): discarded as thin.
+_RESTATED = [
+    (
+        "What importance did proving the watch was wound two hours before hold for clearing up "
+        "the case?",
+        "It was a deduction of the greatest importance.",
+    ),
+    (
+        "What happens to the single-variable total-derivative chain rule when many temporary "
+        "variables are functions of a single parameter?",
+        "It degenerates to the single-variable chain rule.",
+    ),
+    (
+        "Why is it difficult to see how dynamic programming could be involved in a learning "
+        "process that proceeds forwardly if its simplest form involves backward time progression?",
+        "Because simple dynamic programming proceeds backwards in time.",
+    ),
+    ("What makes backpropagation possible?", "That memory is what makes backpropagation possible."),
+]
+
+
+@pytest.mark.parametrize(("question", "answer"), _RESTATED)
+def test_an_answer_that_says_the_question_back_is_refused(question: str, answer: str) -> None:
+    assert card_rejection_reason(question, answer) == "answer restates the question"
+
+
+# Kept by the owner, each opening on a pronoun as the thin ones do: what they add is the answer.
+_KEPT = [
+    (
+        "Why could Beaufort not bear to live in poverty and oblivion in his native country?",
+        "He had formerly been distinguished for his rank and magnificence there.",
+    ),
+    (
+        "Does Montesquieu's principle require reducing the size of all union members or just some?",
+        "It only dictates a reduction in the size of the more considerable MEMBERS of the Union.",
+    ),
+    (
+        "What happened to Frankenstein's mind while listening to the professor lecture on "
+        "natural philosophy at Ingolstadt?",
+        "It became filled with one thought, one conception, and one purpose.",
+    ),
+    (
+        "How are Captain Peleg and Captain Bildad behaving on the quarter-deck before starting "
+        "the voyage?",
+        "They are acting as if they were joint-commanders at sea while in port.",
+    ),
+    # Opens on its subject, so it states something though it adds one word.
+    ("How is truth defined by the crowd?", "Truth is defined by the majority."),
+    # A figure, code or a bracketed value is the point however few words it adds.
+    ("How does the sample size change?", "It increases tenfold to 10 times the samples."),
+    ("What does sorted([3, 1, 2]) return here?", "It returns [1, 2, 3]."),
+]
+
+
+@pytest.mark.parametrize(("question", "answer"), _KEPT)
+def test_an_answer_that_adds_its_own_content_stands(question: str, answer: str) -> None:
+    assert card_rejection_reason(question, answer) is None

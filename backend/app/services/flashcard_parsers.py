@@ -10,6 +10,7 @@ import logging
 import re
 
 from app.services import llm_output_stats
+from app.services.flashcard_units import _content
 from app.services.llm_json import (
     parse_array_with_repairs,
     parse_object_with_repairs,
@@ -290,6 +291,32 @@ _FIRST_PERSON = re.compile(
 )
 
 
+# An answer that only says the question back: "It was a deduction of the greatest importance"
+# for "What importance did ... hold?". Measured on the owner's 32 rated Practice cards (#330):
+# it refuses 3 of the 6 rated thin and none of the 18 kept; on the dev library's 4026 cards it
+# fires on 8, half of them restatements. An answer that opens on its subject ("Truth is defined
+# by the majority") states something and is left alone, as is any answer with a figure, code or
+# math or a bracketed value, whose few new words are the point.
+_RESTATING_OPENER = re.compile(r"\W*(?:it|this|that|they|these|those|he|she|because|so)\b", re.I)
+_EXACT_ANSWER = re.compile(r"[`=<>/\\()\[\]{}]|\d")
+_MIN_RESTATED_WORDS = 4
+_MAX_NEW_WORDS = 2
+_MIN_SHARED_SHARE = 1 / 3
+
+
+def _restates_question(q: str, a: str) -> bool:
+    if len(a.split()) < _MIN_RESTATED_WORDS or _EXACT_ANSWER.search(a):
+        return False
+    if not _RESTATING_OPENER.match(a):
+        return False
+    words = _content(a)
+    if not words:
+        return False
+    asked = _content(q)
+    shared = len(words & asked) / len(words)
+    return len(words - asked) <= _MAX_NEW_WORDS and shared >= _MIN_SHARED_SHARE
+
+
 def _word_count(text: str) -> int:
     return len(re.findall(r"\b\w+\b", text))
 
@@ -302,6 +329,7 @@ REJECT_SHORT_ANSWER = "short_answer"
 REJECT_DEICTIC = "deictic"
 REJECT_BLOATED = "bloated"
 REJECT_ENUMERATED = "enumerated"
+REJECT_RESTATED = "restated"
 REJECT_UNGROUNDED = "ungrounded"
 # Unit-first cards only: a model handed a sentence sometimes pastes it back as the "question".
 REJECT_NOT_A_QUESTION = "not_a_question"
@@ -481,7 +509,8 @@ def card_rejection(
     Catches the failure modes the generation prompt forbids but weak models
     still produce: empty fields, one-word answers (which includes bare yes/no),
     source-referencing/leading questions, answers that carry a list of facts
-    instead of one, and bloated leading questions paired with a trivial answer.
+    instead of one, bloated leading questions paired with a trivial answer, and an
+    answer that only says the question back.
 
     When the caller passes the text the card was generated from, two grounding
     rules also apply: the card must quote that text verbatim, and any number it
@@ -526,6 +555,9 @@ def card_rejection(
             REJECT_BLOATED,
             f"bloated question ({q_words}w) with trivial answer ({a_words}w)",
         )
+
+    if _restates_question(q, a):
+        return REJECT_RESTATED, "answer restates the question"
 
     # Grounding is only checkable when the caller knows which text the card came
     # from. Generators that build cards from concepts or gaps rather than a

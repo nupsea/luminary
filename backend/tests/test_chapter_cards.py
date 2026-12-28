@@ -209,6 +209,8 @@ class _FakeLLM:
             return json.dumps({"verdict": self.verdict})
         if system.startswith(CHAPTER_NOTES_SYSTEM):
             return json.dumps({"notes": ["A log is an append-only sequence of records."]})
+        if "Evidence from the book:\n" not in prompt:
+            return json.dumps({"cards": []})  # any other writer's prompt
         evidence = prompt.split("Evidence from the book:\n", 1)[1].split("\n")[0]
         return _reply("What is a log in a storage engine?", " ".join(evidence.split()[:8]))
 
@@ -741,3 +743,133 @@ async def test_a_chapter_written_under_an_old_start_is_not_written_again(moved_b
         cards = (await session.execute(select(func.count()).select_from(FlashcardModel))).scalar()
     assert runs == {"c1b", "c2"}
     assert cards > 3, "chapter 2 was still written"
+
+
+# -- the Practice panel (#330) ------------------------------------------------------------------
+
+
+@pytest.fixture
+def practice_fakes(fakes, monkeypatch):
+    import app.services.embedder as embedder
+
+    monkeypatch.setattr(embedder, "get_embedding_service", lambda: _Embedder())
+    return fakes
+
+
+async def _practice(memory_db, **kw):
+    from app.services.flashcard import FlashcardService  # noqa: PLC0415
+
+    async with memory_db.factory() as session:
+        return await FlashcardService().generate(
+            document_id="doc", scope="full", section_heading=None, session=session, **kw
+        )
+
+
+async def test_the_practice_panel_writes_its_cards_from_notes_in_the_foreground(
+    book, practice_fakes
+):
+    cards = await _practice(book, count=1, difficulty="hard")
+
+    assert [c.question for c in cards] == ["What is a log in a storage engine?"]
+    assert any(s.startswith(CHAPTER_NOTES_SYSTEM) for s in practice_fakes.systems)
+    # The user is waiting on these, so nothing is sent as background work.
+    assert practice_fakes.foreground == practice_fakes.calls
+    card = cards[0]
+    # The writer reads no difficulty and states no level, as chapter cards do.
+    assert (card.difficulty, card.bloom_level, card.fsrs_state) == ("medium", None, "new")
+    assert card.grounding == "verified"
+    assert card.source_chunk_ids == ["c1"]
+    assert card.section_heading == "Logs"
+
+
+# subject: (a sentence about it, a card on it). Worded apart, so no card is a near-duplicate.
+_TOPICS = {
+    "log": (
+        "A log is an append-only sequence of records stored on disk.",
+        ("What is a log?", "An append-only sequence of records."),
+    ),
+    "heap": (
+        "A heap file keeps table rows in no particular order inside its pages.",
+        ("How does a heap file order table rows?", "In no particular order inside pages."),
+    ),
+    "queue": (
+        "A queue delivers each message to consumers in arrival order.",
+        ("In what order does a queue deliver messages?", "To consumers in arrival order."),
+    ),
+    "cache": (
+        "A cache holds recently read blocks in memory for faster access.",
+        ("What does a cache hold in memory?", "Recently read blocks for faster access."),
+    ),
+}
+_SUBJECTS = tuple(_TOPICS)
+
+
+def _topic_text(subject: str) -> str:
+    """A window's worth (WINDOW_CHARS) of text about one subject."""
+    return " ".join([_TOPICS[subject][0]] * 60)
+
+
+class _TopicLLM(_FakeLLM):
+    """A note and a card about whichever subject the window or evidence is on."""
+
+    async def generate(self, prompt: str, *, system: str, **kw) -> str:
+        self.calls += 1
+        self.foreground += not kw.get("background")
+        self.systems.append(system)
+        subject = next(s for s, (text, _) in _TOPICS.items() if text in prompt)
+        if system.startswith(CHAPTER_NOTES_SYSTEM):
+            return json.dumps({"notes": [_TOPICS[subject][0]]})
+        return _reply(*_TOPICS[subject][1])
+
+
+@pytest.fixture
+async def topics(memory_db, monkeypatch):
+    """Four sections of one window each; the first three fill a passage (_CHUNK_CHAR_LIMIT)."""
+    async with memory_db.factory() as session:
+        session.add(make_document(id="doc", title="DDIA", format="pdf", file_path="/tmp/d.pdf"))
+        for i, subject in enumerate(_SUBJECTS, 1):
+            session.add(make_section(id=f"s{i}", document_id="doc", heading=subject.title()))
+            session.add(
+                make_chunk(
+                    id=f"c{i}",
+                    document_id="doc",
+                    section_id=f"s{i}",
+                    text=_topic_text(subject),
+                    chunk_index=i,
+                )
+            )
+        await session.commit()
+    llm = _TopicLLM()
+    import app.services.embedder as embedder
+    import app.services.flashcard as flashcard
+
+    monkeypatch.setattr(flashcard, "get_llm_service", lambda: llm)
+    monkeypatch.setattr(embedder, "get_embedding_service", lambda: _Embedder())
+    return memory_db, llm
+
+
+async def test_the_notes_writer_stops_once_it_has_the_cards_asked_for(topics):
+    memory_db, llm = topics
+    cards = await _practice(memory_db, count=1)
+
+    # One note call and one card call: the passage's later windows are never read.
+    assert len(cards) == 1 and llm.calls == 2
+
+
+async def test_a_short_passage_is_topped_up_from_the_next_and_each_card_keeps_its_chunk(topics):
+    memory_db, llm = topics
+    cards = await _practice(memory_db, count=4)
+
+    by_subject = {next(s for s in _SUBJECTS if s in c.question): c for c in cards}
+    assert sorted(by_subject) == sorted(_SUBJECTS)
+    # Filed under the window each was written from, not the passage read last.
+    for i, subject in enumerate(_SUBJECTS, 1):
+        card = by_subject[subject]
+        assert (card.source_chunk_ids, card.chunk_id) == ([f"c{i}"], f"c{i}")
+        assert card.section_heading == subject.title()
+
+
+async def test_a_reader_selection_keeps_the_unit_path(book, practice_fakes):
+    await _practice(book, count=1, context=LOG)
+
+    assert not any(s.startswith(CHAPTER_NOTES_SYSTEM) for s in practice_fakes.systems)

@@ -217,7 +217,7 @@ async def test_generate_book_produces_bloom_l3_cards(test_db):
 
 
 @pytest.mark.asyncio
-async def test_generate_populates_section_heading(test_db):
+async def test_generate_populates_section_heading(test_db, unit_writer):
     """generate() populates section_heading from chunk -> section join."""
     _engine, factory, _tmp = test_db
 
