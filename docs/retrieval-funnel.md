@@ -21,6 +21,15 @@ L3  final re-ordering      (not built) MMR diversity, dedup, listwise polish
   0.15.0). The chat `graph` node reads the graph for relationship questions.
   L1's metric is HR@depth of the fused pool -- if the answer chunk is not in the
   pool, nothing downstream can recover it.
+- **What L1 never returns: a back-of-book index (#442).** An index matches every
+  term in its book and explains none, so it ranked high and was cited. A section
+  most of whose lines are a term and its pages (`app/services/book_index.py`) is
+  flagged `sections.is_book_index` at ingestion, and `retrieve` drops its chunks
+  inside both legs, before their `k`, and again after neighbour expansion. The
+  reader and in-book search still show it. On the dev library it flags the three
+  real indexes (DDIA, Iceberg, Hegel) and nothing else, and 3 of 13 index-heavy
+  queries had index chunks in their top 20 before it; HR@5 and MRR are unchanged
+  on all six eval datasets, none of which is a book with an index.
 - **L2 (precision).** `_rerank_candidates` re-scores the top-`depth` RRF
   candidates with `cross-encoder/ms-marco-MiniLM-L-12-v2` (`config.RERANK_MODEL`) and returns top-k,
   optionally cutting candidates below a score threshold. L2's metrics are

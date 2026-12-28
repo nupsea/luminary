@@ -10,6 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The phone's library shows covers, with Recently opened and Favorites rows.** Documents are tiles with the computer's cover, or one drawn from the kind and title, saved on the phone so they show offline; a list layout, shelves for Favorites and On this phone, and a sort by newest, last opened or title are a tap away. Android's back returns from a shelf or a search to the whole library.
 - **A document can be starred from the phone.** A favorite is the computer's: the phone shows the same stars, and one set on either shows on the other. A paired phone may set it under its note-writing permission; a computer on an older Luminary says to update it.
 
+### Fixed
+- **A book's index is no longer retrieved or cited in an answer.** An index matches every term in the book and explains none, so Ask cited index pages beside the passages that answer. A section that reads as an index, most of its lines a term and the pages it is on, is now left out of retrieval; it stays in the reader and in-book search. Books already in the library are checked on upgrade (#442).
+- **Math in converted books is typeset.** Formulas whose opening `$$` the import lost now render, and shell text whose dollars paired up as math shows as text instead of red TeX (#687).
+- **A web image that could not be saved keeps its full address**, so it can still load from the site instead of asking the reader's own server for `/static/...` (#687).
+
 ## [0.22.6] - 2026-12-27
 
 A note's images and a document's figures on the phone, offline too.

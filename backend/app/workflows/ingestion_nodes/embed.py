@@ -16,6 +16,7 @@ import logging
 
 from app.database import get_session_factory
 from app.repos.document_repo import index_chunks_fts
+from app.services.book_index import mark_book_indexes
 from app.telemetry import trace_ingestion_node
 from app.workflows.ingestion_nodes._shared import IngestionState, _update_stage
 
@@ -106,8 +107,11 @@ async def keyword_index_node(state: IngestionState) -> IngestionState:
         try:
             async with get_session_factory()() as session:
                 await index_chunks_fts(session, doc_id)
+                indexes = await mark_book_indexes(session, doc_id)
                 await session.commit()
-            logger.info("FTS5 index populated", extra={"doc_id": doc_id})
+            logger.info(
+                "FTS5 index populated", extra={"doc_id": doc_id, "book_index_sections": indexes}
+            )
             # Forward-fill per-chunk content dates for temporal query filters.
             # Non-fatal: a date-parse hiccup must not fail indexing.
             try:

@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from collections.abc import Collection
 from datetime import date
 from typing import Literal
 
@@ -190,14 +191,49 @@ async def _fill_chunk_locations(results: list[ScoredChunk]) -> list[ScoredChunk]
     return results
 
 
+async def _book_index_chunks(document_ids: list[str] | None) -> frozenset[str]:
+    """Chunks retrieval must not return; empty, not raised, when the lookup fails."""
+    try:
+        async with get_session_factory()() as session:
+            return await RetrievalRepo(session).book_index_chunk_ids(document_ids)
+    except Exception:
+        logger.warning("book index lookup failed; retrieving without the filter", exc_info=True)
+        return frozenset()
+
+
+def _vector_prefilter(document_ids: list[str] | None, exclude: Collection[str]) -> str | None:
+    """The LanceDB prefilter, "" for none, or None when the scope matches nothing.
+
+    None is "match nothing": dropping the filter would widen a document-scoped
+    search to the whole library.
+    """
+    from app.services.vector_store import id_predicate  # noqa: PLC0415
+
+    pred = ""
+    if document_ids:
+        scoped = id_predicate("document_id", document_ids, context="vector_search")
+        if scoped is None:
+            return None
+        pred = scoped
+    excluded = (
+        id_predicate("chunk_id", sorted(exclude), context="vector_search") if exclude else None
+    )
+    if excluded:
+        pred = f"{pred} AND NOT ({excluded})" if pred else f"NOT ({excluded})"
+    return pred
+
+
 class HybridRetriever:
     def vector_search(
         self,
         query: str,
         document_ids: list[str] | None,
         k: int,
+        exclude: Collection[str] = (),
     ) -> list[ScoredChunk]:
         """Embed query and search LanceDB; optionally filter by document_ids.
+
+        `exclude` drops those chunk ids before the limit, so they do not use up `k`.
 
         Returns [] (not raises) when LanceDB table is empty or unavailable so that
         hybrid retrieval can fall back to keyword-only results gracefully.
@@ -217,17 +253,13 @@ class HybridRetriever:
                     logger.debug("vector_search: LanceDB table empty, returning []")
                     return []
 
-            from app.services.vector_store import id_predicate  # noqa: PLC0415
-
+            pred = _vector_prefilter(document_ids, exclude)
+            if pred is None:
+                return []
             vector = _embedder_module.embed_query(query)
             table = svc._get_table()
             search = table.search(vector).metric("cosine").limit(k)
-            if document_ids:
-                # None means "match nothing": dropping the filter would widen a
-                # document-scoped search to the whole library.
-                pred = id_predicate("document_id", document_ids, context="vector_search")
-                if pred is None:
-                    return []
+            if pred:
                 search = search.where(pred, prefilter=True)
             rows = search.to_list()
 
@@ -258,10 +290,11 @@ class HybridRetriever:
         fts_query: str,
         document_ids: list[str] | None,
         k: int,
+        exclude: Collection[str] = (),
     ) -> list[ScoredChunk]:
         """Run one FTS5 MATCH and hydrate ScoredChunks (BM25 order preserved)."""
         repo = RetrievalRepo(session)
-        fts_rows = await repo.fts_chunks(fts_query, document_ids, k)
+        fts_rows = await repo.fts_chunks(fts_query, document_ids, k, exclude)
         if not fts_rows:
             return []
         meta_map = await repo.speakers_and_indexes([row.chunk_id for row in fts_rows])
@@ -285,6 +318,7 @@ class HybridRetriever:
         query: str,
         document_ids: list[str] | None,
         k: int,
+        exclude: Collection[str] = (),
     ) -> list[ScoredChunk]:
         """BM25 search via SQLite FTS5, precision-first with OR backfill.
 
@@ -300,9 +334,11 @@ class HybridRetriever:
             return []
         terms = safe_query.split()
         async with get_session_factory()() as session:
-            rows = await self._fts_match(session, safe_query, document_ids, k)
+            rows = await self._fts_match(session, safe_query, document_ids, k, exclude)
             if len(rows) < k and len(terms) > 1:
-                or_rows = await self._fts_match(session, " OR ".join(terms), document_ids, k)
+                or_rows = await self._fts_match(
+                    session, " OR ".join(terms), document_ids, k, exclude
+                )
                 seen = {r.chunk_id for r in rows}
                 for r in or_rows:
                     if r.chunk_id not in seen:
@@ -504,6 +540,8 @@ class HybridRetriever:
         if hyde:
             with awaited():
                 search_query = await _hyde_expand(query)
+        # A back-of-book index matches every term and explains none (#442).
+        excluded = await _book_index_chunks(document_ids)
 
         with trace_retrieval("hybrid", query=query) as span:
             span.set_attribute("retrieval.hyde", hyde)
@@ -525,19 +563,23 @@ class HybridRetriever:
             if strategy == "vector":
                 results = (
                     await asyncio.to_thread(
-                        self.vector_search, search_query, document_ids, candidate_pool
+                        self.vector_search, search_query, document_ids, candidate_pool, excluded
                     )
                 )[:leg_k]
             elif strategy == "fts":
-                results = (await self.keyword_search(search_query, document_ids, k=candidate_pool))[
-                    :leg_k
-                ]
+                results = (
+                    await self.keyword_search(
+                        search_query, document_ids, k=candidate_pool, exclude=excluded
+                    )
+                )[:leg_k]
             else:
                 vector_results, keyword_results = await asyncio.gather(
                     asyncio.to_thread(
-                        self.vector_search, search_query, document_ids, candidate_pool
+                        self.vector_search, search_query, document_ids, candidate_pool, excluded
                     ),
-                    self.keyword_search(search_query, document_ids, k=candidate_pool),
+                    self.keyword_search(
+                        search_query, document_ids, k=candidate_pool, exclude=excluded
+                    ),
                 )
                 # When reranking, ask rrf_merge for the full candidate pool so
                 # the cross-encoder can re-score them. Skip diversification
@@ -568,6 +610,8 @@ class HybridRetriever:
                 )
             if expand_context:
                 results = await _expand_context(results, k=k)
+                # A neighbour by index can be the index's first chunk, after the last chapter.
+                results = [r for r in results if r.chunk_id not in excluded]
                 # Context expansion pulls in ±1 neighbours by index, which can
                 # cross an entry-date boundary (a July entry's neighbour is the
                 # tail of a June entry). A temporal window is a hard boundary, so

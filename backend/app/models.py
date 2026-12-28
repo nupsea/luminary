@@ -121,6 +121,8 @@ class SectionModel(Base):
     # Tech section detection fields (set by tech_book/tech_article content type)
     admonition_type: Mapped[str | None] = mapped_column(String(20), nullable=True)
     parent_section_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    # A back-of-book index: readable, but never retrieved for an answer (#442).
+    is_book_index: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
 
 
 class ChunkModel(Base):
