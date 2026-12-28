@@ -88,6 +88,10 @@ export interface ChatMessage {
   notice?: string
   // Set when the server cut the answer short because the model began repeating itself.
   stopped?: "repetition"
+  // The answer's general-knowledge part, set apart from its citations (#443);
+  // "all" when nothing in the answer came from the documents.
+  general_knowledge?: string
+  outside_documents?: "all" | "part"
   // Set when this turn failed (network, LLM unavailable, ...). Carries the
   // message to show and the question to re-send via the inline Retry button.
   error?: string

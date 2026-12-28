@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A book's index is no longer retrieved or cited in an answer.** An index matches every term in the book and explains none, so Ask cited index pages beside the passages that answer. A section that reads as an index, most of its lines a term and the pages it is on, is now left out of retrieval; it stays in the reader and in-book search. Books already in the library are checked on upgrade (#442).
 - **Math in converted books is typeset.** Formulas whose opening `$$` the import lost now render, and shell text whose dollars paired up as math shows as text instead of red TeX (#687).
 - **A web image that could not be saved keeps its full address**, so it can still load from the site instead of asking the reader's own server for `/static/...` (#687).
+- **General knowledge in an answer is set apart and cites nothing.** An answer's "not covered in your documents" part now shows in its own block under the sources, with no passage chip; an answer wholly from outside the documents shows no sources, says the documents do not answer it, and never shows more than low confidence, and one partly outside never shows high. A question Luminary suggested loses any such part, and one answered only from outside the documents shows as not found (#443, #66).
 
 ## [0.22.6] - 2026-12-27
 

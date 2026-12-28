@@ -13,6 +13,15 @@ from dataclasses import dataclass, field
 
 from app.repos import qa_repo
 from app.runtime import chat_graph
+from app.services.general_knowledge import (
+    GENERAL_KNOWLEDGE_LABEL,
+    Outside,
+    SplitAnswer,
+    capped_confidence,
+    citations_for_documents,
+    split_general_knowledge,
+    without_markers,
+)
 from app.services.llm import (
     get_llm_service,
 )
@@ -564,7 +573,16 @@ class QAService:
 
         answer.text, citations, answer.confidence = _split_response(full_text)
         if not req.direct:
-            answer.grounded = await _ground_citations(answer.text, citations, result, req.scope)
+            kept = _set_general_knowledge_apart(req, answer, citations)
+            if kept is None:
+                # A suggested question answered only from outside the documents (#66).
+                await self._store_qa(
+                    req.question, None, [], "low", None, req.scope, answer.served_model
+                )
+                answer.finished = True
+                yield _sse({"done": True, "not_found": True})
+                return
+            answer.grounded = await _ground_citations(answer.text, kept, result, req.scope)
 
     async def _answer_events(self, req: "_Request", result: dict) -> AsyncGenerator[str]:
         """Stream the answer, persist it, and end with the done event.
@@ -596,7 +614,7 @@ class QAService:
         first_doc_id = req.document_ids[0] if req.document_ids else None
         qa_id = await self._store_qa(
             req.question,
-            answer.text,
+            _stored_text(answer),
             answer.grounded.citations,
             answer.confidence,
             first_doc_id if not req.direct else None,
@@ -612,7 +630,7 @@ class QAService:
             "image_ids": result.get("image_ids") or [],
             "web_sources": result.get("web_snippets") or [],
             "web_calls_used": result.get("web_calls_used") or 0,
-            "source_citations": result.get("source_citations") or [],
+            "source_citations": _sources(result, answer),
             "receipt": _receipt(
                 result, answer.served_model, answer.gen.ttft_seconds, req.t_start, req.direct
             ),
@@ -623,8 +641,40 @@ class QAService:
         return _sse(final)
 
 
+def _set_general_knowledge_apart(
+    req: "_Request", answer: "_Answer", citations: list
+) -> list | None:
+    """Split the labelled part off the answer; returns the citations it may keep (#443).
+
+    A suggested question loses the part: it is answered from the documents alone (#66),
+    and None says nothing is left to answer with.
+    """
+    split = split_general_knowledge(answer.text)
+    kept = citations_for_documents(citations, split)
+    answer.text = split.documents
+    answer.general = "" if req.suggested else without_markers(split.general)
+    answer.confidence = capped_confidence(answer.confidence, answer.outside)
+    return kept if answer.text or answer.general else None
+
+
+def _stored_text(answer: "_Answer") -> str:
+    """What the QA log keeps: the whole answer, its label back on the labelled part."""
+    if not answer.general:
+        return answer.text
+    return f"{answer.text}\n\n{GENERAL_KNOWLEDGE_LABEL} {answer.general}".strip()
+
+
+def _sources(result: dict, answer: "_Answer") -> list:
+    """An answer wholly from outside the documents shows no passages as its sources."""
+    return [] if answer.outside == "all" else result.get("source_citations") or []
+
+
 def _answer_flags(req: "_Request", answer: "_Answer") -> dict:
     flags: dict = {}
+    if answer.general:
+        # Shown apart from the citations, which belong to the answer's documents part.
+        flags["general_knowledge"] = answer.general
+        flags["outside_documents"] = answer.outside
     if req.direct:
         flags["direct"] = True
     if answer.gen.stopped:
@@ -655,6 +705,11 @@ class _Answer:
     grounded: _Grounded = field(default_factory=lambda: _Grounded([]))
     gen: _Generation = field(default_factory=lambda: _Generation([]))
     finished: bool = False
+    general: str = ""
+
+    @property
+    def outside(self) -> Outside | None:
+        return SplitAnswer(self.text, self.general).outside
 
 
 _qa_service: QAService | None = None

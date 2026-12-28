@@ -66,5 +66,7 @@ export function persistedToChatMessage(p: PersistedMessage): ChatMessage {
     transparency: (extra["transparency"] as TransparencyInfo | undefined) ?? undefined,
     direct: (extra["direct"] as boolean | undefined) ?? undefined,
     stopped: (extra["stopped"] as ChatMessage["stopped"]) ?? undefined,
+    general_knowledge: (extra["general_knowledge"] as string | undefined) ?? undefined,
+    outside_documents: (extra["outside_documents"] as ChatMessage["outside_documents"]) ?? undefined,
   }
 }
