@@ -32,7 +32,7 @@ async def test_retriever_strategy_vector_skips_keyword(monkeypatch):
     retriever = HybridRetriever()
     calls: list[str] = []
 
-    def fake_vector(query, document_ids, k):  # noqa: ANN001
+    def fake_vector(query, document_ids, k, exclude=()):  # noqa: ANN001
         calls.append(f"vector:{query}")
         return [_chunk("vector")]
 
@@ -55,7 +55,7 @@ async def test_retriever_strategy_fts_skips_vector(monkeypatch):
     def fail_vector(*args, **kwargs):  # noqa: ANN002, ANN003
         raise AssertionError("vector path should not run")
 
-    async def fake_keyword(query, document_ids, k):  # noqa: ANN001
+    async def fake_keyword(query, document_ids, k, exclude=()):  # noqa: ANN001
         return [_chunk("keyword")]
 
     monkeypatch.setattr(retriever, "vector_search", fail_vector)
