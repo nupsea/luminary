@@ -320,10 +320,12 @@ class Settings(BaseSettings):
     # The test-wise reader that guesses each quiz question without its material; empty = the
     # background model. Fixed apart from the writer, so a stronger writer does not raise the bar.
     QUIZ_GUESS_MODEL: str = ""
-    # Unit-first flashcards: code picks the sentences, the model phrases one card each (#191).
-    # On: it beat the shipped prompt in every document type over two blind runs. It ignores the
-    # Easy/Medium/Hard choice and sets no Bloom level; "hard" as worded asks for unstated content.
-    FLASHCARD_UNIT_SELECTION: bool = True
+    # How the Practice panel writes cards. `notes`: the chapter writer's way (#231), the model
+    # writes the ideas a student should learn and one card per idea; it passed the owner-rated
+    # gate on chapters (15/17, 17/18, #305) where `units` did not (38% and 42% kept, #330).
+    # `units`: code picks the sentences, the model phrases one card each (#191). `prompt`: one
+    # prompt writes them all. Only `prompt` reads the Easy/Medium/Hard choice.
+    FLASHCARD_WRITER: Literal["notes", "units", "prompt"] = "notes"
     # Chapter cards beyond the first two are written in the background as the reader moves
     # through a book (#231). Off: only ingestion writes them, so later chapters have no cards.
     CHAPTER_CARDS_BACKFILL: bool = True

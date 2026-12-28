@@ -13,7 +13,7 @@ import asyncio
 import json
 import logging
 import re
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import AsyncIterator, Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -285,21 +285,27 @@ def card_from_reply(
     return {"question": q, "answer": a, "source_excerpt": evidence}, "ok"
 
 
-async def _ask(llm: Any, model: str | None, prompt: str, system: str) -> str:
+async def _ask(llm: Any, model: str | None, prompt: str, system: str, background: bool) -> str:
     # background=True keeps the book on this machine in Hybrid mode and yields the runtime to
-    # anything the user is waiting on (llm_admission).
-    async with get_enrichment_llm_semaphore():
+    # anything the user is waiting on (llm_admission). A Practice-panel request is what the user
+    # is waiting on, so it runs in the foreground and does not queue behind enrichment's slots.
+    async def call() -> str:
         return await llm.generate(
             prompt,
             system=system,
             model=model,
             stream=False,
             response_format={"type": "json_object"},
-            background=True,
+            background=background,
         )
 
+    if not background:
+        return await call()
+    async with get_enrichment_llm_semaphore():
+        return await call()
 
-async def write_chapter_cards(
+
+async def note_cards(
     llm: Any,
     model: str | None,
     embed: Embed,
@@ -307,10 +313,14 @@ async def write_chapter_cards(
     book: Book,
     passages: Sequence[Passage],
     document_id: str,
-) -> list[ChapterCard]:
-    """One card per study note, in reading order, each through the product's card gates."""
+    background: bool = True,
+) -> AsyncIterator[ChapterCard]:
+    """One card per study note, in reading order, each through the product's card gates.
+
+    A generator, so a caller that wants a few cards stops the model once it has them: the
+    Practice panel asks for five from a passage the chapter writer would read whole.
+    """
     notes_system, card_system = chapter_notes_system(book.genre), chapter_card_system(book.genre)
-    cards: list[ChapterCard] = []
     seen: list[set[str]] = []
     for window in build_windows(passages):
         notes = _parse_notes(
@@ -324,6 +334,7 @@ async def write_chapter_cards(
                     k=_notes_wanted(window),
                 ),
                 notes_system,
+                background,
             )
         )
         if not notes:
@@ -341,6 +352,7 @@ async def write_chapter_cards(
                     book=book.title, heading=window.heading, note=note, evidence=shown
                 ),
                 card_system,
+                background,
             )
             card, why = card_from_reply(
                 raw,
@@ -351,11 +363,28 @@ async def write_chapter_cards(
                 document_id=document_id,
             )
             if card is None:
-                logger.info("chapter cards: dropped (%s) for note %r", why, note[:80])
+                logger.info("note cards: dropped (%s) for note %r", why, note[:80])
                 continue
             key = _content(card["question"])
             if key in seen:
                 continue
             seen.append(key)
-            cards.append(ChapterCard(window=window, **card))
-    return cards
+            yield ChapterCard(window=window, **card)
+
+
+async def write_chapter_cards(
+    llm: Any,
+    model: str | None,
+    embed: Embed,
+    *,
+    book: Book,
+    passages: Sequence[Passage],
+    document_id: str,
+) -> list[ChapterCard]:
+    """Every card a chapter's notes give, in reading order."""
+    return [
+        card
+        async for card in note_cards(
+            llm, model, embed, book=book, passages=passages, document_id=document_id
+        )
+    ]

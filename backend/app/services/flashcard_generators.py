@@ -9,11 +9,12 @@ so callers see no API change.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import hashlib
 import json
 import logging
 import uuid
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any, Literal
 
@@ -883,6 +884,15 @@ async def _unit_cards(
     return cards
 
 
+def _writer_for(setting: str, has_context: object, embedder: object) -> str:
+    """The writer this request gets. The notes writer reads a passage in windows of ideas, one
+    note per 1500 characters, so a reader's selection keeps the unit path's card per sentence;
+    it finds each note's evidence by embedding, so without the embedder the unit path writes."""
+    if setting == "notes" and (has_context or embedder is None):
+        return "units"
+    return setting
+
+
 async def generate(
     document_id: str,
     scope: Literal["full", "section"],
@@ -1063,12 +1073,68 @@ async def generate(
     call_a: Any = None
     deduped = 0
 
-    unit_first = get_settings().FLASHCARD_UNIT_SELECTION
+    writer = _writer_for(get_settings().FLASHCARD_WRITER, has_context, embedder)
+    unit_first = writer == "units"
     asked_units: set[str] = set()
+    note_stream: AsyncIterator[Any] | None = None
+    note_key: tuple[str, ...] = ()
+    book = None
+    if writer == "notes":
+        from app.services.chapter_cards import book_for  # noqa: PLC0415
+
+        # The genre generate() decided, which knows whether a recording has speakers.
+        book = dataclasses.replace(await book_for(document_id, session), genre=genre)
+
+    async def _note_batch(want: int) -> list[dict]:
+        """Up to *want* cards from the notes writer, which carries on where it stopped."""
+        nonlocal note_stream, note_key
+        from app.services.flashcard_chapter import Passage, note_cards  # noqa: PLC0415
+
+        if book is None:
+            return []
+        if note_stream is None or note_key != tuple(passage_chunk_ids):
+            if note_stream is not None:
+                await note_stream.aclose()
+            by_id = {c.id: c for c in eligible_chunks}
+            passages = [
+                Passage(
+                    cid, by_id[cid].text, _resolve_section_heading(by_id[cid], section_ctx) or ""
+                )
+                for cid in passage_chunk_ids
+                if cid in by_id
+            ]
+            note_stream = note_cards(
+                llm,
+                model or _generation_model(),
+                embedder.encode,
+                book=book,
+                passages=passages,
+                document_id=document_id,
+                background=False,
+            )
+            note_key = tuple(passage_chunk_ids)
+        cards: list[dict] = []
+        while len(cards) < want:
+            try:
+                card = await anext(note_stream)
+            except StopAsyncIteration:
+                break
+            cards.append(
+                {
+                    "question": card.question,
+                    "answer": card.answer,
+                    "source_excerpt": card.source_excerpt,
+                    "grounding": grounding_state(card.source_excerpt, " ".join(card.window.units)),
+                }
+            )
+        return cards
 
     async def _batch(want: int, avoid: list[str]) -> list[dict]:
         nonlocal call_q, call_a, deduped
-        if unit_first:
+        if writer == "notes":
+            # card_from_reply already ran every card gate, the restatement rule included.
+            parsed = await _note_batch(want)
+        elif unit_first:
             parsed = await _unit_cards(
                 llm,
                 combined_text,
@@ -1094,9 +1160,8 @@ async def generate(
                 response_format={"type": "json_object"},
             )
             parsed = _parse_llm_response(raw, document_id, expect="object")
-        screened = await _screen_factuality(
-            _gate_cards(parsed, source_text=combined_text), combined_text
-        )
+        gated = parsed if writer == "notes" else _gate_cards(parsed, source_text=combined_text)
+        screened = await _screen_factuality(gated, combined_text)
         if not screened:
             return []
 
@@ -1147,7 +1212,6 @@ async def generate(
             span.set_attribute("flashcard.section_heading", section_heading)
 
         candidates = await _collect_with_backfill(count, _batch)
-
         # Resilient fallback: if the initial passage yields 0 cards and there are
         # unused chunks available in the document, advance to the next unused passage
         # instead of returning empty to the learner.
@@ -1191,6 +1255,8 @@ async def generate(
 
         span.set_attribute("flashcard.generated_count", len(candidates))
 
+    if note_stream is not None:
+        await note_stream.aclose()
     now = datetime.now(UTC)
 
     if not candidates:
@@ -1206,8 +1272,16 @@ async def generate(
         source_excerpt = str(item.get("source_excerpt", "")).strip()
         # A unit card asks about one sentence code chose, so it recalls what the text
         # states whatever difficulty was asked for; the stored level says so (#222).
-        card_bloom_level = DEPTH_TO_BLOOM["fact"] if unit_first else bloom_from(item)
-        card_difficulty = "easy" if unit_first else difficulty
+        # A notes card tests one idea the model chose; it reads no difficulty and states no
+        # level, as chapter cards do.
+        card_bloom_level = (
+            DEPTH_TO_BLOOM["fact"]
+            if unit_first
+            else None
+            if writer == "notes"
+            else bloom_from(item)
+        )
+        card_difficulty = "easy" if unit_first else "medium" if writer == "notes" else difficulty
         card_chunk_ids = _card_chunk_ids(eligible_chunks, passage_chunk_ids, source_excerpt)
         home = home_chunk(eligible_chunks, card_chunk_ids, source_excerpt)
 

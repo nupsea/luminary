@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **The Practice panel writes its cards the way chapter cards are written.** The model first notes the ideas a student should learn from the passage, then writes one card per idea from the sentences that carry it, through the chapter cards' gates; it stops once it has the cards asked for. Chapter cards passed the owner-rated gate where the Practice panel's cards did not (#330). A reader's selection still gets one card per sentence. `FLASHCARD_WRITER` (`notes`, `units` or `prompt`) replaces `FLASHCARD_UNIT_SELECTION`, which is now ignored.
+
+### Fixed
+- **A card whose answer only says its question back is refused**, such as "It was a deduction of the greatest importance" for a question about that deduction's importance (#330).
+
 ## [0.22.7] - 2026-12-28
 
 Answers that cite what explains, and books that render: a book's index stays out of Ask, general knowledge sits apart from the sources, converted math typesets, and the phone's library has covers and favorites.
