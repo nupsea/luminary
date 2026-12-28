@@ -482,6 +482,34 @@ class SuggestionService:
             await session.commit()
         return found
 
+    async def _usable(
+        self,
+        raw: str,
+        document_id: str | None,
+        passages: list[str] | None,
+        history: list[str],
+    ) -> list[dict]:
+        """The parsed questions that quote their passage, are new, and Ask can answer."""
+        candidates = _parse_questions(raw)
+        checked = document_id is not None and bool(passages)
+        if checked:
+            candidates = _keep_quoted(candidates, passages or [], document_id or "")
+        filtered = self.filter_near_duplicates(candidates, history)
+        if checked and filtered:
+            filtered = await _keep_answerable(filtered, document_id or "")
+        # An empty return falls back to templates at the caller. That fallback
+        # was silent, so a model emitting unparseable JSON looked identical to
+        # a document with nothing to ask about.
+        if not filtered:
+            logger.info(
+                "suggestions: no usable candidates for doc=%s "
+                "(parsed=%d, after_dedup=0, raw_chars=%d)",
+                document_id,
+                len(candidates),
+                len(raw or ""),
+            )
+        return filtered[:6]
+
     async def generate_suggestions(
         self,
         document_id: str | None,
@@ -528,24 +556,7 @@ class SuggestionService:
             )
             return []
         try:
-            candidates = _parse_questions(raw)
-            if document_id is not None and passages:
-                candidates = _keep_quoted(candidates, passages, document_id)
-            filtered = self.filter_near_duplicates(candidates, history)
-            if document_id is not None and passages and filtered:
-                filtered = await _keep_answerable(filtered, document_id)
-            # An empty return falls back to templates at the caller. That fallback
-            # was silent, so a model emitting unparseable JSON looked identical to
-            # a document with nothing to ask about.
-            if not filtered:
-                logger.info(
-                    "suggestions: no usable candidates for doc=%s "
-                    "(parsed=%d, after_dedup=0, raw_chars=%d)",
-                    document_id,
-                    len(candidates),
-                    len(raw or ""),
-                )
-            return filtered[:6]
+            return await self._usable(raw, document_id, passages, history)
         except LLMUnavailableError:
             logger.warning("LLM unavailable for suggestion generation; falling back to templates")
             raise
