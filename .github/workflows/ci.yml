@@ -325,6 +325,8 @@ jobs:
           Start-Sleep -Seconds 10
           "the watcher recorded the canary exit: $(Select-String -Path $log -Pattern 'exit=0x00000003' -Quiet)"
           Get-Content "$log.err" -ErrorAction Continue
+          # Every Python-level process ending, with its stacks (tests/exit_trace.py).
+          $env:LUMINARY_EXIT_TRACE = "${{ runner.temp }}\exit-trace"
           # --durations: how close the in-process ingest tests run to the 120 s timeout here.
           uv run --with pytest-xdist==3.8.0 pytest -n logical --dist loadfile --max-worker-restart=0 --durations=30
           $suite = $LASTEXITCODE
@@ -340,6 +342,20 @@ jobs:
           $os = Get-CimInstance Win32_OperatingSystem
           "free RAM {0:N0} MB of {1:N0} MB; free commit {2:N0} MB" -f ($os.FreePhysicalMemory / 1KB), ($os.TotalVisibleMemorySize / 1KB), ($os.FreeVirtualMemory / 1KB)
           Get-Content "${{ runner.temp }}\python-exits.log" -ErrorAction Continue
+          # A traced process that never wrote "python exit", and any kill aimed at it or its launcher.
+          $logs = @(Get-ChildItem "${{ runner.temp }}\exit-trace" -Filter *.log -ErrorAction SilentlyContinue)
+          foreach ($log in $logs) {
+            if (Select-String -Path $log.FullName -Pattern '^python exit' -Quiet) { continue }
+            "== $($log.BaseName) did not end through Python"
+            Get-Content $log.FullName
+            $start = Select-String -Path $log.FullName -Pattern '^START pid=(\d+) parent=(\d+)' | Select-Object -First 1
+            if ($start) {
+              $ids = $start.Matches[0].Groups[1].Value, $start.Matches[0].Groups[2].Value
+              foreach ($id in $ids) {
+                Select-String -Path $logs.FullName -Pattern "target=$id\b" -Context 0, 40 | ForEach-Object { $_.ToString() }
+              }
+            }
+          }
 
       - name: Manifest schema
         run: uv run python ../scripts/check_manifest_schema.py

@@ -29,6 +29,7 @@ import keyring.errors
 import pytest
 import pytest_asyncio
 from aiosqlite_closed_loop import install as _keep_aiosqlite_threads_serving
+from exit_trace import install_from_env as _trace_exits_if_asked
 from inherited_work import settle_inherited_work
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 from task_drain import dispose_engine
@@ -48,6 +49,9 @@ warnings.filterwarnings("ignore", category=DeprecationWarning, module="aiosqlite
 # A test's loop closing mid-query no longer kills that connection's thread and
 # strands its SQLite handle (#476, #211); see tests/aiosqlite_closed_loop.py.
 _keep_aiosqlite_threads_serving()
+
+# Who ends a Windows worker with status 1 and no output (#476, #211): on in that CI job only.
+_trace_exits_if_asked()
 
 
 class _InMemoryKeyring(keyring.backend.KeyringBackend):
