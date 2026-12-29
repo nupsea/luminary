@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **`make eval-figures` measures how well each vision model reads figures**, on 15 figures (11 from Dive into Deep Learning, 4 drawn charts, a table and a code screenshot) and a blank control, through the request the app sends. The default, qwen3.5:4b, read as well as any candidate at the smallest footprint, so it stays; the numbers are in `docs/eval-coverage.md` (#124).
+- **The follow-up eval covers a narrative book and the answer's citations.** 30 hand-written rows over The Time Machine join the 60 over d2l and Sutton & Barto, and `make eval` now runs the follow-up search arms (recorded, not gated). The chat arm reports whether the answer cites the passage the follow-up is about, matched by chunk id, and with `JUDGE=<model>` whether each shown citation supports the answer (#440).
 
 ### Fixed
 - **A long document's pages load faster in the reader, on the phone and the computer.** Each page of sections read every chunk of the document to find its own; it now reads only its sections' chunks. Paging through a 13,000-chunk manual fell from 7.8 s to 1.0 s, and the phone re-checking an unchanged book from 6.9 s to 1.0 s. The pages are byte-identical, so a phone's stored copies stay valid.
@@ -23,6 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 - **lxml-html-clean 0.4.9 and lxml 6.2.1.** Earlier notes held lxml-html-clean back for justext; 0.4.9 installs beside justext 3 and every HTML import test passes on it (#670).
 - **postcss-selector-parser 6.1.6 in the front-end build.** @tailwindcss/typography pinned 6.0.10, which parses a selector in quadratic time; the build now uses Tailwind's own copy, and the stylesheets it writes are byte for byte the same (#670).
+
+### Known issues
+- **Resolving "he" to "the Time Traveller" halves follow-up retrieval on The Time Machine** (HR@5 0.40 as typed, 0.20 rewritten, rerank on). He narrates his own story, so his name sits almost only in the frame chapters and the reranker ranks those first. A query rewriter (#441) has to be measured against this (#440).
 
 ## [0.22.8] - 2026-12-28
 
