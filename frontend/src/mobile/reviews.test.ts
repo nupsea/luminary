@@ -1,0 +1,238 @@
+import { IDBFactory, IDBKeyRange } from "fake-indexeddb"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { configureTransport } from "@/lib/apiClient"
+
+import { ReadingCache } from "./cache"
+import { afterRating, dueNow, queueReview, saveDueCards, sendReviews } from "./reviews"
+import { isRevoked } from "./sync"
+
+const ORIGIN = "https://mac.tail1234.ts.net"
+const OTHER = "https://other.tail1234.ts.net"
+
+interface Taken {
+  card: string
+  rating: string
+  session_id: string
+  reviewed_at: string
+  client_seq: number
+}
+
+/** The study routes as the server answers them: sessions, due cards, idempotent reviews (#451). */
+class FakeStudyServer {
+  due = [
+    { id: "c1", question: "q1", answer: "a1", cloze_text: null, document_id: "d1", section_heading: "One" },
+    { id: "c2", question: "q2", answer: "a2", cloze_text: "x {{y}}", document_id: null, section_heading: null },
+  ]
+  cards = new Set(["c1", "c2"])
+  taken: Taken[] = []
+  sessions: string[] = []
+  ended: string[] = []
+  keys = new Map<string, { request: string; body: string }>()
+  offline = false
+  revoked = false
+  /** Take this many reviews, then lose each reply: the phone cannot tell they arrived. */
+  loseReplies = 0
+  refuseSessions = false
+
+  fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    if (this.offline) throw new TypeError("Failed to fetch")
+    if (this.revoked) return json({ detail: "revoked" }, 401)
+    const url = new URL(String(input))
+    const path = url.pathname.replace(/^\/api/, "")
+    if ((init?.method ?? "GET") === "GET") {
+      if (path === "/study/due") return json(this.due)
+      return json({ detail: "Not Found" }, 404)
+    }
+    const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {}
+    if (path === "/study/sessions/start") {
+      if (this.refuseSessions) return json({ detail: "Not allowed for this device" }, 403)
+      const id = `s${this.sessions.length + 1}`
+      this.sessions.push(id)
+      return json({ id }, 201)
+    }
+    const end = path.match(/^\/study\/sessions\/([^/]+)\/end$/)
+    if (end) {
+      this.ended.push(end[1])
+      return json({ session_id: end[1] })
+    }
+    const review = path.match(/^\/flashcards\/([^/]+)\/review$/)!
+    const key = new Headers(init?.headers).get("Idempotency-Key")!
+    const request = String(init?.body)
+    const held = this.keys.get(key)
+    if (held) {
+      if (held.request !== request) return json({ detail: "this Idempotency-Key was already used" }, 422)
+      return new Response(held.body, { status: 200 })
+    }
+    if (!this.cards.has(review[1])) return json({ detail: "Flashcard not found" }, 404)
+    this.taken.push({ card: review[1], ...(body as Omit<Taken, "card">) })
+    const reply = JSON.stringify({ id: review[1] })
+    this.keys.set(key, { request, body: reply })
+    if (this.loseReplies > 0) {
+      this.loseReplies--
+      throw new TypeError("The connection was lost")
+    }
+    return new Response(reply, { status: 200 })
+  }
+}
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })
+}
+
+let server: FakeStudyServer
+let cache: ReadingCache
+
+beforeEach(async () => {
+  vi.stubGlobal("window", { location: { origin: "tauri://localhost" } })
+  globalThis.indexedDB = new IDBFactory()
+  vi.stubGlobal("IDBKeyRange", IDBKeyRange)
+  server = new FakeStudyServer()
+  configureTransport({ baseUrl: `${ORIGIN}/api`, fetch: server.fetch })
+  cache = await ReadingCache.open()
+})
+
+afterEach(() => {
+  cache.close()
+  vi.unstubAllGlobals()
+})
+
+const due = async () => dueNow(await cache.cards(), await cache.reviews(), ORIGIN)
+
+describe("phone review (#458)", () => {
+  it("saves the cards due in the server's order, with what a review shows", async () => {
+    await saveDueCards(cache)
+    expect((await due()).map((c) => [c.id, c.question, c.clozeText, c.sectionHeading])).toEqual([
+      ["c1", "q1", null, "One"],
+      ["c2", "q2", "x {{y}}", null],
+    ])
+  })
+
+  it("keeps a review made offline, with its time, and sends it later under one session", async () => {
+    await saveDueCards(cache)
+    server.offline = true
+    await queueReview(cache, ORIGIN, "c1", "good", new Date("2026-12-28T09:00:00Z"))
+    await queueReview(cache, ORIGIN, "c2", "again", new Date("2026-12-28T09:01:00Z"))
+    expect(await sendReviews(cache, ORIGIN)).toEqual({ sent: 0, notices: [] })
+    expect(await due()).toEqual([])
+    expect(await cache.reviews()).toHaveLength(2)
+
+    server.offline = false
+    expect(await sendReviews(cache, ORIGIN)).toEqual({ sent: 2, notices: [] })
+    expect(server.taken.map((t) => [t.card, t.rating, t.session_id, t.reviewed_at])).toEqual([
+      ["c1", "good", "s1", "2026-12-28T09:00:00.000Z"],
+      ["c2", "again", "s1", "2026-12-28T09:01:00.000Z"],
+    ])
+    expect(server.taken[0].client_seq).toBeLessThan(server.taken[1].client_seq)
+    expect(server.ended).toEqual(["s1"])
+    expect(await cache.reviews()).toEqual([])
+    expect(await cache.reviewSession(ORIGIN)).toBeNull()
+  })
+
+  it("asks again with the same request when a reply is lost, so the review is taken once", async () => {
+    await queueReview(cache, ORIGIN, "c1", "hard")
+    server.loseReplies = 1
+    expect((await sendReviews(cache, ORIGIN)).sent).toBe(0)
+    expect(await cache.reviews()).toHaveLength(1)
+    expect(await sendReviews(cache, ORIGIN)).toEqual({ sent: 1, notices: [] })
+    expect(server.taken).toHaveLength(1)
+    expect(server.sessions).toEqual(["s1"])
+  })
+
+  it("files later reviews under the session not yet ended, and ends it when it can", async () => {
+    await queueReview(cache, ORIGIN, "c1", "good")
+    const fetch = server.fetch
+    // Reviews go through; the end does not.
+    server.fetch = async (input, init) => {
+      if (String(input).endsWith("/end")) throw new TypeError("Failed to fetch")
+      return fetch(input, init)
+    }
+    configureTransport({ baseUrl: `${ORIGIN}/api`, fetch: server.fetch })
+    await sendReviews(cache, ORIGIN)
+    expect(await cache.reviewSession(ORIGIN)).toBe("s1")
+
+    await queueReview(cache, ORIGIN, "c2", "easy")
+    configureTransport({ baseUrl: `${ORIGIN}/api`, fetch })
+    await sendReviews(cache, ORIGIN)
+    expect(server.taken.map((t) => t.session_id)).toEqual(["s1", "s1"])
+    expect(server.ended).toEqual(["s1"])
+  })
+
+  it("drops a review of a card deleted on the computer, and says so", async () => {
+    await queueReview(cache, ORIGIN, "c1", "good")
+    await queueReview(cache, ORIGIN, "gone", "good")
+    const result = await sendReviews(cache, ORIGIN)
+    expect(result.sent).toBe(1)
+    expect(result.notices).toEqual([
+      "A card you reviewed was deleted on your computer, so that review had nothing to go to.",
+    ])
+    expect(await cache.reviews()).toEqual([])
+  })
+
+  it("keeps every review when the server will not open a session for them", async () => {
+    server.refuseSessions = true
+    await queueReview(cache, ORIGIN, "c1", "good")
+    const result = await sendReviews(cache, ORIGIN)
+    expect(result).toEqual({
+      sent: 0,
+      notices: ["Your computer would not take this phone's reviews yet: Not allowed for this device"],
+    })
+    expect(await cache.reviews()).toHaveLength(1)
+  })
+
+  it("sends only the paired server's reviews, and a revoked pairing keeps them", async () => {
+    await queueReview(cache, OTHER, "c1", "good")
+    expect(await sendReviews(cache, ORIGIN)).toEqual({ sent: 0, notices: [] })
+    expect(server.sessions).toEqual([])
+
+    await queueReview(cache, ORIGIN, "c2", "good")
+    server.revoked = true
+    await expect(sendReviews(cache, ORIGIN)).rejects.toSatisfy(isRevoked)
+    await cache.clear()
+    expect((await cache.reviews()).map((r) => r.server).sort()).toEqual([ORIGIN, OTHER].sort())
+  })
+
+  it("adds the card stores to a phone that had only notes", async () => {
+    cache.close()
+    globalThis.indexedDB = new IDBFactory()
+    await new Promise<void>((resolve) => {
+      const open = indexedDB.open("luminary-reading", 4)
+      open.onupgradeneeded = () => {
+        const db = open.result
+        for (const name of ["documents", "content", "covers", "notes"]) db.createObjectStore(name, { keyPath: "id" })
+        db.createObjectStore("images", { keyPath: ["documentId", "path"] })
+        db.createObjectStore("outbox", { keyPath: "seq", autoIncrement: true })
+        db.createObjectStore("meta").put({ server: ORIGIN, epoch: "e1", next: 5 }, "cursor")
+      }
+      open.onsuccess = () => {
+        open.result.close()
+        resolve()
+      }
+    })
+    cache = await ReadingCache.open()
+    // The library's place in the feed stays: cards are not in it.
+    expect(await cache.cursor()).toEqual({ server: ORIGIN, epoch: "e1", next: 5 })
+    await saveDueCards(cache)
+    expect(await cache.cards()).toHaveLength(2)
+  })
+})
+
+describe("a sitting's queue", () => {
+  it("moves on after a rating, and brings a card rated Again round at the end", () => {
+    expect(afterRating(["a", "b", "c"], "good")).toEqual(["b", "c"])
+    expect(afterRating(["a", "b", "c"], "again")).toEqual(["b", "c", "a"])
+    expect(afterRating(["a"], "again")).toEqual(["a"])
+    expect(afterRating(["a"], "easy")).toEqual([])
+  })
+})
+
+describe("a sent review", () => {
+  it("leaves its card off the phone's due list until the cards are synced again", async () => {
+    await saveDueCards(cache)
+    await queueReview(cache, ORIGIN, "c1", "good")
+    await sendReviews(cache, ORIGIN)
+    expect((await due()).map((c) => c.id)).toEqual(["c2"])
+    await saveDueCards(cache)
+    expect((await due()).map((c) => c.id)).toEqual(["c1", "c2"])
+  })
+})

@@ -271,11 +271,24 @@ export interface SavedImages {
   changed: boolean
 }
 
+/**
+ * When an image the server could not send was last asked for, by owner and path. Asked for on
+ * every sync, a note naming a lost image cost a request each 30 seconds; it is asked again
+ * after MISS_RETRY_MS, or when the app next starts. Kept per opened cache.
+ */
+const misses = new WeakMap<ReadingCache, Map<string, number>>()
+export const MISS_RETRY_MS = 60 * 60_000
+const missKey = (owner: string, path: string) => `${owner}\n${path}`
+
 /** Hold exactly *wanted* under *owner*. An image already held is not fetched again: its path names one file. */
 async function saveImages(cache: ReadingCache, owner: string, wanted: Set<string>): Promise<SavedImages> {
   const held = await cache.imagePaths(owner)
-  const queue = [...wanted].filter((path) => !held.has(path))
-  let missing = 0
+  const missed = misses.get(cache) ?? new Map<string, number>()
+  misses.set(cache, missed)
+  const now = Date.now()
+  const notHeld = [...wanted].filter((path) => !held.has(path))
+  const queue = notHeld.filter((path) => now - (missed.get(missKey(owner, path)) ?? -Infinity) >= MISS_RETRY_MS)
+  let missing = notHeld.length - queue.length
   let saved = 0
   async function worker() {
     for (let path = queue.shift(); path !== undefined; path = queue.shift()) {
@@ -283,9 +296,12 @@ async function saveImages(cache: ReadingCache, owner: string, wanted: Set<string
       if (res.status === 401) throw new ApiError(res.status, res.statusText, await res.text().catch(() => ""))
       const type = res.headers.get("Content-Type") ?? ""
       if (!res.ok || !type.startsWith("image/")) {
+        // A server error is asked again at the next sync; an image it does not have, later.
+        if (res.status < 500) missed.set(missKey(owner, path), Date.now())
         missing++
         continue
       }
+      missed.delete(missKey(owner, path))
       await cache.putImage({ documentId: owner, path, type, bytes: await res.arrayBuffer() })
       saved++
     }

@@ -11,6 +11,7 @@ import {
   isOlderServer,
   isRevoked,
   isUnreachable,
+  MISS_RETRY_MS,
   type NoteFields,
   saveDocumentImages,
   saveCovers,
@@ -507,6 +508,24 @@ describe("saveNoteImages", () => {
     await syncLibrary(cache, ORIGIN)
     expect(await saveNoteImages(cache, ORIGIN)).toEqual({ missing: 0, changed: true })
     expect(await held()).toEqual([PASTED])
+  })
+
+  it("asks for an image the server does not have once an hour, not at every sync", async () => {
+    const LOST = "/images/local/notes/lost.png"
+    server.notes = [note("n1", "![a](__LUMINARY_IMG__/notes/lost.png)")]
+    await syncLibrary(cache, ORIGIN)
+    expect(await saveNoteImages(cache, ORIGIN)).toEqual({ missing: 1, changed: false })
+
+    server.requests = []
+    expect(await saveNoteImages(cache, ORIGIN)).toEqual({ missing: 1, changed: false })
+    expect(server.requests).toEqual([])
+
+    server.files.set(LOST, { type: "image/png", body: "png" })
+    const now = Date.now()
+    vi.spyOn(Date, "now").mockReturnValue(now + MISS_RETRY_MS)
+    expect(await saveNoteImages(cache, ORIGIN)).toEqual({ missing: 0, changed: true })
+    expect(await held()).toEqual([LOST])
+    vi.restoreAllMocks()
   })
 
   it("keeps an image an unsent edit still names", async () => {

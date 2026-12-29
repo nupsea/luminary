@@ -121,6 +121,8 @@ class ReviewRequest(BaseModel):
     predicted_rating: Literal["again", "hard", "good", "easy"] | None = None
     # The device's own order for its reviews, so a merge replays them as they happened (#453).
     client_seq: int | None = None
+    # When a device made the review offline (#458): placed in the card's log at that time.
+    reviewed_at: datetime | None = None
 
 
 class GenerateTechnicalRequest(BaseModel):
