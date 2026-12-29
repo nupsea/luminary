@@ -67,9 +67,10 @@ def _technical_suggestions(entities: dict[str, list[str]], headings: list[str]) 
     technologies = entities.get("TECHNOLOGY", [])
     orgs = entities.get("ORGANIZATION", [])
 
+    # No "Explain the tradeoff between A and B": it asserts a tradeoff between the
+    # two most frequent entities, which the text rarely draws. It was the one
+    # template Ask answered "not in the text": 8 of 18 times, the rest 0 of 82 (#66).
     items = concepts + technologies
-    if len(items) >= 2:
-        suggestions.append(f"Explain the tradeoff between {items[0]} and {items[1]}")
     if items:
         suggestions.append(f"How does {items[0]} work in this context?")
     if len(items) >= 2:

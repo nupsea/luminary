@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **A technical document no longer suggests "Explain the tradeoff between A and B".** The template paired the document's two most frequent entities and asserted a tradeoff the text rarely draws, such as "between ready and good". Ask answered it "not in the text" 8 of 18 times across two 50-document runs; the other template questions, 0 of 82. The remaining templates move up, so a document still gets four (#66).
+
 ## [0.22.8] - 2026-12-28
 
 Practice cards and suggested questions held to what the text says: the Practice panel writes its cards from the ideas a passage teaches, as chapter cards do, a card that only says its question back is refused, and a suggested question is offered only when Ask can answer it.
