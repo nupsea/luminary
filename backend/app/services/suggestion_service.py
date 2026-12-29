@@ -16,6 +16,9 @@ from app.services.llm import LLMUnavailableError, get_llm_service
 from app.services.llm_admission import YieldedToInteractive, run_yielding_to_interactive
 from app.services.prompt_spec import NO_FENCES, PromptSpec, render_for
 from app.services.qa import _excerpt_is_grounded, _normalize_for_match
+from app.services.retriever import RELEVANT_RERANK_LOGIT, get_retriever
+from app.services.settings_service import get_rerank_enabled
+from app.types import ScoredChunk
 
 logger = logging.getLogger(__name__)
 
@@ -119,6 +122,56 @@ def _keep_quoted(candidates: list[dict], passages: list[str], document_id: str) 
         document_id,
     )
     return quoted
+
+
+# What Ask retrieves for a question scoped to one document (search_node's k).
+_ASK_K = 10
+
+
+def _unanswerable(candidate: dict, chunks: list[ScoredChunk]) -> str | None:
+    """Why Ask could not answer *candidate* from what it retrieves for it, or None.
+
+    A question quoting its passage can still be one Ask fails on: retrieval does not reach
+    the passage (the Odyssey's cattle, d2l's forward propagation), or nothing it reaches is
+    relevant to what the question presupposes ("Calypso's husband"). Either way the answer
+    reads "not in the text", for a question the product itself offered (#66).
+    """
+    evidence = str(candidate.get("evidence", ""))
+    if not any(_excerpt_is_grounded(evidence, _normalize_for_match(c.text)) for c in chunks):
+        return "retrieval does not reach its evidence"
+    logits = [c.rerank_score for c in chunks if c.rerank_score is not None]
+    if logits and max(logits) < RELEVANT_RERANK_LOGIT:
+        return f"nothing retrieved is relevant (best logit {max(logits):.2f})"
+    return None
+
+
+async def _keep_answerable(candidates: list[dict], document_id: str) -> list[dict]:
+    """The candidates Ask's own retrieval answers, run as Ask runs it for this document.
+
+    A check that cannot run keeps every candidate: the quote check has already passed them,
+    and an unreachable vector store must not empty the chips.
+    """
+    try:
+        async with get_session_factory()() as session:
+            rerank = await get_rerank_enabled(session)
+        retriever = get_retriever()
+        retrieved = [
+            await retriever.retrieve(c["question"], [document_id], k=_ASK_K, rerank=rerank)
+            for c in candidates
+        ]
+    except Exception:
+        logger.warning(
+            "suggestions: answerability check failed for doc=%s", document_id, exc_info=True
+        )
+        return candidates
+    kept = []
+    for candidate, chunks in zip(candidates, retrieved, strict=True):
+        why = _unanswerable(candidate, chunks)
+        if why:
+            logger.info("suggestions: dropped %r: %s", candidate["question"][:80], why)
+            continue
+        kept.append(candidate)
+    return kept
 
 
 def _system_prompt() -> str:
@@ -429,6 +482,34 @@ class SuggestionService:
             await session.commit()
         return found
 
+    async def _usable(
+        self,
+        raw: str,
+        document_id: str | None,
+        passages: list[str] | None,
+        history: list[str],
+    ) -> list[dict]:
+        """The parsed questions that quote their passage, are new, and Ask can answer."""
+        candidates = _parse_questions(raw)
+        checked = document_id is not None and bool(passages)
+        if checked:
+            candidates = _keep_quoted(candidates, passages or [], document_id or "")
+        filtered = self.filter_near_duplicates(candidates, history)
+        if checked and filtered:
+            filtered = await _keep_answerable(filtered, document_id or "")
+        # An empty return falls back to templates at the caller. That fallback
+        # was silent, so a model emitting unparseable JSON looked identical to
+        # a document with nothing to ask about.
+        if not filtered:
+            logger.info(
+                "suggestions: no usable candidates for doc=%s "
+                "(parsed=%d, after_dedup=0, raw_chars=%d)",
+                document_id,
+                len(candidates),
+                len(raw or ""),
+            )
+        return filtered[:6]
+
     async def generate_suggestions(
         self,
         document_id: str | None,
@@ -475,22 +556,7 @@ class SuggestionService:
             )
             return []
         try:
-            candidates = _parse_questions(raw)
-            if document_id is not None and passages:
-                candidates = _keep_quoted(candidates, passages, document_id)
-            filtered = self.filter_near_duplicates(candidates, history)
-            # An empty return falls back to templates at the caller. That fallback
-            # was silent, so a model emitting unparseable JSON looked identical to
-            # a document with nothing to ask about.
-            if not filtered:
-                logger.info(
-                    "suggestions: no usable candidates for doc=%s "
-                    "(parsed=%d, after_dedup=0, raw_chars=%d)",
-                    document_id,
-                    len(candidates),
-                    len(raw or ""),
-                )
-            return filtered[:6]
+            return await self._usable(raw, document_id, passages, history)
         except LLMUnavailableError:
             logger.warning("LLM unavailable for suggestion generation; falling back to templates")
             raise

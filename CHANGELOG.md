@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **A card whose answer only says its question back is refused**, such as "It was a deduction of the greatest importance" for a question about that deduction's importance (#330).
+- **A suggested question is offered only when Ask can answer it.** Each question a document's chips would show is first retrieved as Ask retrieves it; one whose quoted passage retrieval does not reach, or whose best passage the reranker scores irrelevant, is dropped. On the Odyssey this drops the question that started #66 ("How do Minerva's arguments lead to the Phaeacian ship journey"); a question whose premise is false but whose subject the text discusses ("Who is Calypso's husband?") still passes, as in #158 (#66).
 
 ## [0.22.7] - 2026-12-28
 
