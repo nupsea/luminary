@@ -37,6 +37,15 @@ export function placeOf(boxes: SectionBox[]): Place | null {
   return { sectionId: box.id, fraction }
 }
 
+/** The place in the sections drawn under *root* that the reading line crosses now. */
+export function placeOnScreen(root: ParentNode | null | undefined): Place | null {
+  const boxes = [...(root?.querySelectorAll<HTMLElement>("[data-section-id]") ?? [])].map((el) => {
+    const rect = el.getBoundingClientRect()
+    return { id: el.dataset.sectionId!, top: rect.top, height: rect.height }
+  })
+  return placeOf(boxes)
+}
+
 /** How far to scroll so the reading line falls *fraction* into a section whose box is *box*. */
 export function scrollFor(box: { top: number; height: number }, fraction: number): number {
   return box.top + fraction * box.height - READING_LINE

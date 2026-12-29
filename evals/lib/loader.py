@@ -36,7 +36,7 @@ def load_golden(
     if not path.exists():
         raise FileNotFoundError(f"golden file not found: {path}")
     rows: list[dict[str, Any]] = []
-    with path.open() as f:
+    with path.open(encoding="utf-8") as f:
         for lineno, raw in enumerate(f, start=1):
             line = raw.strip()
             if not line:

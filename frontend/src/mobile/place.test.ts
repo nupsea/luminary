@@ -2,7 +2,7 @@ import { IDBFactory, IDBKeyRange } from "fake-indexeddb"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { ReadingCache } from "./cache"
-import { CHUNK, placeOf, READING_LINE, scrollFor, windowAt } from "./place"
+import { CHUNK, placeOf, placeOnScreen, READING_LINE, scrollFor, windowAt } from "./place"
 
 describe("placeOf", () => {
   const boxes = [
@@ -65,5 +65,28 @@ describe("the saved place", () => {
     await cache.clear()
     expect(await cache.place("d2")).toBeNull()
     cache.close()
+  })
+})
+
+describe("the place on screen", () => {
+  // The sections as the page lays them out: only what placeOnScreen reads of each.
+  const root = (boxes: { id: string; top: number; height: number }[]) =>
+    ({
+      querySelectorAll: () =>
+        boxes.map((b) => ({ dataset: { sectionId: b.id }, getBoundingClientRect: () => ({ top: b.top, height: b.height }) })),
+    }) as unknown as ParentNode
+
+  it("is the section the reading line crosses, and how far into it", () => {
+    const place = placeOnScreen(root([
+      { id: "a", top: -900, height: 800 },
+      { id: "b", top: -80, height: 400 },
+      { id: "c", top: 340, height: 400 },
+    ]))
+    expect(place).toEqual({ sectionId: "b", fraction: 0.5 })
+  })
+
+  it("is nothing before the text is drawn", () => {
+    expect(placeOnScreen(null)).toBeNull()
+    expect(placeOnScreen(root([]))).toBeNull()
   })
 })
