@@ -84,9 +84,9 @@ class ModelSpec:
 EMBEDDER_REPO = "BAAI/bge-small-en-v1.5"
 
 
-def _reranker_slug() -> str:
-    # Must match retriever_strategies, which derives its cache dir the same way.
-    return get_settings().RERANK_MODEL.rsplit("/", 1)[-1].lower()
+def repo_slug(repo_id: str) -> str:
+    """The folder under the models root a configurable model is kept in: its name, lowercased."""
+    return repo_id.rsplit("/", 1)[-1].lower()
 
 
 # Download sizes for the entity models worth switching between. Used only to set
@@ -121,7 +121,7 @@ def specs() -> tuple[ModelSpec, ...]:
         ModelSpec(
             "reranker",
             get_settings().RERANK_MODEL,
-            _reranker_slug(),
+            repo_slug(get_settings().RERANK_MODEL),
             128 * _MB,
             ignore=_OTHER_FRAMEWORKS + _DUPLICATE_TORCH_WEIGHTS,
             on_request=True,
@@ -129,7 +129,7 @@ def specs() -> tuple[ModelSpec, ...]:
         ModelSpec(
             "nli",
             get_settings().QUIZ_NLI_MODEL,
-            get_settings().QUIZ_NLI_MODEL.rsplit("/", 1)[-1].lower(),
+            repo_slug(get_settings().QUIZ_NLI_MODEL),
             1630 * _MB,
             ignore=_OTHER_FRAMEWORKS + _DUPLICATE_TORCH_WEIGHTS,
             on_request=True,
