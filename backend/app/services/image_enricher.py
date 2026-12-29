@@ -19,6 +19,7 @@ import weakref
 from io import BytesIO
 from pathlib import Path
 
+import httpx
 import numpy as np
 from PIL import Image as _PILImage
 
@@ -39,6 +40,7 @@ from app.services.llm import (
     missing_model_from,
 )
 from app.services.llm_json import parse_llm_json_object, salvage_llm_json_object
+from app.services.ollama_api import keep_loaded_for
 from app.services.prompt_spec import NO_FENCES, PromptSpec, render_for, step_decomposition
 from app.services.settings_service import get_vision_model
 from app.storage import library_root
@@ -283,9 +285,6 @@ async def read_figure(messages: list[dict], model: str, settings: object, timeou
             # OLLAMA_URL overrides LiteLLM's localhost default (Docker host routing).
             api_base=settings.OLLAMA_URL if local else None,  # type: ignore[attr-defined]
             response_format={"type": "json_object"},
-            # Meant to release the vision model soon after the last figure. It has
-            # no effect on the ollama/ route, which files it under options (#705).
-            extra={"keep_alive": settings.VISION_KEEP_ALIVE} if local else None,  # type: ignore[attr-defined]
         )
     ).strip()
 
@@ -485,6 +484,29 @@ class ImageEnricherService:
         return processed
 
 
+async def release_vision_model() -> None:
+    """Shorten the vision model's stay once a document's figures are read (VISION_KEEP_ALIVE).
+
+    Set through Ollama's own API, since LiteLLM drops `keep_alive` on the `ollama/` route
+    (#705), and only for a model that is loaded. A vision model that the chat, generation or
+    background work also runs on is left as it is: releasing it would cost a reload on the
+    next question.
+    """
+    from app.services.model_router import resolve  # noqa: PLC0415
+
+    shared = {resolve(role).model for role in ("chat", "generation", "background")}
+    keep_alive = _config_module.get_settings().VISION_KEEP_ALIVE
+    for model in {resolve("vision").model, get_vision_model()}:
+        if not model.startswith("ollama/") or model in shared:
+            continue
+        name = model.removeprefix("ollama/")
+        try:
+            if await keep_loaded_for(name, keep_alive):
+                logger.info("image_enricher: %s stays loaded for %s", name, keep_alive)
+        except (httpx.HTTPError, ValueError) as exc:
+            logger.info("image_enricher: could not set how long %s stays loaded: %s", name, exc)
+
+
 async def image_analyze_handler(document_id: str, job_id: str) -> None:
     """Enrichment handler for job_type='image_analyze'.
 
@@ -499,7 +521,10 @@ async def image_analyze_handler(document_id: str, job_id: str) -> None:
     """
     logger.info("image_analyze_handler: starting doc=%s job=%s", document_id, job_id)
     svc = ImageEnricherService()
-    await svc.enrich(document_id)
+    try:
+        await svc.enrich(document_id)
+    finally:
+        await release_vision_model()
     logger.info("image_analyze_handler: done doc=%s job=%s", document_id, job_id)
 
     # Enqueue diagram_extract if qualifying diagram images now exist

@@ -207,7 +207,7 @@ def _server(monkeypatch, excess_bytes):
         calls.append((path, payload))
         return {"models": [{"name": "qwen3.5:4b", "size": MODEL_SIZE}]}
 
-    monkeypatch.setattr(runtime_memory, "_ollama", fake_ollama)
+    monkeypatch.setattr(runtime_memory, "ollama", fake_ollama)
     monkeypatch.setattr(
         runtime_memory, "_resident_bytes", lambda port: (7, MODEL_SIZE + excess_bytes)
     )

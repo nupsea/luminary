@@ -360,14 +360,15 @@ class Settings(BaseSettings):
     # not a finding that the specialist is worse. A larger figure sample is the
     # measurement that would settle it either way.
     VISION_MODEL: str = "ollama/qwen3.5:4b"
-    # How long the vision runner stays resident after its last image, overriding
-    # OLLAMA_KEEP_ALIVE for this path only. The vision model is the largest thing
-    # Luminary loads (~6GB for a 7B VLM) and it is used in bursts: a document's
-    # figures, then nothing until the next upload. Inheriting the global 30m held
-    # that 6GB for half an hour after enrichment drained, which is what put a
-    # 16GB machine into swap. Long enough to serve a run of images back to back,
-    # short enough to release soon after; "0" would unload between every image
-    # and pay the reload each time. Not a num_ctx change, so I-27 is untouched.
+    # How long the vision model stays resident after a document's figures, overriding
+    # OLLAMA_KEEP_ALIVE for this path only. It is the largest thing Luminary loads
+    # (~6GB for a 7B VLM) and is used in bursts: a document's figures, then nothing
+    # until the next upload. Inheriting the global 30m held that 6GB for half an hour,
+    # which put a 16GB machine into swap. Set through Ollama's API once a document's
+    # figures are read, since LiteLLM drops keep_alive on the ollama/ route, and
+    # skipped when the vision model is also the chat, generation or background model,
+    # which the next question would have to reload (#705). Not a num_ctx change, so
+    # I-27 is untouched.
     VISION_KEEP_ALIVE: str = "60s"
     # Max concurrent vision (image_analyze) LLM calls across all documents. Default
     # 1 = one-at-a-time (safe on 8GB). Raise (e.g. 2-4) on a host with headroom and
