@@ -67,6 +67,7 @@ from app.routers.summarize import router as summarize_router
 from app.routers.tags import router as tags_router
 from app.runtime.api_alias import ApiPrefixAlias
 from app.runtime.idempotency import prune_keys
+from app.runtime.json_gzip import JsonGzip
 from app.runtime.library_work import serve_library, serving, stop_serving
 from app.runtime.request_auth import (
     DEV_APP_ORIGINS,
@@ -398,6 +399,8 @@ _mode = get_settings().LUMINARY_MODE
 # /study, /collections/:id, ...) never collide with router paths. full/test keep
 # routers at root, so no test paths change.
 _API_PREFIX = "/api" if _mode == "public" else ""
+# Innermost: the lists the phone pulls (notes, documents, due cards, figures) go compressed.
+app.add_middleware(JsonGzip)
 # Full mode also answers under /api, where the phone app asks (#535). Innermost, so the
 # auth check below sees the path the phone sent, which its media links are signed for.
 if _mode == "full":

@@ -162,6 +162,13 @@ const META = "meta"
 const CURSOR_KEY = "cursor"
 /** Everything copied from the server. The outboxes are the user's own work and are not in it. */
 const SYNCED = [DOCUMENTS, CONTENT, IMAGES, COVERS, NOTES, CARDS, META]
+const STORES = [...SYNCED, OUTBOX, REVIEWS]
+/**
+ * The store's version. A version only ever adds stores (and may drop the feed cursor, so the
+ * next sync lists the library whole); it never removes or reshapes one holding the user's own
+ * work, so an older build can still open a newer store.
+ */
+const VERSION = 5
 
 /** Where the reader left a document (#656): kept with the cursor, so it goes when the copy does. */
 const placeKey = (documentId: string) => `place:${documentId}`
@@ -198,8 +205,27 @@ export class ReadingCache {
     this.db = db
   }
 
+  /**
+   * Open the phone's store, upgrading it to VERSION. A store made by a newer build (an older
+   * build installed over it, as a TestFlight tester may) is opened as it is: every version only
+   * adds stores, so the ones this build reads are there, and refusing it would leave the phone
+   * unable to read anything it saved.
+   */
   static async open(): Promise<ReadingCache> {
-    const request = indexedDB.open(DB_NAME, 5)
+    try {
+      return await ReadingCache.openAt(VERSION)
+    } catch (err) {
+      if (!(err instanceof DOMException) || err.name !== "VersionError") throw err
+      const cache = new ReadingCache(await settle(indexedDB.open(DB_NAME)))
+      const missing = STORES.filter((name) => !cache.db.objectStoreNames.contains(name))
+      if (missing.length === 0) return cache
+      cache.close()
+      throw new Error(`This phone's storage was made by another version and lacks ${missing.join(", ")}.`)
+    }
+  }
+
+  private static async openAt(version: number): Promise<ReadingCache> {
+    const request = indexedDB.open(DB_NAME, version)
     request.onupgradeneeded = (event) => {
       const db = request.result
       if (event.oldVersion < 1) {
