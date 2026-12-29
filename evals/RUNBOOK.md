@@ -110,6 +110,47 @@ arms measures neither. Same for the necessity check, one accommodation at a time
 Runs append to `evals/model_matrix_history.jsonl`, which is separate from `scores_history.jsonl`
 because a matrix row is a comparison rather than a measurement.
 
+## 3c. Screening an embedder or a reranker (#445, #446)
+
+The two screens say whether a candidate is worth a full `make eval` before and after, which is
+the decision. Both read a library without writing it, score hints as run_eval does, and are
+paired: every model sees the same chunks. A candidate's licence is read before it is downloaded
+(I-71). Downloads need Hugging Face access, so the screens run on a machine that has it.
+
+**Embedder** (`compare_embedders.py`): each golden question's own document, embedded as
+ingestion embeds it and ranked by cosine. No fusion or rerank, so it isolates the embedder.
+
+```bash
+uv run --project backend python evals/compare_embedders.py \
+    --library PATH/TO/DATA_DIR --model bge-m3 --goldens book_alice book_alice_fr book_time_machine
+```
+
+A model is added to `MODELS` in the script with its own pooling and query instruction, read
+from its model card: a sentence-transformers default is not every model's dense vector.
+
+**Reranker** (`compare_rerankers.py`): the pool the reranker is handed in production, fetched
+once from a backend serving a copy of the library, then reranked by each model.
+
+```bash
+# The pools, once. The backend must serve a COPY (`DATA_DIR=...`), never the real library.
+uv run --project backend python evals/compare_rerankers.py pool --backend-url http://localhost:7841 \
+    --library PATH/TO/COPY --goldens book_alice book_time_machine odyssey --out pools.json
+
+# Each candidate: download it into a models folder, then rerank the same pools.
+cd backend && RERANK_MODEL=BAAI/bge-reranker-v2-m3 uv run python -m app.services.model_prefetch \
+    --models-dir PATH/TO/models && cd ..
+uv run --project backend python evals/compare_rerankers.py rank --pools pools.json \
+    --model BAAI/bge-reranker-v2-m3 --models-dir PATH/TO/models --out bge-reranker-v2-m3.json
+```
+
+Run today's `cross-encoder/ms-marco-MiniLM-L-12-v2` on the same pools first: it is the baseline,
+and on the 2026-12-29 pools it matched the backend's own reranked order for 120 of 120 questions.
+The line reports reranked HR@5 and MRR@5, the RRF order's, the pool's recall (the ceiling no
+reranker can pass), and milliseconds per question's pool on `--device` (default `cpu`, the slow
+host's number). A model `CrossEncoder` cannot read as a sequence classifier gets its own loader
+in the script. A swap also re-derives the confidence gate's threshold from the new model's
+scores (I-73); it is never carried over.
+
 ## 4. Where results show up
 
 Every run appends to `evals/scores_history.jsonl` **and** POSTs to the backend

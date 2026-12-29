@@ -25,7 +25,7 @@ import json
 import sqlite3
 import sys
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -34,32 +34,10 @@ for _path in (REPO_ROOT, REPO_ROOT / "backend"):
         sys.path.insert(0, str(_path))
 
 from evals.lib.retrieval_metrics import _extract_hint_norms, _norm  # noqa: E402
+from evals.lib.screen import first_hit, metrics  # noqa: E402
 
 GOLDEN_DIR = REPO_ROOT / "evals" / "golden"
 Encode = Callable[[list[str]], "object"]
-
-
-def first_hit(order: Sequence[int], chunks: Sequence[str], hints: Sequence[str]) -> int | None:
-    """The 1-based rank of the first chunk in *order* holding any hint, or None."""
-    for rank, index in enumerate(order, start=1):
-        if any(h in chunks[index] for h in hints):
-            return rank
-    return None
-
-
-def metrics(ranks: Sequence[int | None]) -> dict[str, float]:
-    """HR@5 and MRR@5 as run_eval reports them, and the pool's recall at 20 and 50."""
-    n = len(ranks) or 1
-
-    def within(depth: int) -> float:
-        return sum(1 for r in ranks if r is not None and r <= depth) / n
-
-    return {
-        "hr5": within(5),
-        "mrr5": sum(1 / r for r in ranks if r is not None and r <= 5) / n,
-        "recall20": within(20),
-        "recall50": within(50),
-    }
 
 
 def _bge_small(models: Path, device: str) -> tuple[Encode, Encode]:
