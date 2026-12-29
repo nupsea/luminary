@@ -155,9 +155,7 @@ def _fenced_lines(lines: list[str]) -> set[int]:
 
 def _has_page_nav(lines: list[str]) -> bool:
     stripped = [ln.strip() for ln in lines]
-    footers = sum(
-        tuple(stripped[i : i + 3]) == _NAV_FOOTER for i in range(len(stripped) - 2)
-    )
+    footers = sum(tuple(stripped[i : i + 3]) == _NAV_FOOTER for i in range(len(stripped) - 2))
     return footers >= _MIN_NAV_FOOTERS
 
 

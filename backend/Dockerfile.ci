@@ -65,4 +65,4 @@ RUN ln -s /app/app /backend/app
 # pin the container's store location explicitly.
 ENV DATA_DIR=/app/.luminary
 
-CMD ["sh", "-c", "uv run ruff check . && uv run python tools/layer_linter.py && uv run python tools/boundary_checker.py && uv run pytest"]
+CMD ["sh", "-c", "uv run ruff check . && uv run ruff format --check . && uv run python tools/layer_linter.py && uv run python tools/boundary_checker.py && uv run pytest"]

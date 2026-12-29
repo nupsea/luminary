@@ -873,3 +873,30 @@ async def test_a_reader_selection_keeps_the_unit_path(book, practice_fakes):
     await _practice(book, count=1, context=LOG)
 
     assert not any(s.startswith(CHAPTER_NOTES_SYSTEM) for s in practice_fakes.systems)
+
+
+async def test_a_request_that_fails_closes_the_notes_writer_at_once(topics, monkeypatch):
+    import app.services.flashcard_chapter as chapter
+    import app.services.flashcard_generators as generators
+
+    memory_db, _ = topics
+    closed: list[bool] = []
+    real = chapter.note_cards
+
+    async def recorded(*args, **kw):
+        try:
+            async for card in real(*args, **kw):
+                yield card
+        finally:
+            closed.append(True)
+
+    async def broken(cards, text):
+        raise RuntimeError("screen failed")
+
+    monkeypatch.setattr(chapter, "note_cards", recorded)
+    monkeypatch.setattr(generators, "_screen_factuality", broken)
+    with pytest.raises(RuntimeError, match="screen failed"):
+        await _practice(memory_db, count=1)
+
+    # Closed by the request, not left suspended for the garbage collector's finalizer.
+    assert closed == [True]
