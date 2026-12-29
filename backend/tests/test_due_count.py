@@ -209,3 +209,50 @@ async def test_the_day_starts_at_the_users_midnight():
     now = datetime(2026, 1, 1, 23, 30, tzinfo=UTC)
     assert local_day_start(-540, now) == datetime(2026, 1, 1, 15, 0)
     assert local_day_start(0, now) == datetime(2026, 1, 1, 0, 0)
+
+
+@pytest.mark.asyncio
+async def test_the_notes_shelf_holds_every_notes_cards_and_only_on_request(test_db):
+    """The phone's Notes shelf (#458): cards made from any note, none from a document."""
+    _, factory, _ = test_db
+    past = datetime.now(UTC) - timedelta(hours=1)
+    async with factory() as session:
+        session.add(_card(due_date=past))  # doc1: due, from a document
+        for card_id, note_id in (("n-due", "note1"), ("n-new", "note2")):
+            session.add(
+                make_card(
+                    id=card_id,
+                    document_id=None,
+                    note_id=note_id,
+                    question="Q?",
+                    answer="A.",
+                    fsrs_state="review" if card_id == "n-due" else "new",
+                    fsrs_stability=1.0,
+                    due_date=past,
+                )
+            )
+        await session.commit()
+
+    plain = (await _get("/study/shelves")).json()
+    assert all(s["kind"] != "notes" for s in plain)  # the desktop's list is as it was
+    notes = (await _get("/study/shelves", with_notes="true")).json()[-1]
+    assert [notes[k] for k in ("id", "kind", "name", "cards", "due", "new")] == [
+        "notes",
+        "notes",
+        "Notes",
+        2,
+        1,
+        1,
+    ]
+    due = (await _get("/study/due", notes="true", limit=10)).json()
+    assert [c["id"] for c in due] == ["n-due", "n-new"]  # reviews first, then unseen
+
+
+@pytest.mark.asyncio
+async def test_no_notes_shelf_when_no_note_has_cards(test_db):
+    _, factory, _ = test_db
+    async with factory() as session:
+        session.add(_card(due_date=datetime.now(UTC) - timedelta(hours=1)))
+        await session.commit()
+    shelves = (await _get("/study/shelves", with_notes="true")).json()
+    assert [s["kind"] for s in shelves] == ["book"]

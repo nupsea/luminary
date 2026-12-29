@@ -32,6 +32,7 @@ async def due_scope(
     collection_id: str | None = None,
     tag: str | None = None,
     section_id: str | None = None,
+    from_notes: bool = False,
 ) -> DueScope:
     """Explicit ids override the collection; a tag narrows whichever applies."""
     pool: tuple[list[str], list[str]] | None = None
@@ -52,7 +53,12 @@ async def due_scope(
         note_ids=note_ids or (),
         section_id=section_id,
         pool=pool,
+        from_notes=from_notes,
     )
+
+
+#: The id of the one Notes shelf, which no collection or document id can be.
+NOTES_SHELF = "notes"
 
 
 @dataclass(frozen=True)
@@ -83,8 +89,12 @@ async def new_card_budget(session: AsyncSession, tz_offset_minutes: int = 0) -> 
     return NewCardBudget(per_day=await get_new_cards_per_day(session), introduced_today=introduced)
 
 
-async def shelves(session: AsyncSession) -> list[ShelfItem]:
-    """Every collection with cards, then every book with cards, most recently opened first."""
+async def shelves(session: AsyncSession, *, with_notes: bool = False) -> list[ShelfItem]:
+    """Every collection with cards, then every book with cards, most recently opened first.
+
+    `with_notes` ends the list with one shelf of every card made from a note, which the phone
+    shows; the desktop reaches note cards through their collections.
+    """
     repo = StudyRepo(session)
     items: list[ShelfItem] = []
     for coll in await CollectionRepo(session).list_all():
@@ -98,6 +108,10 @@ async def shelves(session: AsyncSession) -> list[ShelfItem]:
         reverse=True,
     )
     items.extend(_shelf(d.id, "book", d.title, by_doc[d.id]) for d in docs)
+    if with_notes:
+        counts = await repo.shelf_counts(DueScope(from_notes=True))
+        if counts.cards:
+            items.append(_shelf(NOTES_SHELF, "notes", "Notes", counts))
     return items
 
 

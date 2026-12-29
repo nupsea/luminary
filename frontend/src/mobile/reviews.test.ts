@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { configureTransport } from "@/lib/apiClient"
 
 import { ReadingCache } from "./cache"
-import { afterRating, dueNow, queueReview, saveDueCards, sendReviews } from "./reviews"
+import { afterRating, dueNow, queueReview, saveShelf, saveStudy, sendReviews, shelfLeft } from "./reviews"
+import type { Shelf } from "./studyShelves"
 import { isRevoked } from "./sync"
 
 const ORIGIN = "https://mac.tail1234.ts.net"
@@ -18,12 +19,41 @@ interface Taken {
   client_seq: number
 }
 
-/** The study routes as the server answers them: sessions, due cards, idempotent reviews (#451). */
+const shelf = (kind: Shelf["kind"], id: string, due: number, fresh: number): Shelf => ({
+  id,
+  kind,
+  name: `${kind} ${id}`,
+  cards: due + fresh,
+  due,
+  new: fresh,
+  mature: 0,
+})
+
+/** The study routes as the server answers them: shelves, sessions, due cards, idempotent reviews (#451). */
 class FakeStudyServer {
   due = [
-    { id: "c1", question: "q1", answer: "a1", cloze_text: null, document_id: "d1", section_heading: "One" },
-    { id: "c2", question: "q2", answer: "a2", cloze_text: "x {{y}}", document_id: null, section_heading: null },
+    {
+      id: "c1",
+      question: "q1",
+      answer: "a1",
+      cloze_text: null,
+      document_id: "d1",
+      section_heading: "One",
+      fsrs_state: "review",
+    },
+    {
+      id: "c2",
+      question: "q2",
+      answer: "a2",
+      cloze_text: "x {{y}}",
+      document_id: null,
+      section_heading: null,
+      fsrs_state: "new",
+    },
   ]
+  shelves = [shelf("book", "d1", 1, 1)]
+  /** The query of each due-card request, as the server read it. */
+  asked: Record<string, string>[] = []
   cards = new Set(["c1", "c2"])
   taken: Taken[] = []
   sessions: string[] = []
@@ -41,7 +71,13 @@ class FakeStudyServer {
     const url = new URL(String(input))
     const path = url.pathname.replace(/^\/api/, "")
     if ((init?.method ?? "GET") === "GET") {
-      if (path === "/study/due") return json(this.due)
+      if (path === "/study/shelves") return json(url.searchParams.get("with_notes") === "true" ? this.shelves : [])
+      if (path === "/study/due") {
+        const query = Object.fromEntries(url.searchParams)
+        delete query.tz_offset_minutes
+        this.asked.push(query)
+        return json(this.due)
+      }
       return json({ detail: "Not Found" }, 404)
     }
     const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {}
@@ -97,19 +133,23 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const due = async () => dueNow(await cache.cards(), await cache.reviews(), ORIGIN)
+const saved = async (key = "book:d1") => (await cache.shelfCards()).get(key)
+const due = async () => dueNow((await saved())?.cards ?? [], await cache.reviews(), ORIGIN)
+const everyShelf = (all: Shelf[]) => all
 
 describe("phone review (#458)", () => {
-  it("saves the cards due in the server's order, with what a review shows", async () => {
-    await saveDueCards(cache)
-    expect((await due()).map((c) => [c.id, c.question, c.clozeText, c.sectionHeading])).toEqual([
-      ["c1", "q1", null, "One"],
-      ["c2", "q2", "x {{y}}", null],
+  it("saves a shelf's cards in the server's order, with what a review shows", async () => {
+    await saveStudy(cache, ORIGIN, everyShelf)
+    expect((await due()).map((c) => [c.id, c.question, c.clozeText, c.sectionHeading, c.isNew])).toEqual([
+      ["c1", "q1", null, "One", false],
+      ["c2", "q2", "x {{y}}", null, true],
     ])
+    expect((await cache.studyShelves())?.shelves).toEqual(server.shelves)
+    expect(server.asked).toEqual([{ document_id: "d1", limit: "40" }])
   })
 
   it("keeps a review made offline, with its time, and sends it later under one session", async () => {
-    await saveDueCards(cache)
+    await saveStudy(cache, ORIGIN, everyShelf)
     server.offline = true
     await queueReview(cache, ORIGIN, "c1", "good", new Date("2026-12-28T09:00:00Z"))
     await queueReview(cache, ORIGIN, "c2", "again", new Date("2026-12-28T09:01:00Z"))
@@ -212,8 +252,8 @@ describe("phone review (#458)", () => {
     cache = await ReadingCache.open()
     // The library's place in the feed stays: cards are not in it.
     expect(await cache.cursor()).toEqual({ server: ORIGIN, epoch: "e1", next: 5 })
-    await saveDueCards(cache)
-    expect(await cache.cards()).toHaveLength(2)
+    await saveStudy(cache, ORIGIN, everyShelf)
+    expect((await saved())?.cards).toHaveLength(2)
   })
 })
 
@@ -228,11 +268,64 @@ describe("a sitting's queue", () => {
 
 describe("a sent review", () => {
   it("leaves its card off the phone's due list until the cards are synced again", async () => {
-    await saveDueCards(cache)
+    await saveStudy(cache, ORIGIN, everyShelf)
     await queueReview(cache, ORIGIN, "c1", "good")
     await sendReviews(cache, ORIGIN)
     expect((await due()).map((c) => c.id)).toEqual(["c2"])
-    await saveDueCards(cache)
+    await saveStudy(cache, ORIGIN, everyShelf)
     expect((await due()).map((c) => c.id)).toEqual(["c1", "c2"])
+  })
+})
+
+describe("the phone's shelves", () => {
+  it("lowers a shelf's counts by the cards reviewed here, sent or not, each as review or new", async () => {
+    await saveStudy(cache, ORIGIN, everyShelf)
+    const counts = async () => {
+      const { cards, ...left } = shelfLeft((await saved())!, await cache.reviews(), ORIGIN)
+      return { ...left, cards: cards.map((c) => c.id) }
+    }
+    expect(await counts()).toEqual({ due: 1, new: 1, cards: ["c1", "c2"] })
+    server.offline = true
+    await queueReview(cache, ORIGIN, "c2", "good")
+    expect(await counts()).toEqual({ due: 1, new: 0, cards: ["c1"] })
+    server.offline = false
+    await queueReview(cache, ORIGIN, "c1", "good")
+    await sendReviews(cache, ORIGIN)
+    expect(await counts()).toEqual({ due: 0, new: 0, cards: [] })
+  })
+
+  it("asks for each kind of shelf by its own scope", async () => {
+    server.shelves = [shelf("collection", "c9", 1, 0), shelf("book", "d1", 1, 0), shelf("notes", "notes", 0, 1)]
+    await saveStudy(cache, ORIGIN, everyShelf)
+    expect(server.asked).toEqual([
+      { collection_id: "c9", limit: "40" },
+      { document_id: "d1", limit: "40" },
+      { notes: "true", limit: "40" },
+    ])
+  })
+
+  it("keeps only the shelves picked, and lets go of a card no saved shelf holds", async () => {
+    server.shelves = [shelf("book", "d1", 1, 1), shelf("book", "d2", 1, 1)]
+    await saveStudy(cache, ORIGIN, everyShelf)
+    expect([...(await cache.shelfCards()).keys()]).toEqual(["book:d1", "book:d2"])
+    await saveStudy(cache, ORIGIN, (all) => all.filter((s) => s.id === "d2"))
+    expect([...(await cache.shelfCards()).keys()]).toEqual(["book:d2"])
+    await saveStudy(cache, ORIGIN, () => [])
+    expect(await cache.shelfCards()).toEqual(new Map())
+  })
+
+  it("saves a shelf opened that was not saved, keeping the others", async () => {
+    server.shelves = [shelf("book", "d1", 1, 1), shelf("book", "d2", 1, 1)]
+    await saveStudy(cache, ORIGIN, (all) => all.slice(0, 1))
+    await saveShelf(cache, server.shelves[1])
+    expect([...(await cache.shelfCards()).keys()].sort()).toEqual(["book:d1", "book:d2"])
+  })
+
+  it("keeps the shelves and cards saved before when the server cannot be reached", async () => {
+    await saveStudy(cache, ORIGIN, everyShelf)
+    server.offline = true
+    await expect(saveStudy(cache, ORIGIN, everyShelf)).rejects.toThrow()
+    expect((await due()).map((c) => c.id)).toEqual(["c1", "c2"])
+    expect((await cache.studyShelves())?.shelves).toHaveLength(1)
   })
 })

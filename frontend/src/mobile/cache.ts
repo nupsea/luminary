@@ -112,8 +112,29 @@ export interface CachedCard {
   clozeText: string | null
   documentId: string | null
   sectionHeading: string | null
-  /** The order the server gave: due reviews first, then new cards. */
-  order: number
+  /** Never reviewed: the server had it as a new card, not a review due. */
+  isNew: boolean
+}
+
+/**
+ * One Study shelf's cards as last saved, in the server's order: due reviews, then new cards.
+ * `due` and `new` are the shelf's counts then, which the phone lowers as cards are reviewed.
+ */
+export interface ShelfCards {
+  shelf: string
+  cardIds: string[]
+  /** The saved cards that were new, so a sent one is still counted as new, not as a review. */
+  newIds: string[]
+  due: number
+  new: number
+  savedAt: string
+}
+
+/** The server's Study shelves at the last sync, which the phone lists offline. */
+export interface SavedShelves<T> {
+  server: string
+  shelves: T[]
+  savedAt: string
 }
 
 export type CardRating = "again" | "hard" | "good" | "easy"
@@ -157,18 +178,19 @@ const COVERS = "covers"
 const NOTES = "notes"
 const OUTBOX = "outbox"
 const CARDS = "cards"
+const SHELF_CARDS = "shelfCards"
 const REVIEWS = "reviews"
 const META = "meta"
 const CURSOR_KEY = "cursor"
 /** Everything copied from the server. The outboxes are the user's own work and are not in it. */
-const SYNCED = [DOCUMENTS, CONTENT, IMAGES, COVERS, NOTES, CARDS, META]
+const SYNCED = [DOCUMENTS, CONTENT, IMAGES, COVERS, NOTES, CARDS, SHELF_CARDS, META]
 const STORES = [...SYNCED, OUTBOX, REVIEWS]
 /**
  * The store's version. A version only ever adds stores (and may drop the feed cursor, so the
  * next sync lists the library whole); it never removes or reshapes one holding the user's own
  * work, so an older build can still open a newer store.
  */
-const VERSION = 5
+const VERSION = 6
 
 /** Where the reader left a document (#656): kept with the cursor, so it goes when the copy does. */
 const placeKey = (documentId: string) => `place:${documentId}`
@@ -177,6 +199,8 @@ const OPENED = "opened:"
 const openedKey = (documentId: string) => `${OPENED}${documentId}`
 /** The study session a server is filing this phone's reviews under, until it is ended. */
 const reviewSessionKey = (server: string) => `review-session:${server}`
+/** The Study shelves as the server last listed them. */
+const SHELVES_KEY = "study-shelves"
 
 /** Every image key of one document: keys are [documentId, path]. */
 function imagesOf(documentId: string): IDBKeyRange {
@@ -248,6 +272,11 @@ export class ReadingCache {
       if (event.oldVersion < 5) {
         db.createObjectStore(CARDS, { keyPath: "id" })
         db.createObjectStore(REVIEWS, { keyPath: "seq", autoIncrement: true })
+      }
+      if (event.oldVersion < 6) {
+        db.createObjectStore(SHELF_CARDS, { keyPath: "shelf" })
+        // Version 5 saved one whole-library list, which no shelf holds: it is copied again.
+        if (event.oldVersion >= 5) request.transaction!.objectStore(CARDS).clear()
       }
     }
     return new ReadingCache(await settle(request))
@@ -433,17 +462,55 @@ export class ReadingCache {
     await committed(tx)
   }
 
-  /** The cards due at the last sync, in the order the server gave them. */
-  async cards(): Promise<CachedCard[]> {
-    const tx = this.db.transaction(CARDS, "readonly")
-    const cards = (await settle(tx.objectStore(CARDS).getAll())) as CachedCard[]
-    return cards.sort((a, b) => a.order - b.order)
+  async studyShelves<T>(): Promise<SavedShelves<T> | null> {
+    const tx = this.db.transaction(META, "readonly")
+    return ((await settle(tx.objectStore(META).get(SHELVES_KEY))) as SavedShelves<T> | undefined) ?? null
   }
 
-  async replaceCards(cards: CachedCard[]): Promise<void> {
-    const tx = this.db.transaction(CARDS, "readwrite")
-    tx.objectStore(CARDS).clear()
-    for (const card of cards) tx.objectStore(CARDS).put(card)
+  async putStudyShelves<T>(saved: SavedShelves<T>): Promise<void> {
+    const tx = this.db.transaction(META, "readwrite")
+    tx.objectStore(META).put(saved, SHELVES_KEY)
+    await committed(tx)
+  }
+
+  /**
+   * Every saved shelf with its cards still on the phone, in the order saved. A card sent as
+   * reviewed has left the store, so it is not among them until the shelf is saved again.
+   */
+  async shelfCards(): Promise<Map<string, { saved: ShelfCards; cards: CachedCard[] }>> {
+    const tx = this.db.transaction([SHELF_CARDS, CARDS], "readonly")
+    const shelves = (await settle(tx.objectStore(SHELF_CARDS).getAll())) as ShelfCards[]
+    const cards = (await settle(tx.objectStore(CARDS).getAll())) as CachedCard[]
+    const byId = new Map(cards.map((c) => [c.id, c]))
+    return new Map(
+      shelves.map((saved) => [saved.shelf, { saved, cards: saved.cardIds.flatMap((id) => byId.get(id) ?? []) }]),
+    )
+  }
+
+  /**
+   * Save the shelves given, each with its cards. With `others: "drop"` every other shelf is
+   * forgotten; either way a card no saved shelf holds any longer goes. Read first, then one
+   * write: a card a review removes meanwhile is only removed again.
+   */
+  async keepShelves(shelves: { saved: ShelfCards; cards: CachedCard[] }[], others: "keep" | "drop"): Promise<void> {
+    const read = this.db.transaction([SHELF_CARDS, CARDS], "readonly")
+    const before = (await settle(read.objectStore(SHELF_CARDS).getAll())) as ShelfCards[]
+    const cardIds = (await settle(read.objectStore(CARDS).getAllKeys())) as string[]
+    const given = new Set(shelves.map((s) => s.saved.shelf))
+    const stay = others === "keep" ? before.filter((s) => !given.has(s.shelf)) : []
+    const kept = [...stay, ...shelves.map((s) => s.saved)]
+    const keptShelves = new Set(kept.map((s) => s.shelf))
+    const held = new Set(kept.flatMap((s) => s.cardIds))
+
+    const tx = this.db.transaction([SHELF_CARDS, CARDS], "readwrite")
+    const sets = tx.objectStore(SHELF_CARDS)
+    const store = tx.objectStore(CARDS)
+    for (const old of before) if (!keptShelves.has(old.shelf)) sets.delete(old.shelf)
+    for (const id of cardIds) if (!held.has(id)) store.delete(id)
+    for (const { saved, cards } of shelves) {
+      sets.put(saved)
+      for (const card of cards) store.put(card)
+    }
     await committed(tx)
   }
 

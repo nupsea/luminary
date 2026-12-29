@@ -150,9 +150,12 @@ async def get_due_count(
 
 
 @router.get("/shelves", response_model=list[ShelfItem], dependencies=[device_scope("read")])
-async def get_shelves(session: AsyncSession = Depends(get_db)) -> list[ShelfItem]:
+async def get_shelves(
+    with_notes: bool = Query(default=False, description="End with a shelf of every note's cards."),
+    session: AsyncSession = Depends(get_db),
+) -> list[ShelfItem]:
     """Collections, then books with cards, each with its due, unseen and mature counts."""
-    return await shelves(session)
+    return await shelves(session, with_notes=with_notes)
 
 
 @router.get("/due", response_model=list[FlashcardResponse], dependencies=[device_scope("read")])
@@ -163,6 +166,7 @@ async def get_due_cards(
     document_ids: list[str] | None = Query(default=None),
     note_ids: list[str] | None = Query(default=None),
     section_id: str | None = Query(default=None),
+    notes: bool = Query(default=False, description="Only cards made from notes."),
     limit: int = 20,
     tz_offset_minutes: int = Query(default=0, description=_TZ_OFFSET_DESC),
     session: AsyncSession = Depends(get_db),
@@ -176,6 +180,7 @@ async def get_due_cards(
         collection_id=collection_id,
         tag=tag,
         section_id=section_id,
+        from_notes=notes,
     )
     repo = StudyRepo(session)
     new_limit = await new_card_limit(session, scope, limit, tz_offset_minutes)

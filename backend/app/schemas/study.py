@@ -228,10 +228,10 @@ class DueCountResponse(BaseModel):
 
 
 class ShelfItem(BaseModel):
-    """A collection or a book as Study lists it, with its cards counted by `card_due`."""
+    """A collection, a book or the phone's Notes shelf, with its cards counted by `card_due`."""
 
     id: str
-    kind: Literal["collection", "book"]
+    kind: Literal["collection", "book", "notes"]
     name: str
     cards: int
     due: int

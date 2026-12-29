@@ -1,13 +1,16 @@
-import { ArrowLeft } from "lucide-react"
+import { ArrowLeft, EyeOff } from "lucide-react"
 import { useState } from "react"
 
 import { MarkdownRenderer } from "@/components/MarkdownRenderer"
+import { Badge } from "@/components/ui/badge"
 import { Button, IconButton } from "@/components/ui/button"
+import { Notice } from "@/components/ui/notice"
 import { parseClozeSegments } from "@/lib/clozeUtils"
 
 import { useBack } from "./back"
 import type { CachedCard, CardRating } from "./cache"
 import { afterRating } from "./reviews"
+import { type Shelf, shelfKey } from "./studyShelves"
 import { TOUCH } from "./touch"
 
 const RATINGS: { rating: CardRating; label: string }[] = [
@@ -19,34 +22,106 @@ const RATINGS: { rating: CardRating; label: string }[] = [
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`)
 
-/** The Study tab (#458): how many cards are due, and the way in. */
+const KIND: Record<Shelf["kind"], string> = { collection: "Collection", book: "Book", notes: "Your notes" }
+
+/** What a shelf has left, as its row says it. */
+export interface ShelfLeft {
+  due: number
+  new: number
+  /** Its cards are on the phone, so it opens offline. */
+  saved: boolean
+}
+
+function counts({ due, new: fresh }: ShelfLeft): string {
+  if (due === 0 && fresh === 0) return "Done for now"
+  const parts = []
+  if (due > 0) parts.push(`${due} to review`)
+  if (fresh > 0) parts.push(`${fresh} new`)
+  return parts.join(" · ")
+}
+
+/**
+ * The Study tab (#458): one row per shelf with something to do, last studied and starred
+ * first. A shelf is studied on its own, a sitting at a time; one the reader does not want on
+ * the phone is hidden here, and listed apart to bring back.
+ */
 export function StudyHome({
-  due,
+  shown,
+  hidden,
+  left,
   unsent,
   synced,
-  onStart,
+  notice,
+  onOpen,
+  onHide,
 }: {
-  due: number
+  shown: Shelf[]
+  hidden: Shelf[]
+  left: (shelf: Shelf) => ShelfLeft
   unsent: number
   synced: boolean
-  onStart: () => void
+  notice: string | null
+  onOpen: (shelf: Shelf) => void
+  onHide: (shelf: Shelf, hidden: boolean) => void
 }) {
   return (
     <section className="flex flex-col gap-3">
-      <p className="text-title font-semibold text-ink-1">
-        {due > 0 ? `${plural(due, "card", "cards")} to review` : synced ? "Nothing to review now." : "No cards saved yet."}
-      </p>
-      {due > 0 && (
-        <Button variant="primary" size="md" className="h-11" onClick={onStart}>
-          Review
-        </Button>
+      {notice && <Notice tone="info">{notice}</Notice>}
+      {shown.length === 0 && (
+        <p className="text-title font-semibold text-ink-1">
+          {hidden.length > 0
+            ? "Every shelf with cards is hidden."
+            : synced
+              ? "Nothing to review now."
+              : "No cards saved yet."}
+        </p>
+      )}
+      {shown.length > 0 && (
+        <ul className="flex flex-col">
+          {shown.map((shelf) => {
+            const now = left(shelf)
+            return (
+              <li key={shelfKey(shelf)} className="flex items-center gap-1 border-t border-hairline first:border-t-0">
+                <Button
+                  variant="ghost"
+                  onClick={() => onOpen(shelf)}
+                  className="h-auto min-h-14 min-w-0 flex-1 flex-col items-start justify-center gap-0.5 whitespace-normal rounded-none px-0 py-2 text-left"
+                >
+                  <span className="w-full truncate text-body font-semibold text-ink-1">{shelf.name}</span>
+                  <span className="text-caption font-normal text-ink-3">
+                    {KIND[shelf.kind]} · {counts(now)}
+                    {!now.saved && !synced ? " · not on this phone yet" : ""}
+                  </span>
+                </Button>
+                <IconButton label={`Hide ${shelf.name} on this phone`} {...TOUCH} onClick={() => onHide(shelf, true)}>
+                  <EyeOff />
+                </IconButton>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      {hidden.length > 0 && (
+        <details className="text-ui text-ink-2">
+          <summary>{plural(hidden.length, "shelf", "shelves")} hidden on this phone</summary>
+          <ul className="flex flex-col">
+            {hidden.map((shelf) => (
+              <li key={shelfKey(shelf)} className="flex items-center gap-2 py-1">
+                <span className="min-w-0 flex-1 truncate">{shelf.name}</span>
+                <Button size="sm" onClick={() => onHide(shelf, false)}>
+                  Show
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
       {unsent > 0 && (
         <p className="text-ui text-ink-2">{plural(unsent, "review", "reviews")} not sent to your computer yet.</p>
       )}
       <p className="text-caption text-ink-3">
-        The cards due when this phone last synced. Reviews work offline: they are sent when the phone connects, and
-        merge with reviews made on your computer.
+        The first shelves here keep their cards on the phone, so they work offline. Reviews are sent when the phone
+        connects, and merge with reviews made on your computer.
       </p>
     </section>
   )
@@ -57,12 +132,19 @@ export function StudyHome({
  * Again comes round once more at the end; each rating is kept on the phone as it is made.
  */
 export function Review({
+  title,
   cards,
+  more,
   onRate,
+  onMore,
   onClose,
 }: {
+  title: string
   cards: CachedCard[]
+  /** The shelf's cards left after this sitting, for Keep going. */
+  more: () => number
   onRate: (cardId: string, rating: CardRating) => void
+  onMore: () => void
   onClose: () => void
 }) {
   const [queue, setQueue] = useState(cards)
@@ -85,13 +167,19 @@ export function Review({
           <ArrowLeft />
         </IconButton>
         <h2 className="min-w-0 flex-1 truncate text-body font-semibold text-ink-1">
-          {card ? `${plural(queue.length, "card", "cards")} left` : "Done"}
+          {title}
+          <span className="font-normal text-ink-3"> · {card ? `${queue.length} left` : "done"}</span>
         </h2>
       </header>
       {card ? (
         <>
           <div className="flex flex-1 flex-col gap-4">
-            {card.sectionHeading && <p className="text-caption text-ink-3">{card.sectionHeading}</p>}
+            {(card.isNew || card.sectionHeading) && (
+              <p className="flex items-center gap-2 text-caption text-ink-3">
+                {card.isNew && <Badge variant="info">New</Badge>}
+                {card.sectionHeading}
+              </p>
+            )}
             <CardFace card={card} revealed={revealed} />
           </div>
           <div className="lum-safe-bottom sticky bottom-0 -mx-6 border-t border-hairline bg-canvas px-6 pt-3">
@@ -122,6 +210,11 @@ export function Review({
           <p className="text-ui text-ink-2">
             They are sent to your computer when this phone connects. Cards due again come back after the next sync.
           </p>
+          {more() > 0 && (
+            <Button variant="primary" size="md" className="h-11" onClick={onMore}>
+              Keep going ({more()} left)
+            </Button>
+          )}
           <Button size="md" className="h-11" onClick={onClose}>
             Back to Study
           </Button>
