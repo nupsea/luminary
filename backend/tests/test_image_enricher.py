@@ -1103,6 +1103,35 @@ async def test_vision_call_includes_context_when_given(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
+async def test_vision_call_asks_for_json_mode(tmp_path: Path) -> None:
+    """A code screenshot's docstring came back as a Python string, which is not
+    JSON, and the salvage dropped the description (#124). JSON mode is what keeps
+    the reply parseable, so the request must carry it."""
+    from app.services.image_enricher import _call_vision_llm
+
+    img_path = tmp_path / "figure.png"
+    _make_varied_png(img_path)
+
+    mock_response = MagicMock()
+    mock_response.choices[0].message.content = (
+        '{"image_type": "code_screenshot", "labels": ["\\"\\"\\"Mean.\\"\\"\\""], '
+        '"description": "A Python function."}'
+    )
+    with patch("app.services.llm.litellm.acompletion", new_callable=AsyncMock) as mock_llm:
+        mock_llm.return_value = mock_response
+        settings = MagicMock()
+        settings.VISION_MODEL = "ollama/llava:7b"
+        settings.OLLAMA_URL = "http://localhost:11434"
+        settings.LITELLM_DEFAULT_MODEL = "ollama/gemma4"
+
+        parsed = await _call_vision_llm(img_path, settings)
+
+    assert mock_llm.call_args.kwargs["response_format"] == {"type": "json_object"}
+    assert parsed["description"] == "A Python function."
+    assert parsed["labels"] == ['"""Mean."""']
+
+
+@pytest.mark.asyncio
 async def test_load_image_contexts_fuses_all_sources(doc_and_image, session_factory) -> None:
     """The context carries every available evidence source as a labeled
     section: title, anchored chunk text, and same-page text."""

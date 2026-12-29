@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`make eval-figures` measures how well each vision model reads figures**, on 15 figures (11 from Dive into Deep Learning, 4 drawn charts, a table and a code screenshot) and a blank control, through the request the app sends. The default, qwen3.5:4b, read as well as any candidate at the smallest footprint, so it stays; the numbers are in `docs/eval-coverage.md` (#124).
+
+### Fixed
+- **A code screenshot keeps its description.** A vision model transcribing code wrote the docstring as a Python string, which is not JSON, and the description was dropped; three of four models did this on the eval's code screenshot. The figure request now asks the model for JSON, which keeps the reply readable (#124).
+
 ## [0.22.8] - 2026-12-28
 
 Practice cards and suggested questions held to what the text says: the Practice panel writes its cards from the ideas a passage teaches, as chapter cards do, a card that only says its question back is refused, and a suggested question is offered only when Ask can answer it.

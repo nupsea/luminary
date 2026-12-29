@@ -120,7 +120,7 @@ exception.
 | Shape | What it means |
 |---|---|
 | One model | Answering, generation and judging are the same id. Normal on a laptop. The judged metrics are then scored by the model that wrote the answers — recorded as `self_judged`, biased upward, and not comparable to a run judged by another model. |
-| Text + vision | A second model exists only to caption figures at ingestion time. Nothing else uses it. The backend resolves it from Settings; the eval records it and never chooses it. |
+| Text + vision | A second model exists only to caption figures at ingestion time. Nothing else uses it. The backend resolves it from Settings; the text evals record it and never choose it. `make eval-figures` measures the candidates for it (see Figure reading below). |
 
 `EVAL_TEXT_MODEL` names the judge for every target in one place —
 `make eval-gen EVAL_TEXT_MODEL=ollama/llama3.2` switches the whole suite. What survives with no
@@ -296,6 +296,44 @@ are deterministic, mocked, and gate the exact mechanism in `make ci` today — t
 immediately if any chat-graph node reverts to a smaller `k`, drops the rerank-setting read, or lets
 a chunk_id repeat across comparison sides. They do not need a live model and carry none of the
 variance above.
+
+## Figure reading
+
+`make eval-figures` (`evals/run_figure_eval.py`, #124). Each figure in
+`evals/golden/figures.jsonl` is read by the product's own request
+(`image_enricher.read_figure`: prompt, resize, JSON mode, LLM service), alone with no document
+context, and stored the product's way, labels folded into the description. That stored caption
+is what image search indexes, so it is what is scored, by term matching rather than a judge:
+
+- **labels**: of the term groups printed in the figure, the share the caption holds;
+- **concepts**: of the terms a searcher would type for it, printed or not, the share held;
+- **type**: whether `image_type` is one the golden accepts.
+
+Two controls run beside every score, because a metric that cannot fail certifies anything: the
+blank page's caption scored against every figure's terms, and each caption scored against the
+next figure's. Both must sit far below the real score.
+
+The golden is 15 figures and a blank: 11 from Dive into Deep Learning (CC BY-SA 4.0, see
+`evals/golden/figures/ATTRIBUTION.md`; architecture diagrams, a plot, convolution grids) and 4
+drawn by `evals/build_figure_golden.py` (bar chart, line chart, table, code screenshot). Rebuild
+with `uv run --project backend python evals/build_figure_golden.py`.
+
+| model | labels | concepts | type | s/figure | resident | blank | swapped |
+|---|---|---|---|---|---|---|---|
+| qwen3.5:4b (default) | 0.969 | 0.847 | 1.000 | 8.5 | 3.45 GB | 0.000 | 0.057 |
+| gemma4 | 0.954 | 0.819 | 1.000 | 6.8 | 9.55 GB | 0.000 | 0.040 |
+| qwen2.5vl:7b | 0.962 | 0.458 | 0.933 | 10.3 | 7.31 GB | 0.000 | 0.040 |
+| gemma3:4b | 0.883 | 0.542 | 0.933 | 5.8 | 3.88 GB | 0.000 | 0.040 |
+
+Two runs per model at temperature 0 gave identical scores; only the seconds moved. The default
+reads as well as any candidate at the smallest footprint, so it stays.
+
+**Read the concepts column, not labels, to choose.** Every model transcribes printed labels well;
+they differ on whether the caption also says what the figure is about, the words a searcher types.
+
+**What it does not measure.** Figures in context (the product sends the surrounding text, which
+helps a weaker reader); numbers printed in cells, which only qwen3.5:4b transcribed (conv-pad);
+photographs and scanned pages. Report-only: no floor until more figures exist to set one from.
 
 ## Note search
 

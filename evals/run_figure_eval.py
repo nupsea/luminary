@@ -3,10 +3,10 @@
     uv run --project backend python evals/run_figure_eval.py \
         --models ollama/qwen3.5:4b ollama/qwen2.5vl:7b ollama/gemma3:4b --runs 2
 
-Each figure in evals/golden/figures.jsonl is sent with the product's own prompt, resize and
-context window, and the reply is parsed and stored the product's way, labels folded in
-(app.services.image_enricher). The stored caption is what image search indexes, so that is
-what is scored, structurally rather than by a judge:
+Each figure in evals/golden/figures.jsonl is read by the product's own request
+(image_enricher.read_figure: its prompt, resize, JSON mode and LLM service), and the reply is
+parsed and stored the product's way, labels folded in. The stored caption is what image
+search indexes, so that is what is scored, structurally rather than by a judge:
 
 - label recall: of the term groups printed in the figure, the share the caption holds;
 - concept recall: of the terms a searcher would type for it, printed or not, the share held;
@@ -23,6 +23,7 @@ per model give a distribution.
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import re
 import sys
@@ -38,13 +39,17 @@ for _path in (REPO_ROOT, REPO_ROOT / "backend"):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
 
-from app.model_registry import context_window_for  # noqa: E402
+from app.config import get_settings  # noqa: E402
 from app.services.image_enricher import (  # noqa: E402
     figure_png_b64,
     merge_labels,
     parse_vision_reply,
+    read_figure,
     vision_messages,
 )
+from app.services.llm import LLMUnavailableError  # noqa: E402
+from evals.lib.loader import load_golden  # noqa: E402
+from evals.lib.schemas import FigureGoldenEntry  # noqa: E402
 
 GOLDEN = REPO_ROOT / "evals" / "golden" / "figures.jsonl"
 TIMEOUT_S = 300
@@ -134,39 +139,23 @@ class Ollama:
         size = next((m.get("size") for m in loaded if m["name"] == name), None)
         return round(size / 1e9, 2) if size else None
 
-    def read(self, model: str, figure: Path, thinks: bool) -> dict:
-        """One figure through the product's request, the product's way: no thinking, temp 0."""
-        (message,) = vision_messages(figure_png_b64(figure))
-        text = next(p["text"] for p in message["content"] if p["type"] == "text")
-        url = next(
-            p["image_url"]["url"]
-            for p in message["content"]
-            if p["type"] == "image_url"
+
+async def read(model: str, figure: Path) -> dict:
+    """One figure, read and stored the way the product reads and stores it."""
+    started = time.monotonic()
+    try:
+        raw = await read_figure(
+            vision_messages(figure_png_b64(figure)), model, get_settings(), TIMEOUT_S
         )
-        body: dict = {
-            "model": model.removeprefix("ollama/"),
-            "messages": [
-                {"role": "user", "content": text, "images": [url.split(",", 1)[1]]}
-            ],
-            "stream": False,
-            "options": {"temperature": 0, "num_ctx": context_window_for(model)},
-        }
-        if thinks:
-            body["think"] = False
-        started = time.monotonic()
-        try:
-            reply = self.client.post(f"{self.url}/api/chat", json=body)
-            reply.raise_for_status()
-        except httpx.HTTPError as exc:
-            return {"error": str(exc), "seconds": time.monotonic() - started}
-        raw = reply.json()["message"]["content"].strip()
-        parsed = parse_vision_reply(raw)
-        return {
-            "seconds": round(time.monotonic() - started, 1),
-            "image_type": parsed.get("image_type"),
-            "caption": merge_labels(parsed),
-            "raw": raw,
-        }
+    except LLMUnavailableError as exc:
+        return {"error": str(exc), "seconds": round(time.monotonic() - started, 1)}
+    parsed = parse_vision_reply(raw)
+    return {
+        "seconds": round(time.monotonic() - started, 1),
+        "image_type": parsed.get("image_type"),
+        "caption": merge_labels(parsed),
+        "raw": raw,
+    }
 
 
 def _fmt(value: float | None) -> str:
@@ -177,18 +166,19 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--models", nargs="+", required=True, help="ollama/<name> each")
     parser.add_argument("--runs", type=int, default=2)
-    parser.add_argument("--ollama-url", default="http://127.0.0.1:11434")
     parser.add_argument(
         "--out", type=Path, help="write every caption and score as JSON"
     )
     args = parser.parse_args()
 
-    rows = [
-        json.loads(line)
-        for line in GOLDEN.read_text(encoding="utf-8").splitlines()
-        if line
-    ]
-    ollama = Ollama(args.ollama_url)
+    rows = load_golden(GOLDEN.stem, FigureGoldenEntry)
+    asyncio.run(_measure(args.models, args.runs, rows, args.out))
+
+
+async def _measure(
+    models: list[str], n_runs: int, rows: list[dict], out: Path | None
+) -> None:
+    ollama = Ollama(get_settings().OLLAMA_URL)
     report: dict = {
         "at": datetime.now(UTC).isoformat(),
         "golden": GOLDEN.name,
@@ -198,21 +188,16 @@ def main() -> None:
         "model                 run  labels concepts  type   s/fig  blank swapped",
         flush=True,
     )
-    for model in args.models:
+    for model in models:
         about = ollama.describe(model.removeprefix("ollama/"))
         if "vision" not in about["capabilities"]:
             sys.exit(
                 f"{model} does not read images (capabilities: {about['capabilities']})"
             )
         runs = []
-        for run in range(1, args.runs + 1):
+        for run in range(1, n_runs + 1):
             captions = {
-                r["id"]: ollama.read(
-                    model,
-                    GOLDEN.parent / r["file"],
-                    "thinking" in about["capabilities"],
-                )
-                for r in rows
+                r["id"]: await read(model, GOLDEN.parent / r["file"]) for r in rows
             }
             scores = score(rows, captions)
             runs.append({"run": run, "scores": scores, "captions": captions})
@@ -228,8 +213,8 @@ def main() -> None:
         about["resident_gb"] = ollama.resident_gb(model.removeprefix("ollama/"))
         print(f"{model:21} resident {about['resident_gb']} GB", flush=True)
         report["models"][model] = {**about, "runs": runs}
-    if args.out:
-        args.out.write_text(json.dumps(report, indent=1, ensure_ascii=False))
+    if out:
+        out.write_text(json.dumps(report, indent=1, ensure_ascii=False))
 
 
 if __name__ == "__main__":

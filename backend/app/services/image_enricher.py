@@ -264,6 +264,32 @@ def merge_labels(parsed: dict) -> str:
     return description
 
 
+async def read_figure(messages: list[dict], model: str, settings: object, timeout_s: float) -> str:
+    """One model's raw reply to a figure, through the product's LLM service.
+
+    The figure eval calls this too, so what it measures is the request the
+    product sends. JSON mode because a model transcribing code writes the
+    docstring as a Python string, which is not JSON: without it the description
+    of a code screenshot was dropped for three of four models (#124).
+    """
+    local = model.startswith("ollama/")
+    return (
+        await get_llm_service().complete(
+            messages=messages,
+            model=model,
+            background=True,
+            temperature=0.0,
+            timeout=timeout_s,
+            # OLLAMA_URL overrides LiteLLM's localhost default (Docker host routing).
+            api_base=settings.OLLAMA_URL if local else None,  # type: ignore[attr-defined]
+            response_format={"type": "json_object"},
+            # Meant to release the vision model soon after the last figure. It has
+            # no effect on the ollama/ route, which files it under options (#705).
+            extra={"keep_alive": settings.VISION_KEEP_ALIVE} if local else None,  # type: ignore[attr-defined]
+        )
+    ).strip()
+
+
 async def _call_vision_llm(image_path: Path, settings: object, context: str = "") -> dict:
     """Read a figure with the vision model, falling back to the other route, and parse it.
 
@@ -302,27 +328,7 @@ async def _call_vision_llm(image_path: Path, settings: object, context: str = ""
     raw = ""
     for model in models_to_try:
         try:
-            api_base: str | None = None
-            if model.startswith("ollama/"):
-                # OLLAMA_URL overrides LiteLLM's localhost default (Docker host routing).
-                api_base = settings.OLLAMA_URL  # type: ignore[attr-defined]
-            raw = (
-                await get_llm_service().complete(
-                    messages=messages,
-                    model=model,
-                    background=True,
-                    temperature=0.0,
-                    timeout=timeout_s,
-                    api_base=api_base,
-                    # Release the largest resident model soon after the last
-                    # figure instead of holding it for OLLAMA_KEEP_ALIVE.
-                    extra=(
-                        {"keep_alive": settings.VISION_KEEP_ALIVE}
-                        if model.startswith("ollama/")
-                        else None
-                    ),
-                )
-            ).strip()
+            raw = await read_figure(messages, model, settings, timeout_s)
             if model != vision_model:
                 logger.info(
                     "_call_vision_llm: VISION_MODEL (%s) unreachable; used fallback model %s",
