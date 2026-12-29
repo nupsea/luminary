@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **A question asked right after an import keeps its words.** Search corrects a query word the library does not contain to the nearest one it does, and it read the library's words from a copy kept ten minutes. For ten minutes after an import, a question about the new book had that book's own words corrected into other books' ("before dawn" became "before down", "pork-butcher" became "work-butcher"). The words are now read again whenever the library's passages change (#444).
+- **An accented word is no longer corrected in pieces.** The same correction read only unaccented letters, so "incontrôlable" was cut into "incontr" and "lable", and "lable" became "table". It now reads whole words in any script, and leaves alone a word in a script other than Latin (#444).
+
 ## [0.22.8] - 2026-12-28
 
 Practice cards and suggested questions held to what the text says: the Practice panel writes its cards from the ideas a passage teaches, as chapter cards do, a card that only says its question back is refused, and a suggested question is offered only when Ask can answer it.
