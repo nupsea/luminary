@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- **lxml-html-clean 0.4.9 and lxml 6.2.1.** Earlier notes held lxml-html-clean back for justext; 0.4.9 installs beside justext 3 and every HTML import test passes on it (#670).
+- **postcss-selector-parser 6.1.6 in the front-end build.** @tailwindcss/typography pinned 6.0.10, which parses a selector in quadratic time; the build now uses Tailwind's own copy, and the stylesheets it writes are byte for byte the same (#670).
+
 ## [0.22.8] - 2026-12-28
 
 Practice cards and suggested questions held to what the text says: the Practice panel writes its cards from the ideas a passage teaches, as chapter cards do, a card that only says its question back is refused, and a suggested question is offered only when Ask can answer it.
