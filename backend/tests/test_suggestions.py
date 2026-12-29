@@ -724,8 +724,98 @@ def test_a_suggestion_never_names_a_prompt_passage_label(question, passages, evi
     assert _quoted_from(item, passages) is kept
 
 
+def _scored(text: str, logit: float | None = None):
+    from app.types import ScoredChunk
+
+    return ScoredChunk("c", "doc-q", text, "", 1, 0.03, "both", rerank_score=logit)
+
+
+class _Retriever:
+    """Ask's retrieval, as a table from question to what comes back."""
+
+    def __init__(self, answers: dict[str, list] | None = None, default: list | None = None):
+        self.answers = answers or {}
+        self.default = [_scored(p, 1.0) for p in _PASSAGES] if default is None else default
+        self.calls: list[tuple[str, list[str], int]] = []
+
+    async def retrieve(self, query, document_ids, k, *, rerank=False, **_kw):
+        self.calls.append((query, document_ids, k))
+        return self.answers.get(query, self.default)
+
+
+@pytest.fixture
+def retriever():
+    fake = _Retriever()
+    with patch("app.services.suggestion_service.get_retriever", return_value=fake):
+        yield fake
+
+
+_ICEBERG = {"question": "Where does Iceberg keep table state?", "evidence": "keeps table state"}
+
+
+@pytest.mark.parametrize(
+    ("chunks", "why"),
+    [
+        ([_scored(_PASSAGES[0], 2.1)], None),
+        # No reranker ran: Ask reads "unknown", so only the evidence decides.
+        ([_scored(_PASSAGES[0])], None),
+        # The text answers it, but retrieval does not reach it (the Odyssey's cattle).
+        ([_scored(_PASSAGES[1], 3.0)], "retrieval does not reach its evidence"),
+        ([], "retrieval does not reach its evidence"),
+        # Reached, yet nothing is relevant to what the question presupposes.
+        ([_scored(_PASSAGES[0], -1.4)], "nothing retrieved is relevant (best logit -1.40)"),
+    ],
+)
+def test_a_suggestion_is_offered_only_when_asks_retrieval_answers_it(chunks, why):
+    from app.services.suggestion_service import _unanswerable
+
+    assert _unanswerable(_ICEBERG, chunks) == why
+
+
 @pytest.mark.asyncio
-async def test_generation_drops_questions_that_do_not_quote_the_document(db_session):
+async def test_generation_drops_a_question_asks_retrieval_cannot_answer(db_session, retriever):
+    raw = (
+        '[{"question": "Where does Iceberg keep table state?", "depth": 2, "source": "P1", '
+        '"evidence": "keeps table state outside one warehouse"}, '
+        '{"question": "What does a catalog expose?", "depth": 2, "source": "P2", '
+        '"evidence": "expose table locations and namespaces"}]'
+    )
+    retriever.answers["What does a catalog expose?"] = [_scored(_PASSAGES[0], 0.8)]
+    llm = AsyncMock()
+    llm.complete = AsyncMock(return_value=raw)
+    with patch("app.services.suggestion_service.get_llm_service", return_value=llm):
+        out = await SuggestionService().generate_suggestions(
+            document_id="doc-q", summary="", entity_names=[], target_bloom=2, passages=_PASSAGES
+        )
+
+    assert [c["question"] for c in out] == ["Where does Iceberg keep table state?"]
+    # Retrieved as Ask retrieves a question about one document.
+    assert {(docs[0], k) for _q, docs, k in retriever.calls} == {("doc-q", 10)}
+
+
+@pytest.mark.asyncio
+async def test_a_check_that_cannot_run_keeps_the_quoted_questions(db_session):
+    raw = (
+        '[{"question": "Where does Iceberg keep table state?", "depth": 2, "source": "P1", '
+        '"evidence": "keeps table state outside one warehouse"}]'
+    )
+    llm = AsyncMock()
+    llm.complete = AsyncMock(return_value=raw)
+    broken = AsyncMock()
+    broken.retrieve = AsyncMock(side_effect=RuntimeError("vector store unavailable"))
+    with (
+        patch("app.services.suggestion_service.get_llm_service", return_value=llm),
+        patch("app.services.suggestion_service.get_retriever", return_value=broken),
+    ):
+        out = await SuggestionService().generate_suggestions(
+            document_id="doc-q", summary="", entity_names=[], target_bloom=2, passages=_PASSAGES
+        )
+
+    assert [c["question"] for c in out] == ["Where does Iceberg keep table state?"]
+
+
+@pytest.mark.asyncio
+async def test_generation_drops_questions_that_do_not_quote_the_document(db_session, retriever):
     raw = (
         '[{"question": "Where does Iceberg keep table state?", "depth": 2, "source": "P1", '
         '"evidence": "keeps table state outside one warehouse"}, '

@@ -28,6 +28,7 @@ from app.services.qa import (
     _excerpt_from_chunk,
     _should_use_summary,
 )
+from app.services.retriever import RELEVANT_RERANK_LOGIT
 from app.services.summarizer import get_summarization_service
 from app.types import ChatState, TransparencyInfo
 
@@ -60,11 +61,6 @@ def _cap_text_tokens(text: str, token_cap: int) -> str:
 # answer obey the same cap.
 
 
-# Logit 0 is the cross-encoder's own relevance boundary. Bracketed on the dev
-# library: "5-string vs 6-string bass guitar?" library-wide scored -0.41 and must
-# read low; the lowest answerable question whose best passage held the answer
-# scored +0.5 (I-73).
-RELEVANT_RERANK_LOGIT = 0.0
 
 
 def _retrieval_confidence(chunks: list[dict]) -> str:
