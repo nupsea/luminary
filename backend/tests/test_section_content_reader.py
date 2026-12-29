@@ -285,3 +285,35 @@ async def test_content_is_not_read_as_a_document_id(test_db):
     assert ok.status_code == 200
     assert ok.json()["heading"] == "S0"
     assert missing.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_chunk_texts_by_section_reads_only_the_sections_asked_for(test_db):
+    """A reader's window costs its own sections' chunks, not the document's whole table."""
+    from app.repos.document_repo import DocumentRepo
+
+    doc_id = str(uuid.uuid4())
+    async with test_db() as session:
+        session.add(make_document(id=doc_id, title="Manual", word_count=10))
+        for order, sid in enumerate(("s1", "s2", "s3")):
+            session.add(make_section(id=f"{doc_id}-{sid}", document_id=doc_id, section_order=order))
+        # Out of order on purpose: each section's texts come back by chunk_index.
+        for index, sid, text in (
+            (3, "s1", "one-b"),
+            (1, "s1", "one-a"),
+            (2, "s2", "two"),
+            (4, "s3", "three"),
+            (0, None, "loose"),
+        ):
+            section_id = f"{doc_id}-{sid}" if sid else None
+            session.add(
+                make_chunk(document_id=doc_id, section_id=section_id, chunk_index=index, text=text)
+            )
+        await session.commit()
+
+        repo = DocumentRepo(session)
+        window = await repo.chunk_texts_by_section(doc_id, [f"{doc_id}-s1", None])
+        assert window == {f"{doc_id}-s1": ["one-a", "one-b"], None: ["loose"]}
+        assert await repo.chunk_texts_by_section(doc_id, [f"{doc_id}-s3"]) == {
+            f"{doc_id}-s3": ["three"]
+        }

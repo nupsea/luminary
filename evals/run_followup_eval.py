@@ -6,17 +6,24 @@ it and a hand-written standalone rewrite. Every arm is scoped to the row's docum
 
   raw         the follow-up as typed -- what search_node sees when no rewrite fires
   concat      the previous user turn prepended -- the naive fix
-  standalone  the hand rewrite -- the ceiling a query rewriter can reach
+  standalone  the hand rewrite -- what resolving the references buys. On the technical
+              pair it is the ceiling a rewriter can reach; on The Time Machine,
+              which its narrator tells as "I", naming him sends retrieval to the
+              chapters where others speak of him, and it scores below raw
   chat        (--chat) the shipped /qa path with the conversation replayed live; scores
-              whether the hint reached the generator's context, not where it ranked
+              whether the hint reached the generator's context (gold_in_context) and
+              whether the answer cites the gold chunk (gold_cited); with
+              --judge-model, also the share of shown citations that support the
+              answer (citation_support_rate, as `make eval-gen` scores it)
 
-`standalone - raw` is the headroom a rewriter can claim on this set. Baseline only: no
-floor until a change has been measured against it.
+`standalone - raw` is the headroom a rewriter can claim, read per document: the mean
+over all rows nets The Time Machine's loss against the technical pair's gain. Baseline
+only: no floor until a change has been measured against it.
 
 Usage:
     cd evals
     uv run python run_followup_eval.py --backend-url http://localhost:7820 \
-        [--chat --model ollama/qwen3.5:4b]
+        [--chat --model ollama/qwen3.5:4b [--judge-model ollama/qwen2.5:14b-instruct]]
 """
 
 from __future__ import annotations
@@ -32,6 +39,11 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
+from evals.lib.citation_metrics import (  # noqa: E402
+    compute_citation_support_rate,
+    judge_citation,
+    pair_answer_with_citations,
+)
 from evals.lib.environment import capture as capture_environment  # noqa: E402
 from evals.lib.loader import load_golden  # noqa: E402
 from evals.lib.manifest import (  # noqa: E402
@@ -74,6 +86,13 @@ def score_arm(rows: list[dict], contexts: list[list[str]], failed: list[bool]) -
         metrics["per_dependency"] = {
             dep: {"n": len(group), "hit_rate_5": compute_hit_rate_5(group)}
             for dep, group in sorted(by_dep.items())
+        }
+        by_doc: dict[str, list[dict]] = {}
+        for s in samples:
+            by_doc.setdefault(Path(s["source_file"]).stem, []).append(s)
+        metrics["per_document"] = {
+            doc: {"n": len(group), **arm_metrics(group)}
+            for doc, group in sorted(by_doc.items())
         }
     return metrics
 
@@ -136,9 +155,47 @@ class Conversation:
         return messages
 
 
-def run_chat_arm(backend_url: str, rows: list[dict], doc_ids: dict, model: str) -> dict:
+def gold_chunk_ids(
+    backend_url: str, doc_id: str, rows: list[dict]
+) -> dict[str, set[str]]:
+    """Each row's gold chunks: the document's chunks whose text holds the row's hint.
+
+    A citation names its chunk by id and shows only an excerpt of it, so matching
+    the hint against the excerpt would miss a correct citation whose window falls
+    elsewhere in the chunk.
+    """
+    resp = httpx.get(f"{backend_url}/documents/{doc_id}/chunks", timeout=60.0)
+    resp.raise_for_status()
+    chunks = [(c["id"], _norm(c.get("text") or "")) for c in resp.json()]
+    return {
+        row["id"]: {
+            cid
+            for cid, text in chunks
+            if any(h in text for h in _extract_hint_norms(row))
+        }
+        for row in rows
+    }
+
+
+def cites_gold(citations: list, gold_ids: set[str]) -> bool:
+    return any(isinstance(c, dict) and c.get("chunk_id") in gold_ids for c in citations)
+
+
+def run_chat_arm(
+    backend_url: str,
+    rows: list[dict],
+    doc_ids: dict,
+    model: str,
+    judge_model: str | None,
+) -> dict:
     conversation = Conversation(backend_url, model)
-    in_context = failures = 0
+    gold: dict[str, set[str]] = {}
+    for src, doc_id in doc_ids.items():
+        gold |= gold_chunk_ids(
+            backend_url, doc_id, [r for r in rows if r["source_file"] == src]
+        )
+    in_context = cited = uncited = failures = 0
+    pairs: list[tuple[str, str]] = []
     for i, row in enumerate(rows, 1):
         doc_id = doc_ids[row["source_file"]]
         messages = conversation.messages_for(row["history"], doc_id)
@@ -154,10 +211,29 @@ def run_chat_arm(backend_url: str, rows: list[dict], doc_ids: dict, model: str) 
             continue
         hints = _extract_hint_norms(row)
         hit = any(h in _norm(c) for c in chunks for h in hints)
+        citations = resp.get("citations") or []
+        gold_hit = cites_gold(citations, gold[row["id"]])
         in_context += hit
-        print(f"  [{i}/{len(rows)}] {'hit ' if hit else 'miss'}     {row['id']}")
+        cited += gold_hit
+        uncited += not citations
+        pairs += pair_answer_with_citations(resp.get("answer") or "", citations)
+        print(
+            f"  [{i}/{len(rows)}] {'hit ' if hit else 'miss'} "
+            f"{'cited' if gold_hit else '-    '} {row['id']}"
+        )
+    support = (
+        compute_citation_support_rate(
+            pairs, judge=lambda claim, chunk: judge_citation(claim, chunk, judge_model)
+        )
+        if judge_model and not failures
+        else None
+    )
     return {
         "gold_in_context": None if failures else in_context / len(rows),
+        "gold_cited": None if failures else cited / len(rows),
+        "uncited_answers": uncited,
+        "citation_support_rate": support,
+        "judge_model": judge_model,
         "failures": failures,
     }
 
@@ -174,11 +250,18 @@ def main() -> None:
     ap.add_argument(
         "--model", default=None, help="answering model for --chat; required with it"
     )
+    ap.add_argument(
+        "--judge-model",
+        default=None,
+        help="with --chat, judge whether each shown citation supports the answer",
+    )
     args = ap.parse_args()
     if args.chat and not args.model:
         # An unpinned /qa outside the app resolves to the router default, not the
         # model chosen in Settings, so the arm would measure a model nobody uses.
         sys.exit("--chat needs --model")
+    if args.judge_model and not args.chat:
+        sys.exit("--judge-model scores the chat arm's citations; it needs --chat")
 
     require_backend(args.backend_url)
     backend_url = resolve_backend_base(args.backend_url)
@@ -212,28 +295,49 @@ def main() -> None:
                 failed.append(True)
         metrics["arms"][arm] = score_arm(rows, contexts, failed)
     if args.chat:
-        metrics["arms"]["chat"] = run_chat_arm(backend_url, rows, doc_ids, args.model)
+        metrics["arms"]["chat"] = run_chat_arm(
+            backend_url, rows, doc_ids, args.model, args.judge_model
+        )
 
     raw, ceiling = (
         metrics["arms"]["raw"]["hit_rate_5"],
         metrics["arms"]["standalone"]["hit_rate_5"],
     )
     metrics["headroom_hr5"] = None if raw is None or ceiling is None else ceiling - raw
+    raw_docs = metrics["arms"]["raw"].get("per_document", {})
+    std_docs = metrics["arms"]["standalone"].get("per_document", {})
+    metrics["headroom_hr5_per_document"] = {
+        doc: std_docs[doc]["hit_rate_5"] - raw_docs[doc]["hit_rate_5"]
+        for doc in sorted(raw_docs.keys() & std_docs.keys())
+    }
 
     print("\n" + "=" * 64)
     print(f"  Follow-up eval -- {len(rows)} rows, rerank={'on' if rerank else 'off'}")
     for arm, m in metrics["arms"].items():
         if arm == "chat":
             print(
-                f"  {arm:11} gold_in_context {m['gold_in_context']}  failures {m['failures']}"
+                f"  {arm:11} gold_in_context {m['gold_in_context']}  gold_cited {m['gold_cited']}"
+                f"  uncited {m['uncited_answers']}  failures {m['failures']}"
             )
+            if m["judge_model"]:
+                print(
+                    f"  {'':11} citation_support_rate {m['citation_support_rate']}"
+                    f"  (judge {m['judge_model']})"
+                )
             continue
         print(
             f"  {arm:11} HR@5 {m['hit_rate_5']}  MRR {m['mrr']}  failures {m['search_failures']}"
         )
+        for doc, d in (m.get("per_document") or {}).items():
+            print(
+                f"      {doc:28} n={d['n']:2}  HR@5 {d['hit_rate_5']:.4f}"
+                f"  MRR {d['mrr']:.4f}"
+            )
         for dep, d in (m.get("per_dependency") or {}).items():
             print(f"      {dep:20} n={d['n']:2}  HR@5 {d['hit_rate_5']:.4f}")
     print(f"  headroom (standalone - raw HR@5) {metrics['headroom_hr5']}")
+    for doc, gap in metrics["headroom_hr5_per_document"].items():
+        print(f"      {doc:28} {gap:+.4f}")
     print("=" * 64)
 
     failures = sum(

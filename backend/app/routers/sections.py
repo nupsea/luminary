@@ -171,10 +171,9 @@ async def get_one_section_content(request: Request, document_id: str, section_id
             raise NotFound(f"Section {section_id} not found in document {document_id}")
         # Only this section's chunks, so one long section never costs the
         # document's whole chunk table.
-        chunks = await repo.chunks_for_document(document_id, by_section=True)
+        texts = await repo.chunk_texts_by_section(document_id, [section_id])
 
-    texts = [c.text for c in chunks if c.section_id == section_id]
-    content, source = _assemble(section, texts)
+    content, source = _assemble(section, texts.get(section_id, []))
     return cached_json(
         request,
         SectionContentItem(
@@ -218,16 +217,11 @@ async def get_section_content(
             )
         total = len(sections)
         sections = sections[offset : offset + limit]
-        chunks = await repo.chunks_for_document(document_id, by_section=True)
-
-    # Group chunks by section_id; orphan chunks (section_id=None) go into a separate list
-    chunks_by_section: dict[str, list[str]] = {}
-    orphan_chunks: list[str] = []
-    for c in chunks:
-        if c.section_id:
-            chunks_by_section.setdefault(c.section_id, []).append(c.text)
-        else:
-            orphan_chunks.append(c.text)
+        # This window's chunks and the ones no section claims, never the whole table.
+        chunks_by_section = await repo.chunk_texts_by_section(
+            document_id, [s.id for s in sections] + [None]
+        )
+    orphan_chunks = chunks_by_section.pop(None, [])
 
     result = []
     for s in sections:

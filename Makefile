@@ -1,4 +1,4 @@
-.PHONY: require-docker require-compose-release docker-stop docker-down docker-run-host-ollama docker-run-tailscale dev ci backend frontend build start stop lint test test-full test-concurrent test-perf test-e2e test-book-e2e test-book-content test-books-all test-v2 eval eval-intent eval-ingest eval-gen eval-full eval-gen-full eval-cards-full eval-variance prompt-dump eval-models eval-matrix eval-summary eval-routing eval-chat-routing eval-false-premise eval-followups eval-refusal eval-notes eval-notes-paraphrase eval-flashcards golden-flashcards golden-flashcards-corpus eval-all eval-d2l eval-d2l-rerank eval-d2l-gen eval-topics golden-d2l golden-paper golden-legal golden-play golden-study golden-thoughts logs smoke smoke-clean docker-run-gpu measure-ttft verify-citation verify-dock verify-epub-place verify-reader-switch verify-note-nav luminary clean regen-api-types verify-router ui-snapshots install install-dev uninstall release docker-build docker-run stage stage-payload stage-python stage-ollama stage-notices verify-stage check-stage check-licences desktop-dev desktop-app desktop-adhoc desktop-installer desktop-test phone-server phone-server-stop phone-apk
+.PHONY: require-docker require-compose-release docker-stop docker-down docker-run-host-ollama docker-run-tailscale dev ci backend frontend build start stop lint test test-full test-concurrent test-perf test-e2e test-book-e2e test-book-content test-books-all test-v2 eval eval-intent eval-ingest eval-gen eval-full eval-gen-full eval-cards-full eval-variance prompt-dump eval-models eval-matrix eval-summary eval-routing eval-chat-routing eval-false-premise eval-followups eval-refusal eval-notes eval-notes-paraphrase eval-figures eval-flashcards golden-flashcards golden-flashcards-corpus eval-all eval-d2l eval-d2l-rerank eval-d2l-gen eval-topics golden-d2l golden-paper golden-legal golden-play golden-study golden-thoughts logs smoke smoke-clean docker-run-gpu measure-ttft verify-citation verify-dock verify-epub-place verify-reader-switch verify-note-nav luminary clean regen-api-types verify-router ui-snapshots install install-dev uninstall release docker-build docker-run stage stage-payload stage-python stage-ollama stage-notices verify-stage check-stage check-licences desktop-dev desktop-app desktop-adhoc desktop-installer desktop-test phone-server phone-server-stop phone-apk
 
 # install.sh puts uv (and Node on Linux) in ~/.local/bin, which a shell opened
 # before the install does not have on PATH.
@@ -584,6 +584,13 @@ eval-notes-paraphrase:
 	$(UV) run --project $(CURDIR)/backend python evals/run_note_search_eval.py \
 		--backend-url $(BACKEND_URL) --assert-thresholds --paraphrase $(PARAPHRASE_MODEL)
 
+# Figure reading (#124): does each vision model's stored caption carry the terms printed in
+# the figure, and the terms a searcher would type. Ollama only, no backend. Report-only.
+FIGURE_MODELS ?= ollama/qwen3.5:4b ollama/gemma3:4b ollama/qwen2.5vl:7b
+eval-figures:
+	@echo "Figure-reading eval (Ollama must be running)..."
+	$(UV) run --project $(CURDIR)/backend python evals/run_figure_eval.py --models $(FIGURE_MODELS)
+
 # Ingestion fidelity: how much of each source document survives into chunks.
 # Deterministic, LLM-free, no backend needed -- it reads the dev database directly.
 # Retrieval scores what was indexed and cannot report what never arrived, so this
@@ -598,7 +605,8 @@ eval-ingest:
 		$(if $(ALL),--all-documents,)
 
 # Every document kind under DATA. `thoughts` is deliberately absent: 4 rows over a
-# 7-chunk document scores 1.000 by construction, so it is measured, not gated.
+# 7-chunk document scores 1.000 by construction, so it is measured, not gated. The
+# follow-up arms run last and are recorded, not gated (#440).
 eval:
 	@echo "Running retrieval quality evals (backend must be running on :7820)..."
 	cd evals && UV_CACHE_DIR=$(CURDIR)/.uv-cache uv run --no-sync python run_eval.py --dataset book --backend-url $(BACKEND_URL) --assert-thresholds
@@ -606,6 +614,7 @@ eval:
 	cd evals && UV_CACHE_DIR=$(CURDIR)/.uv-cache uv run --no-sync python run_eval.py --dataset legal --backend-url $(BACKEND_URL) --assert-thresholds
 	cd evals && UV_CACHE_DIR=$(CURDIR)/.uv-cache uv run --no-sync python run_eval.py --dataset play --backend-url $(BACKEND_URL) --assert-thresholds
 	cd evals && UV_CACHE_DIR=$(CURDIR)/.uv-cache uv run --no-sync python run_eval.py --dataset study --backend-url $(BACKEND_URL) --assert-thresholds
+	cd evals && UV_CACHE_DIR=$(CURDIR)/.uv-cache uv run --no-sync python run_followup_eval.py --backend-url $(BACKEND_URL)
 
 # Generation quality on the shipped answering path: faithfulness (HHEM), answer
 # relevance, citation support, answer rate and citation coverage -- all asserted.
@@ -662,11 +671,12 @@ eval-false-premise:
 	@echo "False-premise eval: questions whose document contradicts their premise (#158)..."
 	cd evals && UV_CACHE_DIR=$(CURDIR)/.uv-cache uv run --no-sync python run_false_premise_eval.py --backend-url $(BACKEND_URL) --model $(FALSE_PREMISE_MODEL) --assert-thresholds
 
-# Follow-up questions (#322): retrieval as typed, with the previous turn, and as a hand
-# rewrite. Baseline only. CHAT=1 replays each conversation through /qa (~90 calls, slow).
+# Follow-up questions (#322, #440): retrieval as typed, with the previous turn, and as a
+# hand rewrite. Baseline only. CHAT=1 replays each conversation through /qa (~180 calls,
+# slow); JUDGE=<model> with it also judges whether each shown citation supports the answer.
 eval-followups:
 	@echo "Follow-up retrieval eval (#322)..."
-	cd evals && UV_CACHE_DIR=$(CURDIR)/.uv-cache uv run --no-sync python run_followup_eval.py --backend-url $(BACKEND_URL) $(if $(CHAT),--chat --model $(FALSE_PREMISE_MODEL),)
+	cd evals && UV_CACHE_DIR=$(CURDIR)/.uv-cache uv run --no-sync python run_followup_eval.py --backend-url $(BACKEND_URL) $(if $(CHAT),--chat --model $(FALSE_PREMISE_MODEL) $(if $(JUDGE),--judge-model $(JUDGE),),)
 
 eval-refusal:
 	@echo "Refusal eval: questions with no answer in the document (asserted floor is a collapse detector)..."
