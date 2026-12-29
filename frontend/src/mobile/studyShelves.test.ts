@@ -37,6 +37,11 @@ describe("the phone's Study shelves", () => {
     expect(names(arrangeShelves(all, choices, new Set(["d2"])).shown)).toEqual(["c1", "d3", "d2", "d1"])
   })
 
+  it("puts the reader's notes with the starred books", () => {
+    const all = [shelf("collection", "c1"), shelf("book", "d1"), shelf("notes", "notes")]
+    expect(names(arrangeShelves(all, NONE, new Set()).shown)).toEqual(["notes", "c1", "d1"])
+  })
+
   it("lists a hidden shelf apart, and brings it back", () => {
     const all = [shelf("book", "d1"), shelf("book", "d2")]
     const hidden = withHidden(NONE, "book:d1", true)

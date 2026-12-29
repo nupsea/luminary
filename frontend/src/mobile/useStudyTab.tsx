@@ -8,20 +8,23 @@ import type { usePhoneLibrary } from "./usePhoneLibrary"
 
 type PhoneLibrary = Pick<
   ReturnType<typeof usePhoneLibrary>,
-  "shelves" | "shelfCards" | "choices" | "reviews" | "review" | "hideShelf" | "openShelf"
+  "shelves" | "shelfCards" | "choices" | "reviews" | "review" | "hideShelf" | "openShelf" | "sitting"
 >
+
+interface Sitting {
+  shelf: Shelf
+  cards: CachedCard[]
+  round: number
+}
 
 /**
  * The Study tab's state: the shelves in the order shown, what each has left, and the sitting
  * open, if any. A sitting takes `SESSION` cards of one shelf, due reviews first.
  */
 export function useStudyTab(lib: PhoneLibrary, server: string, docs: CachedDocument[]) {
-  const [sitting, setSitting] = useState<{
-    shelf: Shelf
-    cards: CachedCard[]
-    round: number
-  } | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [sitting, setSitting] = useState<Sitting | null>(null)
+  // Said in the row of the shelf it is about, which may be far down the list.
+  const [notice, setNotice] = useState<{ shelf: string; text: string } | null>(null)
   const starred = useMemo(() => new Set(docs.filter((d) => d.favorite).map((d) => d.id)), [docs])
   const { shown, hidden } = useMemo(
     () => arrangeShelves(lib.shelves, lib.choices, starred),
@@ -38,15 +41,18 @@ export function useStudyTab(lib: PhoneLibrary, server: string, docs: CachedDocum
 
   async function open(shelf: Shelf) {
     setNotice(null)
+    const key = shelfKey(shelf)
     const got = await lib.openShelf(shelf)
-    if ("notice" in got) return setNotice(got.notice)
+    if ("notice" in got) return setNotice({ shelf: key, text: got.notice })
     const cards = dueNow(got.cards, lib.reviews, server)
-    if (cards.length === 0) return setNotice(`Nothing left on ${shelf.name} until the phone syncs again.`)
-    setSitting((s) => ({
-      shelf,
-      cards: cards.slice(0, SESSION),
-      round: (s?.round ?? 0) + 1,
-    }))
+    if (cards.length === 0) return setNotice({ shelf: key, text: "Nothing left here until the phone syncs again." })
+    lib.sitting(true)
+    setSitting((s) => ({ shelf, cards: cards.slice(0, SESSION), round: (s?.round ?? 0) + 1 }))
+  }
+
+  function close() {
+    setSitting(null)
+    lib.sitting(false)
   }
 
   const review = sitting && (
@@ -57,20 +63,13 @@ export function useStudyTab(lib: PhoneLibrary, server: string, docs: CachedDocum
       more={() => cardsLeft(sitting.shelf).length}
       onRate={(id, rating) => void lib.review(id, rating)}
       onMore={() => void open(sitting.shelf)}
-      onClose={() => setSitting(null)}
+      onClose={close}
     />
   )
 
   return {
     review,
     reviewsDue: reviewsDue(shown, left),
-    home: {
-      shown,
-      hidden,
-      left,
-      notice,
-      onOpen: (s: Shelf) => void open(s),
-      onHide: lib.hideShelf,
-    },
+    home: { shown, hidden, left, notice, onOpen: (s: Shelf) => void open(s), onHide: lib.hideShelf },
   }
 }

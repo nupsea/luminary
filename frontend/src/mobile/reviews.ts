@@ -172,10 +172,16 @@ async function sessionFor(cache: ReadingCache, server: string): Promise<Reply<st
 
 /**
  * Send this server's reviews, oldest first, each under its own Idempotency-Key, then end the
- * session they were filed under so the desktop counts them. A review of a card deleted on the
- * computer has nothing to merge into and is dropped, with a notice.
+ * session they were filed under so the desktop counts them. While a sitting is open (`end:
+ * false`) the session is left open, so one sitting is one session however often it sends. A
+ * review of a card deleted on the computer has nothing to merge into and is dropped, with a
+ * notice.
  */
-export async function sendReviews(cache: ReadingCache, server: string): Promise<SentReviews> {
+export async function sendReviews(
+  cache: ReadingCache,
+  server: string,
+  { end = true }: { end?: boolean } = {},
+): Promise<SentReviews> {
   const result: SentReviews = { sent: 0, notices: [] }
   try {
     let entries = (await cache.reviews()).filter((r) => r.server === server)
@@ -213,7 +219,7 @@ export async function sendReviews(cache: ReadingCache, server: string): Promise<
           : `${gone} cards you reviewed were deleted on your computer, so those reviews had nothing to go to.`,
       )
     }
-    await endSession(cache, server)
+    if (end) await endSession(cache, server)
   } catch (err) {
     if (err instanceof TryLater) return result
     throw err

@@ -75,6 +75,8 @@ export function usePhoneLibrary(server: string) {
   const queued = useRef(0)
   const isRevokedNow = useRef(false)
   const cardsAt = useRef(0)
+  // A sitting open on the Study tab: its reviews are sent as made, under one session.
+  const inSitting = useRef(false)
 
   const refresh = useCallback(
     async (c: ReadingCache) => {
@@ -113,7 +115,7 @@ export function usePhoneLibrary(server: string) {
         let synced = false
         try {
           const sent = await drainOutbox(c, server)
-          const reviewed = await sendReviews(c, server)
+          const reviewed = await sendReviews(c, server, { end: !inSitting.current })
           const told = [...sent.notices, ...reviewed.notices]
           if (told.length > 0) setNotices((n) => [...new Set([...n, ...told])])
           await syncLibrary(c, server)
@@ -220,6 +222,12 @@ export function usePhoneLibrary(server: string) {
     setChoices(next)
   }
 
+  /** A sitting opens or closes; closing sends what is left and ends its session. */
+  function sitting(open: boolean) {
+    inSitting.current = open
+    if (!open && cache && sync !== "revoked") void runSync(cache)
+  }
+
   /** Leave a shelf out of the phone's list, or bring it back; kept on this phone only. */
   function hideShelf(shelf: Shelf, hidden: boolean) {
     choose(withHidden(choicesNow.current, shelfKey(shelf), hidden))
@@ -300,6 +308,7 @@ export function usePhoneLibrary(server: string) {
     review,
     hideShelf,
     openShelf,
+    sitting,
     opening,
     star,
     clearNotices: () => setNotices([]),

@@ -198,6 +198,18 @@ describe("phone review (#458)", () => {
     expect(server.ended).toEqual(["s1"])
   })
 
+  it("keeps one session open while a sitting is, and ends it after", async () => {
+    await queueReview(cache, ORIGIN, "c1", "good")
+    await sendReviews(cache, ORIGIN, { end: false })
+    await queueReview(cache, ORIGIN, "c2", "good")
+    await sendReviews(cache, ORIGIN, { end: false })
+    expect(server.sessions).toEqual(["s1"])
+    expect(server.ended).toEqual([])
+    await sendReviews(cache, ORIGIN)
+    expect(server.taken.map((t) => t.session_id)).toEqual(["s1", "s1"])
+    expect(server.ended).toEqual(["s1"])
+  })
+
   it("drops a review of a card deleted on the computer, and says so", async () => {
     await queueReview(cache, ORIGIN, "c1", "good")
     await queueReview(cache, ORIGIN, "gone", "good")

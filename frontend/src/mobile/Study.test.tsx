@@ -39,6 +39,7 @@ interface HomeProps {
   left?: (s: Shelf) => ShelfLeft
   unsent?: number
   synced?: boolean
+  notice?: { shelf: string; text: string }
 }
 
 const home = (props: HomeProps) =>
@@ -49,7 +50,7 @@ const home = (props: HomeProps) =>
       left={props.left ?? ((s) => ({ due: s.due, new: s.new, saved: true }))}
       unsent={props.unsent ?? 0}
       synced={props.synced ?? true}
-      notice={null}
+      notice={props.notice ?? null}
       onOpen={() => {}}
       onHide={() => {}}
     />,
@@ -98,6 +99,23 @@ describe("phone Study (#458)", () => {
     expect(done).toContain("Done for now")
     const away = home({ shown: [shelf({})], left: (s) => ({ due: s.due, new: s.new, saved: false }), synced: false })
     expect(away).toContain("not on this phone yet")
+  })
+
+  it("lists the first eight shelves and the rest under more", () => {
+    const many = Array.from({ length: 11 }, (_, i) => shelf({ id: `d${i}`, name: `Book ${i}` }))
+    const html = home({ shown: many })
+    expect(html).toContain("3 more shelves")
+    expect(html.indexOf("Book 7")).toBeLessThan(html.indexOf("3 more shelves"))
+    expect(html.indexOf("Book 8")).toBeGreaterThan(html.indexOf("3 more shelves"))
+    expect(home({ shown: many.slice(0, 8) })).not.toContain("more shel")
+  })
+
+  it("says a shelf's notice in that shelf's row", () => {
+    const html = home({
+      shown: [shelf({ id: "d1", name: "First" }), shelf({ id: "d2", name: "Second" })],
+      notice: { shelf: "book:d2", text: "Connect once to save them." },
+    })
+    expect(html.indexOf("Connect once")).toBeGreaterThan(html.indexOf("Second"))
   })
 
   it("lists hidden shelves apart, to bring back", () => {

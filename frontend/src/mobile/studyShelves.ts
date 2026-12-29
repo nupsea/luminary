@@ -71,7 +71,8 @@ export function arrangeShelves(
   const live = shelves.filter((s) => s.due + s.new > 0)
   const rank = (s: Shelf, index: number) => ({
     studied: choices.studied[shelfKey(s)] ?? "",
-    starred: s.kind === "book" && starred.has(s.id) ? 1 : 0,
+    // Starred books, and the reader's own notes, ahead of the rest.
+    starred: s.kind === "notes" || (s.kind === "book" && starred.has(s.id)) ? 1 : 0,
     index,
   })
   const ranked = live

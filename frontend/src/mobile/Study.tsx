@@ -32,6 +32,9 @@ export interface ShelfLeft {
   saved: boolean
 }
 
+/** The shelves listed first; the rest wait under "N more shelves", so the tab stays short. */
+const FIRST = 8
+
 function counts({ due, new: fresh }: ShelfLeft): string {
   if (due === 0 && fresh === 0) return "Done for now"
   const parts = []
@@ -60,13 +63,13 @@ export function StudyHome({
   left: (shelf: Shelf) => ShelfLeft
   unsent: number
   synced: boolean
-  notice: string | null
+  notice: { shelf: string; text: string } | null
   onOpen: (shelf: Shelf) => void
   onHide: (shelf: Shelf, hidden: boolean) => void
 }) {
+  const rows = { left, synced, notice, onOpen, onHide }
   return (
     <section className="flex flex-col gap-3">
-      {notice && <Notice tone="info">{notice}</Notice>}
       {shown.length === 0 && (
         <p className="text-title font-semibold text-ink-1">
           {hidden.length > 0
@@ -76,30 +79,12 @@ export function StudyHome({
               : "No cards saved yet."}
         </p>
       )}
-      {shown.length > 0 && (
-        <ul className="flex flex-col">
-          {shown.map((shelf) => {
-            const now = left(shelf)
-            return (
-              <li key={shelfKey(shelf)} className="flex items-center gap-1 border-t border-hairline first:border-t-0">
-                <Button
-                  variant="ghost"
-                  onClick={() => onOpen(shelf)}
-                  className="h-auto min-h-14 min-w-0 flex-1 flex-col items-start justify-center gap-0.5 whitespace-normal rounded-none px-0 py-2 text-left"
-                >
-                  <span className="w-full truncate text-body font-semibold text-ink-1">{shelf.name}</span>
-                  <span className="text-caption font-normal text-ink-3">
-                    {KIND[shelf.kind]} · {counts(now)}
-                    {!now.saved && !synced ? " · not on this phone yet" : ""}
-                  </span>
-                </Button>
-                <IconButton label={`Hide ${shelf.name} on this phone`} {...TOUCH} onClick={() => onHide(shelf, true)}>
-                  <EyeOff />
-                </IconButton>
-              </li>
-            )
-          })}
-        </ul>
+      {shown.length > 0 && <ShelfList shelves={shown.slice(0, FIRST)} {...rows} />}
+      {shown.length > FIRST && (
+        <details className="text-ui text-ink-2">
+          <summary>{plural(shown.length - FIRST, "more shelf", "more shelves")}</summary>
+          <ShelfList shelves={shown.slice(FIRST)} {...rows} />
+        </details>
       )}
       {hidden.length > 0 && (
         <details className="text-ui text-ink-2">
@@ -124,6 +109,54 @@ export function StudyHome({
         connects, and merge with reviews made on your computer.
       </p>
     </section>
+  )
+}
+
+function ShelfList({
+  shelves,
+  left,
+  synced,
+  notice,
+  onOpen,
+  onHide,
+}: {
+  shelves: Shelf[]
+  left: (shelf: Shelf) => ShelfLeft
+  synced: boolean
+  notice: { shelf: string; text: string } | null
+  onOpen: (shelf: Shelf) => void
+  onHide: (shelf: Shelf, hidden: boolean) => void
+}) {
+  return (
+    <ul className="flex flex-col">
+      {shelves.map((shelf) => {
+        const now = left(shelf)
+        const said = notice?.shelf === shelfKey(shelf) ? notice.text : null
+        return (
+          <li key={shelfKey(shelf)} className="flex flex-wrap items-center gap-1 border-t border-hairline first:border-t-0">
+            <Button
+              variant="ghost"
+              onClick={() => onOpen(shelf)}
+              className="h-auto min-h-14 min-w-0 flex-1 flex-col items-start justify-center gap-0.5 whitespace-normal rounded-none px-0 py-2 text-left"
+            >
+              <span className="w-full truncate text-body font-semibold text-ink-1">{shelf.name}</span>
+              <span className="text-caption font-normal text-ink-3">
+                {KIND[shelf.kind]} · {counts(now)}
+                {!now.saved && !synced ? " · not on this phone yet" : ""}
+              </span>
+            </Button>
+            <IconButton label={`Hide ${shelf.name} on this phone`} {...TOUCH} onClick={() => onHide(shelf, true)}>
+              <EyeOff />
+            </IconButton>
+            {said && (
+              <Notice tone="info" className="mb-2 w-full">
+                {said}
+              </Notice>
+            )}
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 
