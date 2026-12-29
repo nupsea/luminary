@@ -21,6 +21,37 @@ from app.storage import library_root
 logger = logging.getLogger(__name__)
 
 
+def _stop_aiosqlite_once() -> None:
+    """A second `stop()` on an aiosqlite connection queues nothing (#476).
+
+    `stop()` queues a close and the marker that ends the connection's thread. When
+    SQLAlchemy invalidates a connection under cancellation, it starts the graceful
+    close (`await conn.close()`) in a shielded task, and the cancellation then runs
+    the force close, `conn.stop()`. The graceful close ends with a `stop()` of its
+    own, which lands behind the force close's marker: the thread has already ended,
+    nothing serves it, and the close waits on it forever. In a test, that task holds
+    the loop's teardown until pytest-timeout ends the worker; in the app, it leaks.
+    The first stop already closes the connection, so a later one has nothing to do.
+    aiosqlite 0.22.1 is the latest release.
+    """
+    import aiosqlite
+
+    stop = aiosqlite.Connection.stop
+    if getattr(stop, "_stops_once", False):
+        return
+
+    def stop_once(self: aiosqlite.Connection):
+        if not self._running:  # set False only by an earlier stop()
+            return None
+        return stop(self)
+
+    stop_once._stops_once = True  # type: ignore[attr-defined]
+    aiosqlite.Connection.stop = stop_once  # type: ignore[method-assign]
+
+
+_stop_aiosqlite_once()
+
+
 class Base(DeclarativeBase):
     pass
 
