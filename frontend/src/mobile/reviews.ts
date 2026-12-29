@@ -20,7 +20,7 @@ interface CardFields {
 }
 
 /** Cards saved per sync: due reviews first, then the day's new cards, as the desktop has them. */
-export const DUE_LIMIT = 200
+const DUE_LIMIT = 200
 /** How often an open app asks for the cards due: about 100 KB, where the change feed is a few bytes. */
 export const CARDS_EVERY_MS = 5 * 60_000
 
