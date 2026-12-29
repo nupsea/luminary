@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
-- **A technical document no longer suggests "Explain the tradeoff between A and B".** The template paired the document's two most frequent entities and asserted a tradeoff the text rarely draws, such as "between ready and good". Ask answered it "not in the text" 8 of 18 times across two 50-document runs; the other template questions, 0 of 82. The remaining templates move up, so a document still gets four (#66).
+- **A technical document no longer suggests "Explain the tradeoff between A and B".** The template paired the document's two most frequent entities and asserted a tradeoff the text rarely draws, such as "between ready and good". Ask answered it "not in the text" 8 of 18 times in #66's first run, 50 documents on the code before and after #694; the other template questions, 0 of 82. The remaining templates move up, so a document still gets four (#66).
 
 ## [0.22.8] - 2026-12-28
 
