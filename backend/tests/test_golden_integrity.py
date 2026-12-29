@@ -71,7 +71,11 @@ def _retrieval_goldens() -> list[tuple[str, list[dict]]]:
     for path in sorted(GOLDEN_DIR.glob("*.jsonl")):
         if path.name.endswith(".flagged.jsonl"):
             continue
-        rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+        rows = [
+            json.loads(line)
+            for line in path.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
         if rows and "context_hint" in rows[0]:
             out.append((path.stem, rows))
     return out
@@ -190,7 +194,7 @@ def test_a_dataset_small_enough_to_swing_on_one_question_is_declared():
 
 def _meta_for(name: str) -> dict | None:
     path = GOLDEN_DIR / f"{name}.meta.json"
-    return json.loads(path.read_text()) if path.exists() else None
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
 
 
 @pytest.mark.parametrize("name,rows", _retrieval_goldens())
@@ -262,7 +266,10 @@ def test_a_followup_rewrite_resolves_references_without_borrowing_the_passage():
     """The standalone arm is the ceiling a query rewriter can reach. A rewriter sees the
     conversation, not the passage, so a rewrite that copies the passage's wording sets a
     ceiling no rewriter can meet and inflates the headroom it reports."""
-    rows = [json.loads(line) for line in (GOLDEN_DIR / "followups.jsonl").read_text().splitlines()]
+    rows = [
+        json.loads(line)
+        for line in (GOLDEN_DIR / "followups.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
     borrowed = {row["id"]: sorted(words) for row in rows if (words := _borrowed_words(row))}
 
     assert borrowed == {}

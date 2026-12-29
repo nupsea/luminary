@@ -291,7 +291,9 @@ def choose_units(units: list[str], count: int, skip: set[str] | None = None) -> 
     return [units[i] for i in sorted(ranked[:count])]
 
 
-def _content(text: str) -> set[str]:
+def content_stems(text: str) -> set[str]:
+    """The first five letters of each content word: what two texts share when they say the same
+    thing in other forms ("restate", "restated"). The card and quiz gates compare by it."""
     return {w[:5] for w in _WORD.findall(text.lower()) if w not in _STOP and len(w) > 2}
 
 
@@ -301,8 +303,8 @@ def best_unit(answer: str, units: list[str]) -> tuple[str, float]:
     The model's own sentence number is not trusted: it often names the wrong sentence, which
     would store a quote that does not support the card.
     """
-    words = _content(answer)
+    words = content_stems(answer)
     if not words or not units:
         return "", 0.0
-    unit = max(units, key=lambda u: len(words & _content(u)))
-    return unit, len(words & _content(unit)) / len(words)
+    unit = max(units, key=lambda u: len(words & content_stems(u)))
+    return unit, len(words & content_stems(unit)) / len(words)

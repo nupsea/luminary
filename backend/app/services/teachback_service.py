@@ -509,12 +509,14 @@ async def grade(source: str, question: str, answer: str, explanation: str) -> di
 
 
 _WORD = re.compile(r"[a-z0-9]{4,}")
+# fmt: off
 _FUNCTION_WORDS = frozenset(
     [
         "that", "this", "with", "from", "have", "they", "their", "them", "which", "what", "when",
         "also", "than", "were", "been", "into", "does", "about", "there", "these", "those",
     ]
 )
+# fmt: on
 
 
 def content_words(text: str) -> set[str]:

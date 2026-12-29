@@ -153,7 +153,7 @@ Which sentence did the speaker say? Reply with exactly one letter: A or B."""
 
 
 def parse_choice(raw: str) -> str | None:
-    """"A" or "B" when the reply is exactly that letter, else None."""
+    """ "A" or "B" when the reply is exactly that letter, else None."""
     letter = str(raw).strip().strip(".*\"' ").upper()
     return letter if letter in {"A", "B"} else None
 

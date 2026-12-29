@@ -29,12 +29,16 @@ REALIGNED = "realigned"
 SAMPLED = "sampled"
 # Written by a person, no model involved (the intent goldens).
 HAND = "hand"
+# A row of another golden in another language: its question and answer translated, its
+# hint copied verbatim from the translated source at the passage the original's hint
+# names, without consulting retrieval (the French Alice, #444).
+TRANSLATED = "translated"
 # Datasets that predate this record. Not a value to use for anything new: it
 # means the answer was not kept, which is exactly what this module fixes.
 UNRECORDED = "unrecorded-pre-provenance"
 
 VALUES = frozenset(
-    {GENERATED, CORRECTED_VERBATIM, REALIGNED, SAMPLED, HAND, UNRECORDED}
+    {GENERATED, CORRECTED_VERBATIM, REALIGNED, SAMPLED, HAND, TRANSLATED, UNRECORDED}
 )
 
 

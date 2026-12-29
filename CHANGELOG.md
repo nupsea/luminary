@@ -7,8 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **On the phone, a document's Contents and text-size panels open where you are reading.** They opened at the top of the document, so a reader any way into it saw nothing happen when tapping either button. Both now open in the bar at the top of the screen, and the Contents open at the section being read, marked.
+- **On the phone, picking a section from a document's Contents shows that section.** Images loading above it pushed it down the page after the jump, and on a short section the reader could end up back at the start of the book. A section reached from the Contents, a saved place or a note now stays in view until you move the page yourself.
+- **On the phone, a new text size keeps your place in a document** rather than leaving you wherever the reflowed text puts the page.
 - **A question asked right after an import keeps its words.** Search corrects a query word the library does not contain to the nearest one it does, and it read the library's words from a copy kept ten minutes. For ten minutes after an import, a question about the new book had that book's own words corrected into other books' ("before dawn" became "before down", "pork-butcher" became "work-butcher"). The words are now read again whenever the library's passages change (#444).
 - **An accented word is no longer corrected in pieces.** The same correction read only unaccented letters, so "incontrôlable" was cut into "incontr" and "lable", and "lable" became "table". It now reads whole words in any script, and leaves alone a word in a script other than Latin (#444).
+
+### Security
+- **lxml-html-clean 0.4.9 and lxml 6.2.1.** Earlier notes held lxml-html-clean back for justext; 0.4.9 installs beside justext 3 and every HTML import test passes on it (#670).
+- **postcss-selector-parser 6.1.6 in the front-end build.** @tailwindcss/typography pinned 6.0.10, which parses a selector in quadratic time; the build now uses Tailwind's own copy, and the stylesheets it writes are byte for byte the same (#670).
 
 ## [0.22.8] - 2026-12-28
 
