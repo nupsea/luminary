@@ -104,7 +104,7 @@ def test_eval_cli_exposes_its_flags(script, flags):
 def test_generation_judge_dependencies_stay_pinned():
     pyproject = (EVALS / "pyproject.toml").read_text()
     assert "ragas==0.4.3" in pyproject
-    assert "datasets==4.5.0" in pyproject
+    assert "datasets==5.0.1" in pyproject
 
 
 @pytest.mark.parametrize(("name", "source"), sorted(BOOK_SOURCES.items()))

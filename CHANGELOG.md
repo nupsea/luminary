@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A code screenshot keeps its description.** A vision model transcribing code wrote the docstring as a Python string, which is not JSON, and the description was dropped; three of four models did this on the eval's code screenshot. The figure request now asks the model for JSON, which keeps the reply readable (#124).
 
 ### Security
+- **The evals harness takes the fixed releases flagged by Dependabot** (#670): datasets 5.0.1 and fsspec 2026.6.0, filelock 4.7.0, litellm 1.115.1, the langchain and langgraph packages, multidict 6.9.1, python-dotenv 1.2.5 and Pygments 2.21.1. langsmith and langgraph-sdk now use meteorjson, Trail of Bits' fork of orjson, so the harness no longer installs orjson 3.11.7. Nothing here ships: the evals run in their own environment.
 - **lxml-html-clean 0.4.9 and lxml 6.2.1.** Earlier notes held lxml-html-clean back for justext; 0.4.9 installs beside justext 3 and every HTML import test passes on it (#670).
 - **postcss-selector-parser 6.1.6 in the front-end build.** @tailwindcss/typography pinned 6.0.10, which parses a selector in quadratic time; the build now uses Tailwind's own copy, and the stylesheets it writes are byte for byte the same (#670).
 
