@@ -193,9 +193,7 @@ async def test_cors_lets_the_phone_app_read_but_not_act_without_a_token(local):
     assert refused.headers["access-control-allow-origin"] == PHONE_APP
 
     code = (await local.post("/devices/pairing-code")).json()["code"]
-    paired = await local.post(
-        "/devices/pair", json={"code": code, "name": "phone"}, headers=origin
-    )
+    paired = await local.post("/devices/pair", json={"code": code, "name": "phone"}, headers=origin)
     assert paired.status_code == 201
     bearer = {**origin, "Authorization": f"Bearer {paired.json()['token']}"}
     assert (await local.get("/health", headers=bearer)).status_code == 200
