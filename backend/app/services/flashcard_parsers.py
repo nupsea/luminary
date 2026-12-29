@@ -10,7 +10,7 @@ import logging
 import re
 
 from app.services import llm_output_stats
-from app.services.flashcard_units import _content
+from app.services.flashcard_units import content_stems
 from app.services.llm_json import (
     parse_array_with_repairs,
     parse_object_with_repairs,
@@ -309,10 +309,10 @@ def _restates_question(q: str, a: str) -> bool:
         return False
     if not _RESTATING_OPENER.match(a):
         return False
-    words = _content(a)
+    words = content_stems(a)
     if not words:
         return False
-    asked = _content(q)
+    asked = content_stems(q)
     shared = len(words & asked) / len(words)
     return len(words - asked) <= _MAX_NEW_WORDS and shared >= _MIN_SHARED_SHARE
 

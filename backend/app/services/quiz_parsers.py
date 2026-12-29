@@ -16,7 +16,7 @@ from app.services.flashcard_parsers import (
     _pointing_message,
     excerpt_is_verbatim,
 )
-from app.services.flashcard_units import _content, names_not_in
+from app.services.flashcard_units import content_stems, names_not_in
 from app.services.llm_json import parse_llm_json_object
 from app.services.quiz_prompts import LETTERS, MISTAKE_CODES, PROMPT_PLACEHOLDERS
 from app.types import QuizKind
@@ -297,7 +297,7 @@ def _stem_refusal(
 def _answer_refusal(answer: str, stem_words: set[str], passage: str) -> QuizRefusal | None:
     if _OTHER_SCRIPT.search(answer) and not _OTHER_SCRIPT.search(passage):
         return QuizRefusal(REFUSE_OTHER_SCRIPT, f"{answer[:60]!r} is in another script")
-    words = _content(answer)
+    words = content_stems(answer)
     if words and len(words & stem_words) >= _STEM_COVERS_ANSWER * len(words):
         return QuizRefusal(REFUSE_ANSWER_IN_STEM, f"the stem already says {answer[:60]!r}")
     return None
@@ -311,7 +311,7 @@ def check_question(
     sentence says needs the entailment model (`quiz_builder`). *narrator*: the key is told by a
     first-person narrator, who may be called "the narrator"."""
     refusal = _stem_refusal(stem, keys, passage, narrator=narrator)
-    stem_words = _content(stem)
+    stem_words = content_stems(stem)
     for answer in answers:
         refusal = refusal or _answer_refusal(answer, stem_words, passage)
     if refusal:
@@ -323,10 +323,10 @@ def _only_in_option(pattern: re.Pattern[str], option: str, rights: Sequence[str]
 
 
 def _echoes_untested(option: str, stem: str, untested: Sequence[str]) -> bool:
-    subject = _content(stem)
-    words = _content(option) - subject
+    subject = content_stems(stem)
+    words = content_stems(option) - subject
     return bool(words) and any(
-        len(words & (_content(u) - subject)) >= _ECHOES_UNTESTED * len(words) for u in untested
+        len(words & (content_stems(u) - subject)) >= _ECHOES_UNTESTED * len(words) for u in untested
     )
 
 

@@ -505,25 +505,28 @@ class SuggestionService:
         history: list[str],
     ) -> list[dict]:
         """The parsed questions that quote their passage, are new, and Ask can answer."""
-        candidates = _parse_questions(raw)
-        checked = document_id is not None and bool(passages)
-        if checked:
-            candidates = _keep_quoted(candidates, passages or [], document_id or "")
-        filtered = self.filter_near_duplicates(candidates, history)
-        if checked and filtered:
-            filtered = await _keep_answerable(filtered, document_id or "")
-        # An empty return falls back to templates at the caller. That fallback
-        # was silent, so a model emitting unparseable JSON looked identical to
-        # a document with nothing to ask about.
-        if not filtered:
+        parsed = _parse_questions(raw)
+        if document_id is not None and passages:
+            quoted = _keep_quoted(parsed, passages, document_id)
+            new = self.filter_near_duplicates(quoted, history)
+            kept = await _keep_answerable(new, document_id) if new else []
+        else:
+            quoted = new = self.filter_near_duplicates(parsed, history)
+            kept = new
+        # An empty return falls back to templates at the caller. That fallback was
+        # silent, so a model emitting unparseable JSON looked identical to a document
+        # with nothing to ask about; each stage's count says which one emptied it.
+        if not kept:
             logger.info(
                 "suggestions: no usable candidates for doc=%s "
-                "(parsed=%d, after_dedup=0, raw_chars=%d)",
+                "(parsed=%d, quoted=%d, new=%d, answerable=0, raw_chars=%d)",
                 document_id,
-                len(candidates),
+                len(parsed),
+                len(quoted),
+                len(new),
                 len(raw or ""),
             )
-        return filtered[:6]
+        return kept[:6]
 
     async def generate_suggestions(
         self,

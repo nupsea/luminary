@@ -52,17 +52,6 @@ def _cap_text_tokens(text: str, token_cap: int) -> str:
     return " ".join(words[:cap_words]) + " ..."
 
 
-# Citation gating. A cited source should actually contain the text the user is
-# sent to — a weakly-related chunk only pollutes the reference list. Cap the list
-# and drop low-relevance sources, but always keep the single best source so a
-# grounded answer never shows zero citations. RRF fusion scores top out ~0.033;
-# a chunk far below the best (or below a small absolute floor) is noise.
-# MAX_CITATIONS is shared with the LLM-authored chips so both lists under one
-# answer obey the same cap.
-
-
-
-
 def _retrieval_confidence(chunks: list[dict]) -> str:
     """'low' when nothing relevant came back, 'unknown' when no reranker scored it (I-73)."""
     if not chunks:
