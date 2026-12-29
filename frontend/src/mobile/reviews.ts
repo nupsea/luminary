@@ -6,7 +6,8 @@
 
 import { ApiError, apiFetch, apiGet } from "@/lib/apiClient"
 
-import type { CachedCard, CardRating, ReadingCache, ReviewEntry } from "./cache"
+import type { CachedCard, CardRating, ReadingCache, ReviewEntry, ShelfCards } from "./cache"
+import { SAVED_SHELVES, SHELF_LIMIT, type Shelf, shelfKey, shelfQuery } from "./studyShelves"
 import { isUnreachable } from "./sync"
 
 /** The fields of the server's FlashcardResponse a review shows. */
@@ -17,30 +18,75 @@ interface CardFields {
   cloze_text: string | null
   document_id: string | null
   section_heading: string | null
+  fsrs_state: string
 }
 
-/** Cards saved per sync: due reviews first, then the day's new cards, as the desktop has them. */
-const DUE_LIMIT = 200
-/** How often an open app asks for the cards due: about 100 KB, where the change feed is a few bytes. */
+/** How often an open app asks for the shelves and their cards: a few KB each, where the change feed is a few bytes. */
 export const CARDS_EVERY_MS = 5 * 60_000
 
-/** Save the cards the server has due now, replacing the last sync's. */
-export async function saveDueCards(cache: ReadingCache): Promise<void> {
+const tzOffset = () => -new Date().getTimezoneOffset()
+
+/** One shelf's cards from the server, as the phone saves them. */
+async function fetchShelf(shelf: Shelf): Promise<{ saved: ShelfCards; cards: CachedCard[] }> {
   const due = await apiGet<CardFields[]>("/study/due", {
-    limit: DUE_LIMIT,
-    tz_offset_minutes: -new Date().getTimezoneOffset(),
+    ...shelfQuery(shelf),
+    limit: SHELF_LIMIT,
+    tz_offset_minutes: tzOffset(),
   })
-  await cache.replaceCards(
-    due.map((c, order) => ({
-      id: c.id,
-      question: c.question,
-      answer: c.answer,
-      clozeText: c.cloze_text,
-      documentId: c.document_id,
-      sectionHeading: c.section_heading,
-      order,
-    })),
-  )
+  const cards = due.map((c) => ({
+    id: c.id,
+    question: c.question,
+    answer: c.answer,
+    clozeText: c.cloze_text,
+    documentId: c.document_id,
+    sectionHeading: c.section_heading,
+    isNew: c.fsrs_state === "new",
+  }))
+  const saved = {
+    shelf: shelfKey(shelf),
+    cardIds: cards.map((c) => c.id),
+    newIds: cards.filter((c) => c.isNew).map((c) => c.id),
+    due: shelf.due,
+    new: shelf.new,
+    savedAt: new Date().toISOString(),
+  }
+  return { saved, cards }
+}
+
+/**
+ * Save the server's shelves, then the cards of the first `SAVED_SHELVES` that `pick` lists, so
+ * those can be studied offline; every other shelf's cards are let go.
+ */
+export async function saveStudy(
+  cache: ReadingCache,
+  server: string,
+  pick: (shelves: Shelf[]) => Shelf[],
+): Promise<void> {
+  const shelves = await apiGet<Shelf[]>("/study/shelves", { with_notes: true })
+  await cache.putStudyShelves({ server, shelves, savedAt: new Date().toISOString() })
+  const saved = []
+  for (const shelf of pick(shelves).slice(0, SAVED_SHELVES)) saved.push(await fetchShelf(shelf))
+  await cache.keepShelves(saved, "drop")
+}
+
+/** Save one more shelf's cards, as the reader opens it, keeping the shelves saved before. */
+export async function saveShelf(cache: ReadingCache, shelf: Shelf): Promise<void> {
+  await cache.keepShelves([await fetchShelf(shelf)], "keep")
+}
+
+/** A saved shelf's counts now: its counts when saved, less the cards reviewed here since. */
+export function shelfLeft(entry: { saved: ShelfCards; cards: CachedCard[] }, reviews: ReviewEntry[], server: string) {
+  const left = dueNow(entry.cards, reviews, server)
+  const leftIds = new Set(left.map((c) => c.id))
+  // A card not left was reviewed here, sent or not.
+  const gone = entry.saved.cardIds.filter((id) => !leftIds.has(id))
+  const newIds = new Set(entry.saved.newIds)
+  const goneNew = gone.filter((id) => newIds.has(id)).length
+  return {
+    cards: left,
+    due: Math.max(0, entry.saved.due - (gone.length - goneNew)),
+    new: Math.max(0, entry.saved.new - goneNew),
+  }
 }
 
 /** The saved cards still to review: one reviewed here and not yet sent is done until the server says otherwise. */
@@ -126,10 +172,16 @@ async function sessionFor(cache: ReadingCache, server: string): Promise<Reply<st
 
 /**
  * Send this server's reviews, oldest first, each under its own Idempotency-Key, then end the
- * session they were filed under so the desktop counts them. A review of a card deleted on the
- * computer has nothing to merge into and is dropped, with a notice.
+ * session they were filed under so the desktop counts them. While a sitting is open (`end:
+ * false`) the session is left open, so one sitting is one session however often it sends. A
+ * review of a card deleted on the computer has nothing to merge into and is dropped, with a
+ * notice.
  */
-export async function sendReviews(cache: ReadingCache, server: string): Promise<SentReviews> {
+export async function sendReviews(
+  cache: ReadingCache,
+  server: string,
+  { end = true }: { end?: boolean } = {},
+): Promise<SentReviews> {
   const result: SentReviews = { sent: 0, notices: [] }
   try {
     let entries = (await cache.reviews()).filter((r) => r.server === server)
@@ -167,7 +219,7 @@ export async function sendReviews(cache: ReadingCache, server: string): Promise<
           : `${gone} cards you reviewed were deleted on your computer, so those reviews had nothing to go to.`,
       )
     }
-    await endSession(cache, server)
+    if (end) await endSession(cache, server)
   } catch (err) {
     if (err instanceof TryLater) return result
     throw err

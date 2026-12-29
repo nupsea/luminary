@@ -2,9 +2,27 @@ import { useCallback, useEffect, useRef, useState } from "react"
 
 import { detailFromError } from "@/lib/apiClient"
 
-import { type CachedCard, type CachedDocument, type CardRating, type OutboxEntry, ReadingCache, type ReviewEntry } from "./cache"
+import {
+  type CachedCard,
+  type CachedDocument,
+  type CardRating,
+  type OutboxEntry,
+  ReadingCache,
+  type ReviewEntry,
+  type ShelfCards,
+} from "./cache"
 import { discard, drainOutbox, type NoteWrite, notesView, type PhoneNote, queueWrite } from "./outbox"
-import { CARDS_EVERY_MS, queueReview, saveDueCards, sendReviews } from "./reviews"
+import { CARDS_EVERY_MS, queueReview, saveShelf, saveStudy, sendReviews } from "./reviews"
+import {
+  arrangeShelves,
+  keepChoices,
+  loadChoices,
+  type Shelf,
+  shelfKey,
+  type StudyChoices,
+  withHidden,
+  withStudied,
+} from "./studyShelves"
 import { isOlderServer, isRevoked, isUnreachable, saveCovers, saveNoteImages, setFavorite, syncLibrary } from "./sync"
 
 export type SyncState = "syncing" | "synced" | "offline" | "revoked" | { error: string }
@@ -48,12 +66,17 @@ export function usePhoneLibrary(server: string) {
   // Counts the passes that saved covers, so the tiles draw ones that arrived.
   const [covers, setCovers] = useState(0)
   const [opened, setOpened] = useState<Map<string, string>>(new Map())
-  const [cards, setCards] = useState<CachedCard[]>([])
+  const [shelves, setShelves] = useState<Shelf[]>([])
+  const [shelfCards, setShelfCards] = useState<Map<string, { saved: ShelfCards; cards: CachedCard[] }>>(new Map())
+  const [choices, setChoices] = useState<StudyChoices>(loadChoices)
+  const choicesNow = useRef(choices)
   const [reviews, setReviews] = useState<ReviewEntry[]>([])
   const running = useRef<Promise<void>>(Promise.resolve())
   const queued = useRef(0)
   const isRevokedNow = useRef(false)
   const cardsAt = useRef(0)
+  // A sitting open on the Study tab: its reviews are sent as made, under one session.
+  const inSitting = useRef(false)
 
   const refresh = useCallback(
     async (c: ReadingCache) => {
@@ -63,7 +86,10 @@ export function usePhoneLibrary(server: string) {
       setNotes(notesView(await c.notes(), entries, server))
       setOutbox(entries)
       setOpened(await c.openedTimes())
-      setCards(await c.cards())
+      const listed = await c.studyShelves<Shelf>()
+      // Another server's shelves mean nothing here: they wait for this one's.
+      setShelves(listed?.server === server ? listed.shelves : [])
+      setShelfCards(await c.shelfCards())
       setReviews(await c.reviews())
     },
     [server],
@@ -89,7 +115,7 @@ export function usePhoneLibrary(server: string) {
         let synced = false
         try {
           const sent = await drainOutbox(c, server)
-          const reviewed = await sendReviews(c, server)
+          const reviewed = await sendReviews(c, server, { end: !inSitting.current })
           const told = [...sent.notices, ...reviewed.notices]
           if (told.length > 0) setNotices((n) => [...new Set([...n, ...told])])
           await syncLibrary(c, server)
@@ -105,7 +131,8 @@ export function usePhoneLibrary(server: string) {
           // The cards due now, after the phone's reviews reached the server: a card reviewed
           // here comes back only when the server has it due again.
           try {
-            await saveDueCards(c)
+            const starred = new Set((await c.documents()).filter((d) => d.favorite).map((d) => d.id))
+            await saveStudy(c, server, (all) => arrangeShelves(all, choicesNow.current, starred).shown)
             cardsAt.current = Date.now()
           } catch (err) {
             if (isRevoked(err)) return revoked(c)
@@ -189,6 +216,50 @@ export function usePhoneLibrary(server: string) {
     if (sync !== "revoked") void runSync(cache)
   }
 
+  function choose(next: StudyChoices) {
+    choicesNow.current = next
+    keepChoices(next)
+    setChoices(next)
+  }
+
+  /** A sitting opens or closes; closing sends what is left and ends its session. */
+  function sitting(open: boolean) {
+    inSitting.current = open
+    if (!open && cache && sync !== "revoked") void runSync(cache)
+  }
+
+  /** Leave a shelf out of the phone's list, or bring it back; kept on this phone only. */
+  function hideShelf(shelf: Shelf, hidden: boolean) {
+    choose(withHidden(choicesNow.current, shelfKey(shelf), hidden))
+  }
+
+  /**
+   * A shelf's cards to study: the saved ones, or, for a shelf not saved yet, the server's,
+   * saved as they arrive. Says why when there are none to give.
+   */
+  async function openShelf(shelf: Shelf): Promise<{ cards: CachedCard[] } | { notice: string }> {
+    if (!cache) return { notice: "This phone's storage is still opening." }
+    const key = shelfKey(shelf)
+    if (!shelfCards.has(key)) {
+      try {
+        await saveShelf(cache, shelf)
+      } catch (err) {
+        if (isRevoked(err)) {
+          await revoked(cache)
+          return { notice: "This phone is no longer paired." }
+        }
+        if (isUnreachable(err)) {
+          return { notice: "This shelf's cards are not on the phone yet. Connect once to save them." }
+        }
+        return { notice: detailFromError(err, "The cards could not be fetched.").message }
+      }
+    }
+    const saved = await cache.shelfCards()
+    setShelfCards(saved)
+    choose(withStudied(choicesNow.current, key))
+    return { cards: saved.get(key)?.cards ?? [] }
+  }
+
   async function opening(doc: CachedDocument) {
     if (!cache) return
     await cache.markOpened(doc.id)
@@ -230,9 +301,14 @@ export function usePhoneLibrary(server: string) {
     noteImages,
     covers,
     opened,
-    cards,
+    shelves,
+    shelfCards,
+    choices,
     reviews,
     review,
+    hideShelf,
+    openShelf,
+    sitting,
     opening,
     star,
     clearNotices: () => setNotices([]),

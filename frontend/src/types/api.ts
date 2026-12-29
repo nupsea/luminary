@@ -11917,6 +11917,8 @@ export interface components {
             predicted_rating?: ("again" | "hard" | "good" | "easy") | null;
             /** Client Seq */
             client_seq?: number | null;
+            /** Reviewed At */
+            reviewed_at?: string | null;
         };
         /** RoleResolution */
         RoleResolution: {
@@ -12429,7 +12431,7 @@ export interface components {
         };
         /**
          * ShelfItem
-         * @description A collection or a book as Study lists it, with its cards counted by `card_due`.
+         * @description A collection, a book or the phone's Notes shelf, with its cards counted by `card_due`.
          */
         ShelfItem: {
             /** Id */
@@ -12438,7 +12440,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "collection" | "book";
+            kind: "collection" | "book" | "notes";
             /** Name */
             name: string;
             /** Cards */
@@ -23146,7 +23148,10 @@ export interface operations {
     };
     get_shelves_study_shelves_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description End with a shelf of every note's cards. */
+                with_notes?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -23162,6 +23167,15 @@ export interface operations {
                     "application/json": components["schemas"]["ShelfItem"][];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     get_due_cards_study_due_get: {
@@ -23173,6 +23187,8 @@ export interface operations {
                 document_ids?: string[] | null;
                 note_ids?: string[] | null;
                 section_id?: string | null;
+                /** @description Only cards made from notes. */
+                notes?: boolean;
                 limit?: number;
                 /** @description JS Date.getTimezoneOffset(): sets where the user's day starts. */
                 tz_offset_minutes?: number;

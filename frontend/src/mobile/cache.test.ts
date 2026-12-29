@@ -54,7 +54,7 @@ describe("the phone's store across builds", () => {
     await storeAt(version)
     const cache = await ReadingCache.open()
     expect((await cache.outbox()).map((e) => e.draft?.content)).toEqual(["Written offline"])
-    expect(await cache.cards()).toEqual([])
+    expect(await cache.shelfCards()).toEqual(new Map())
     expect(await cache.reviews()).toEqual([])
     cache.close()
   })
@@ -62,6 +62,7 @@ describe("the phone's store across builds", () => {
   it("opens a store a newer build made, so an older build still reads what it saved", async () => {
     await storeAt(9, (db) => {
       db.createObjectStore("cards", { keyPath: "id" })
+      db.createObjectStore("shelfCards", { keyPath: "shelf" })
       db.createObjectStore("reviews", { keyPath: "seq", autoIncrement: true })
       db.createObjectStore("something-new")
     })
@@ -72,6 +73,19 @@ describe("the phone's store across builds", () => {
 
   it("says what is missing rather than failing later, when a newer store lacks one this build reads", async () => {
     await storeAt(9)
-    await expect(ReadingCache.open()).rejects.toThrow(/lacks cards, reviews/)
+    await expect(ReadingCache.open()).rejects.toThrow(/lacks cards, shelfCards, reviews/)
+  })
+
+  it("lets go of version 5's whole-library cards but keeps the reviews not yet sent", async () => {
+    await storeAt(5, (db) => {
+      db.createObjectStore("cards", { keyPath: "id" }).put({ id: "c1", question: "q", answer: "a", order: 0 })
+      const reviews = db.createObjectStore("reviews", { keyPath: "seq", autoIncrement: true })
+      reviews.put({ server: ORIGIN, key: "r1", cardId: "c1" })
+    })
+    const cache = await ReadingCache.open()
+    expect(await cache.shelfCards()).toEqual(new Map())
+    expect((await cache.reviews()).map((r) => r.key)).toEqual(["r1"])
+    expect((await cache.outbox()).map((e) => e.key)).toEqual(["k1"])
+    cache.close()
   })
 })

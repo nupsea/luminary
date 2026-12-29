@@ -53,12 +53,22 @@ class DueScope:
     note_ids: Sequence[str] = ()
     section_id: str | None = None
     pool: tuple[Sequence[str], Sequence[str]] | None = None
+    #: Only cards made from notes, whichever notes: the phone's Notes shelf.
+    from_notes: bool = False
 
     @property
     def is_everything(self) -> bool:
-        return not (self.document_ids or self.note_ids or self.section_id or self.pool is not None)
+        return not (
+            self.document_ids
+            or self.note_ids
+            or self.section_id
+            or self.pool is not None
+            or self.from_notes
+        )
 
     def apply(self, stmt):  # type: ignore[no-untyped-def]
+        if self.from_notes:
+            stmt = stmt.where(FlashcardModel.note_id.is_not(None))
         if self.section_id:
             stmt = stmt.where(
                 FlashcardModel.chunk_id.in_(

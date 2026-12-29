@@ -148,5 +148,12 @@ app, with the step that fixes each.
 | 42 | Tap a tile's star; on the computer, open the library | The star fills; the computer lists it as a favorite. Unstar it on the computer: after a sync the phone's star is empty and it leaves **Favorites** |
 | 43 | Tap **Favorites**, then Android's back; switch to the list layout, sort by **A to Z**, close and reopen the app | Back returns to all documents; the list layout and the sort are kept |
 | 44 | Airplane mode, open the library, tap a star | The covers still show; the star says starring needs a connection and stays as it was |
+| 45 | Open **Study** after a sync | One row per collection and book with cards to do, and **Notes** for cards made from notes, each with "N to review · M new"; starred books and Notes first; eight rows, the rest under **N more shelves**; the tab says "Study (N)" |
+| 46 | Tap a shelf | A sitting of at most 20 of its cards, the shelf's name at the top; a never-reviewed card is marked **New**; a card rated **Again** comes back once at the end |
+| 47 | Finish the sitting | "Keep going (N left)" while the shelf has more; **Back to Study** shows the shelf's counts lowered, and that shelf first |
+| 48 | The eye button on a shelf; then **N shelves hidden on this phone** > **Show**; close and reopen the app between | The shelf leaves the list and is listed apart; Show brings it back; both are kept across a reopen |
+| 49 | Airplane mode on; study a shelf near the top; tap one far down the list | The first works and the tab says "N reviews not sent to your computer yet"; one far down says, in its own row, that its cards are not on the phone yet |
+| 50 | Airplane mode off, wait 30 seconds; on the computer open Study | The not-sent line clears; the computer shows those cards reviewed, counted on today, as one phone session per sitting |
+| 51 | Airplane mode on; review a card on the phone; on the computer review the same card; airplane mode off | Both reviews are kept; the card's schedule is replayed in the order they were made |
 
 Report each row's result, the text of any unexpected error, and the phone model and OS version.
