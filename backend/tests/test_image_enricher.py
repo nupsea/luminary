@@ -945,34 +945,34 @@ async def test_integration_vision_analysis_real_image(tmp_path: Path) -> None:
 # Context grounding and label transcription
 
 
-def test_merge_labels_folds_into_description() -> None:
-    from app.services.image_enricher import _merge_labels
+def testmerge_labels_folds_into_description() -> None:
+    from app.services.image_enricher import merge_labels
 
     parsed = {
         "description": "Scaled dot-product attention block.",
         "labels": ["MatMul", "Scale", "Mask (opt.)", "SoftMax", " ", 3],
     }
-    merged = _merge_labels(parsed)
+    merged = merge_labels(parsed)
     assert merged.startswith("Scaled dot-product attention block.")
     assert "Visible labels: MatMul, Scale, Mask (opt.), SoftMax, 3." in merged
 
 
-def test_merge_labels_ignores_missing_or_invalid() -> None:
-    from app.services.image_enricher import _merge_labels
+def testmerge_labels_ignores_missing_or_invalid() -> None:
+    from app.services.image_enricher import merge_labels
 
-    assert _merge_labels({"description": "A chart."}) == "A chart."
-    assert _merge_labels({"description": "A chart.", "labels": "Q, K, V"}) == "A chart."
-    assert _merge_labels({"description": "A chart.", "labels": []}) == "A chart."
+    assert merge_labels({"description": "A chart."}) == "A chart."
+    assert merge_labels({"description": "A chart.", "labels": "Q, K, V"}) == "A chart."
+    assert merge_labels({"description": "A chart.", "labels": []}) == "A chart."
 
 
-def test_merge_labels_dedupes_repeated_labels() -> None:
-    from app.services.image_enricher import _merge_labels
+def testmerge_labels_dedupes_repeated_labels() -> None:
+    from app.services.image_enricher import merge_labels
 
     parsed = {
         "description": "An encoder stack.",
         "labels": ["Add & Norm", "Feed Forward", "Add & Norm", "Feed Forward", "Add & Norm"],
     }
-    assert _merge_labels(parsed) == ("An encoder stack. Visible labels: Add & Norm, Feed Forward.")
+    assert merge_labels(parsed) == ("An encoder stack. Visible labels: Add & Norm, Feed Forward.")
 
 
 @pytest.mark.asyncio
