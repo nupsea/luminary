@@ -1,4 +1,4 @@
-"""CLI: validate every JSONL file in evals/golden/ against the retrieval schema.
+"""CLI: validate every JSONL file in evals/golden/ against its schema (retrieval unless named).
 
 Usage::
 
@@ -8,7 +8,10 @@ Usage::
 import sys
 
 from evals.lib.loader import GOLDEN_DIR, GoldenValidationError, load_golden
-from evals.lib.schemas import RetrievalGoldenEntry
+from evals.lib.schemas import FigureGoldenEntry, RetrievalGoldenEntry
+
+# Goldens that are not question rows. Every other file is read as retrieval.
+SCHEMAS = {"figures": FigureGoldenEntry}
 
 
 def main() -> int:
@@ -24,7 +27,7 @@ def main() -> int:
     for path in files:
         dataset = path.stem
         try:
-            rows = load_golden(dataset, RetrievalGoldenEntry)
+            rows = load_golden(dataset, SCHEMAS.get(dataset, RetrievalGoldenEntry))
         except (GoldenValidationError, FileNotFoundError) as exc:
             print(f"FAIL {dataset}: {exc}")
             failures += 1

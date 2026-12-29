@@ -30,9 +30,9 @@ from app.services.flashcard_prompts import (
 )
 from app.services.flashcard_units import (
     MIN_ANSWER_COVERAGE,
-    _content,
     _learnable_words,
     best_unit,
+    content_stems,
     names_not_in,
     split_units,
 )
@@ -222,8 +222,8 @@ def _question_and_answer(raw: str, document_id: str) -> tuple[str, str] | None:
 
 def _answer_coverage(answer: str, shown: str, units: Sequence[str]) -> float:
     """The writer saw a span, so the answer may draw on all of it at the one-sentence floor."""
-    words = _content(answer)
-    span = len(words & _content(shown)) / len(words) if words else 0.0
+    words = content_stems(answer)
+    span = len(words & content_stems(shown)) / len(words) if words else 0.0
     return max(best_unit(answer, list(units))[1], span)
 
 
@@ -234,8 +234,8 @@ MAX_EVIDENCE_RESTATED = 0.8
 
 
 def _evidence_restated(answer: str, evidence: str) -> float:
-    words = _content(evidence)
-    return len(_content(answer) & words) / len(words) if words else 0.0
+    words = content_stems(evidence)
+    return len(content_stems(answer) & words) / len(words) if words else 0.0
 
 
 def _answer_rejection(answer: str, shown: str, evidence: str, units: Sequence[str]) -> str | None:
@@ -365,7 +365,7 @@ async def note_cards(
             if card is None:
                 logger.info("note cards: dropped (%s) for note %r", why, note[:80])
                 continue
-            key = _content(card["question"])
+            key = content_stems(card["question"])
             if key in seen:
                 continue
             seen.append(key)

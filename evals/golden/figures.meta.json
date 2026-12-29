@@ -1,0 +1,8 @@
+{
+  "name": "figures",
+  "generated_at": "2026-12-29T00:00:00+00:00",
+  "generator_model": null,
+  "rows": 16,
+  "row_provenance": "hand",
+  "note": "Expected terms written by reading each figure. labels are text printed in the figure; concepts are what a searcher would type, printed or not. D2L figures are CC BY-SA 4.0 (figures/ATTRIBUTION.md); synthetic ones are drawn by evals/build_figure_golden.py. control-blank must score nothing. Report-only until two runs per model give a distribution (#124)."
+}

@@ -54,6 +54,7 @@ BOOK_SOURCES = {
     "book": "DATA/books/time_machine.txt",
     "book_time_machine": "DATA/books/time_machine.txt",
     "book_alice": "DATA/books/alice_in_wonderland.txt",
+    "book_alice_fr": "DATA/books/alice_fr.txt",
     "book_frankenstein": "DATA/books/frankenstein.txt",
     "odyssey": "DATA/books/the_odyssey.txt",
 }

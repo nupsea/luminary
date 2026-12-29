@@ -3,7 +3,7 @@
 GoldenEntry is the base; family subclasses add eval-kind-specific required fields.
 """
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class GradedHint(BaseModel):
@@ -87,6 +87,37 @@ class FlashcardGoldenEntry(GoldenEntry):
     chunk_id_or_text: str
     expected_card_count: int = 1
     expected_facts: list[str] = []
+
+
+class FigureGoldenEntry(BaseModel):
+    """Figure-reading golden (#124) -- a figure and the terms its caption must carry.
+
+    Not a GoldenEntry: nothing is asked. ``labels`` and ``concepts`` are term
+    groups, each a list of alternatives any one of which counts.
+    """
+
+    id: str
+    file: str
+    types: list[str] = Field(min_length=1)
+    source: str
+    labels: list[list[str]]
+    concepts: list[list[str]] = []
+    control: bool = False
+
+    model_config = {"extra": "forbid"}
+
+    @field_validator("labels", "concepts")
+    @classmethod
+    def _no_blank_terms(cls, groups: list[list[str]]) -> list[list[str]]:
+        if any(not group or any(not term.strip() for term in group) for group in groups):
+            raise ValueError("a term group needs at least one non-blank term")
+        return groups
+
+    @model_validator(mode="after")
+    def _figures_print_terms(self) -> "FigureGoldenEntry":
+        if not self.control and not self.labels:
+            raise ValueError("a figure with no printed terms cannot measure reading")
+        return self
 
 
 class IntentGoldenEntry(GoldenEntry):

@@ -3,7 +3,7 @@
 Covers:
   (a) test_suggestions_book_document: book doc returns suggestions with entity names
   (b) test_suggestions_null_document_id: null document_id returns cross-document suggestions
-  (c) test_suggestions_technical_document: tech doc returns concept/tradeoff suggestions
+  (c) test_suggestions_technical_document: tech doc returns concept suggestions, no tradeoff
   (d) test_suggestions_video_document: video doc returns argument/evidence suggestions
   (e) test_suggestions_empty_library: no documents returns NO pills (empty state guides);
       populated library with no shared entities returns real cross-doc suggestions;
@@ -104,12 +104,13 @@ async def test_suggestions_null_document_id(db_session):
     assert "quantum entanglement" in all_text
 
 
-# (c) Technical document returns concept/tradeoff suggestions
+# (c) Technical document returns concept suggestions
 
 
 @pytest.mark.asyncio
 async def test_suggestions_technical_document(db_session):
-    """Tech doc with CONCEPT and TECHNOLOGY entities returns tradeoff suggestions."""
+    """Tech doc with CONCEPT and TECHNOLOGY entities returns suggestions about them,
+    and none asserting a tradeoff the text may never draw (#66)."""
     doc = _make_doc("doc-tech-1", "System Design Guide", form="reference", domain="technical")
     db_session.add(doc)
     db_session.add(_make_section("doc-tech-1", "Caching Strategies", 1))
@@ -130,6 +131,7 @@ async def test_suggestions_technical_document(db_session):
     assert len(result.suggestions) == 4
     all_text = " ".join(s.text for s in result.suggestions)
     assert "consistency" in all_text or "Redis" in all_text
+    assert "tradeoff" not in all_text.lower()
 
 
 # (d) Video document returns argument/evidence suggestions

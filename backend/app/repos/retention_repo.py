@@ -129,9 +129,7 @@ class RetentionRepo:
             .on_conflict_do_nothing(index_elements=["feature", "section_id"])
         )
 
-    async def count_off(
-        self, feature: str, document_id: str, section_ids: list[str] | None
-    ) -> int:
+    async def count_off(self, feature: str, document_id: str, section_ids: list[str] | None) -> int:
         """Sections of the document drawn off for *feature*, among *section_ids* (None: all)."""
         stmt = select(func.count()).where(
             StudyArmModel.feature == feature,

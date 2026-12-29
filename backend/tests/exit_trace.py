@@ -12,6 +12,11 @@ Python-level way to end a process:
 - `_winapi.TerminateProcess`, under `Popen.kill`/`terminate`, with the target's pid;
 - a subprocess that runs `taskkill`, whose `/T` also ends the target's children.
 
+When this process ends, every running event loop's pending tasks are written too, each with the
+line it is suspended at. The first crash it caught (#697's run, 2026-12-29) was pytest-timeout's
+`os._exit(1)` in an ingestion test's teardown: the main thread sat in `asyncio.Runner.close`,
+waiting for a cancelled task that never finished, and no thread stack says which task that is.
+
 Each process writes its pid, its parent's (a venv's `python.exe` is a launcher, so a worker is
 two processes) and its xdist worker id first, and "python exit" from `atexit` when Python ends
 normally. A dead worker whose log has neither an ending of its own nor a kill aimed at its pid in
@@ -20,7 +25,10 @@ another log was ended by native code, which is where to look next.
 
 from __future__ import annotations
 
+import asyncio
 import atexit
+import gc
+import io
 import os
 import signal
 import subprocess
@@ -55,10 +63,42 @@ def _stacks(all_threads: bool) -> str:
     return "".join(out)
 
 
+def _tasks() -> str:
+    """Each running loop's unfinished tasks, read from whichever thread is ending the process."""
+    out = []
+    loops = [o for o in gc.get_objects() if isinstance(o, asyncio.AbstractEventLoop)]
+    for loop in loops:
+        if not loop.is_running():
+            continue
+        try:
+            tasks = asyncio.all_tasks(loop)
+        except RuntimeError:  # the set changed under us; one retry, then report without it
+            try:
+                tasks = asyncio.all_tasks(loop)
+            except RuntimeError:
+                out.append(f"  -- loop {loop!r}: its tasks changed while being read\n")
+                continue
+        out.append(f"  -- loop {loop!r}: {len(tasks)} unfinished tasks\n")
+        for task in tasks:
+            stack = io.StringIO()
+            task.print_stack(file=stack)
+            waiting = getattr(task, "_fut_waiter", None)  # what the task awaits, if a future
+            out.append(f"  -- task {task.get_name()} cancelling={task.cancelling()}")
+            out.append(f" awaiting={waiting!r}\n" if waiting is not None else "\n")
+            out.extend("    " + line + "\n" for line in stack.getvalue().splitlines())
+    return "".join(out)
+
+
 def record(event: str, detail: str, *, ends_this_process: bool) -> None:
     test = os.environ.get("PYTEST_CURRENT_TEST", "-")
     head = f"EVENT {time.strftime('%H:%M:%S')} {event} {detail} pid={os.getpid()} test={test}\n"
-    _write(head + _stacks(all_threads=ends_this_process))
+    body = _stacks(all_threads=ends_this_process)
+    if ends_this_process:
+        try:
+            body += _tasks()
+        except Exception as exc:  # noqa: BLE001 - the thread stacks are written regardless
+            body += f"  -- tasks unreadable: {exc!r}\n"
+    _write(head + body)
 
 
 def _target_pid(handle: object) -> object:
