@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **A card whose answer only says its question back is refused**, such as "It was a deduction of the greatest importance" for a question about that deduction's importance (#330).
+- **A document no longer gets template questions when the model leaves the quotes off its questions.** Writing `"question": Why does Iceberg belong early?"`, every question in the reply at once, made the whole reply unreadable, and the document showed unchecked questions such as "What role does data team play in this domain?" instead. It happened for 4 of the 22 documents asked so far in #66's runs. Such a reply is now repaired before it is read (#66).
 
 ## [0.22.7] - 2026-12-28
 
