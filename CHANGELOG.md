@@ -6,6 +6,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **On the phone, a document's Contents and text-size panels open where you are reading.** They opened at the top of the document, so a reader any way into it saw nothing happen when tapping either button. Both now open in the bar at the top of the screen, and the Contents open at the section being read, marked.
+- **On the phone, picking a section from a document's Contents shows that section.** Images loading above it pushed it down the page after the jump, and on a short section the reader could end up back at the start of the book. A section reached from the Contents, a saved place or a note now stays in view until you move the page yourself.
+- **On the phone, a new text size keeps your place in a document** rather than leaving you wherever the reflowed text puts the page.
+
 ## [0.22.8] - 2026-12-28
 
 Practice cards and suggested questions held to what the text says: the Practice panel writes its cards from the ideas a passage teaches, as chapter cards do, a card that only says its question back is refused, and a suggested question is offered only when Ask can answer it.

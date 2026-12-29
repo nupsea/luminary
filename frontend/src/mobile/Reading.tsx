@@ -1,5 +1,5 @@
 import { ArrowLeft, ListTree, SquarePen, Type } from "lucide-react"
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import { sectionTitle } from "@/components/reader/sectionTitle"
 import { Button, IconButton } from "@/components/ui/button"
@@ -14,7 +14,7 @@ import { useHeldImages } from "./heldImages"
 import { LibraryShelf } from "./LibraryShelf"
 import { type Attachment, HeldNotes, NotesList } from "./Notes"
 import { heldElsewhere, type PhoneNote } from "./outbox"
-import { type Place, placeOf } from "./place"
+import { type Place, placeOnScreen } from "./place"
 import { type Goto, SectionFlow } from "./SectionFlow"
 import type { Pairing } from "./server"
 import { isRevoked, isUnreachable, saveDocumentImages, saveDocumentText, sectionsOf } from "./sync"
@@ -190,15 +190,6 @@ type ReaderState =
   | { kind: "ready"; content: CachedContent; note?: string }
   | { kind: "missing"; message: string }
 
-/** The section being read, where a new note is attached. */
-function sectionOnScreen(root: HTMLElement | null): string | null {
-  const boxes = [...(root?.querySelectorAll<HTMLElement>("[data-section-id]") ?? [])].map((el) => {
-    const rect = el.getBoundingClientRect()
-    return { id: el.dataset.sectionId!, top: rect.top, height: rect.height }
-  })
-  return placeOf(boxes)?.sectionId ?? null
-}
-
 function Reader({
   cache,
   doc,
@@ -224,6 +215,8 @@ function Reader({
   const [start, setStart] = useState<Goto | null>()
   const [jump, setJump] = useState<Goto | null>(null)
   const [panel, setPanel] = useState<"contents" | "type" | null>(null)
+  // The section being read when the contents opened, marked in them.
+  const [readingAt, setReadingAt] = useState<string | null>(null)
   const [imagesSaved, setImagesSaved] = useState(0)
   // Only what is drawn is read from the phone's storage: a book's figures can be 75 MB.
   const [drawnImages, setDrawnImages] = useState<string[]>([])
@@ -280,46 +273,64 @@ function Reader({
   const savePlace = useCallback((place: Place) => void cache.putPlace(doc.id, place), [cache, doc.id])
   const sections = state.kind === "ready" ? sectionsOf(state.content) : []
 
+  function show(place: Place) {
+    setJump((j) => ({ place, n: (j?.n ?? 0) + 1 }))
+  }
   function goTo(sectionId: string) {
     setPanel(null)
-    setJump((j) => ({ place: { sectionId, fraction: 0 }, n: (j?.n ?? 0) + 1 }))
+    show({ sectionId, fraction: 0 })
+  }
+  // A new text size reflows every section: the place read before it is shown again after.
+  function keepPlace() {
+    const place = placeOnScreen(textRef.current)
+    if (place) show(place)
+  }
+  function toggleContents() {
+    if (panel !== "contents") setReadingAt(placeOnScreen(textRef.current)?.sectionId ?? null)
+    setPanel((p) => (p === "contents" ? null : "contents"))
   }
 
   return (
     <article className="flex flex-col gap-4">
-      <header className="lum-safe-sticky -mx-6 flex items-center gap-2 border-b border-hairline bg-canvas px-6 pb-2">
-        <IconButton label="Back to the library" {...TOUCH} onClick={onBack}>
-          <ArrowLeft />
-        </IconButton>
-        <h2 className="min-w-0 flex-1 truncate text-body font-semibold text-ink-1">{doc.title}</h2>
-        <IconButton
-          label="Text size and page"
-          {...TOUCH}
-          aria-expanded={panel === "type"}
-          onClick={() => setPanel((p) => (p === "type" ? null : "type"))}
-        >
-          <Type />
-        </IconButton>
-        {sections.length > 1 && (
-          <IconButton
-            label="Contents"
-            {...TOUCH}
-            aria-expanded={panel === "contents"}
-            onClick={() => setPanel((p) => (p === "contents" ? null : "contents"))}
-          >
-            <ListTree />
+      {/* The panels open inside the bar that stays on screen: drawn above the text, they opened
+          at the top of the document, out of sight to a reader deep in it. */}
+      <header className="lum-safe-sticky -mx-6 flex flex-col border-b border-hairline bg-canvas px-6 pb-2">
+        <div className="flex items-center gap-2">
+          <IconButton label="Back to the library" {...TOUCH} onClick={onBack}>
+            <ArrowLeft />
           </IconButton>
-        )}
-        <IconButton
-          label="New note on this section"
-          {...TOUCH}
-          onClick={() => onNote(null, { documentId: doc.id, sectionId: sectionOnScreen(textRef.current) })}
-        >
-          <SquarePen />
-        </IconButton>
+          <h2 className="min-w-0 flex-1 truncate text-body font-semibold text-ink-1">{doc.title}</h2>
+          <IconButton
+            label="Text size and page"
+            {...TOUCH}
+            aria-expanded={panel === "type"}
+            onClick={() => setPanel((p) => (p === "type" ? null : "type"))}
+          >
+            <Type />
+          </IconButton>
+          {sections.length > 1 && (
+            <IconButton
+              label="Contents"
+              {...TOUCH}
+              aria-expanded={panel === "contents"}
+              onClick={toggleContents}
+            >
+              <ListTree />
+            </IconButton>
+          )}
+          <IconButton
+            label="New note on this section"
+            {...TOUCH}
+            onClick={() =>
+              onNote(null, { documentId: doc.id, sectionId: placeOnScreen(textRef.current)?.sectionId ?? null })
+            }
+          >
+            <SquarePen />
+          </IconButton>
+        </div>
+        {panel === "contents" && <Contents sections={sections} current={readingAt} onPick={goTo} />}
+        {panel === "type" && <TypeSettings onBeforeChange={keepPlace} />}
       </header>
-      {panel === "contents" && <Contents sections={sections} onPick={goTo} />}
-      {panel === "type" && <TypeSettings />}
       {notes.length > 0 && (
         <details className="text-ui text-ink-2">
           <summary>
@@ -348,18 +359,38 @@ function Reader({
   )
 }
 
-/** The document's sections by title, to jump to one; works offline from the saved text. */
-function Contents({ sections, onPick }: { sections: SectionText[]; onPick: (sectionId: string) => void }) {
+/**
+ * The document's sections by title, to jump to one; works offline from the saved text. It opens
+ * at the section being read, marked, so a long book's list does not start from its first page.
+ */
+function Contents({
+  sections,
+  current,
+  onPick,
+}: {
+  sections: SectionText[]
+  current: string | null
+  onPick: (sectionId: string) => void
+}) {
+  const list = useRef<HTMLElement>(null)
+  // Only the list scrolls: scrollIntoView would move the page under the bar as well. Once, at
+  // opening: the list does not follow the page while it is open.
+  useLayoutEffect(() => {
+    const nav = list.current
+    const item = nav?.querySelector<HTMLElement>('[aria-current="location"]')
+    if (nav && item) nav.scrollTop = item.offsetTop - (nav.clientHeight - item.offsetHeight) / 2
+  }, [])
   return (
-    <nav aria-label="Contents" className="max-h-[60vh] overflow-y-auto border-y border-hairline">
+    <nav ref={list} aria-label="Contents" className="relative mt-2 max-h-[60vh] overflow-y-auto border-t border-hairline">
       <ul className="flex flex-col py-1">
         {sections.map((section) => (
           <li key={section.section_id}>
             <Button
               variant="ghost"
+              aria-current={section.section_id === current ? "location" : undefined}
               onClick={() => onPick(section.section_id)}
               style={{ paddingLeft: `${Math.max(0, section.level - 1) * 12}px` }}
-              className="h-auto w-full justify-start whitespace-normal rounded-none py-2 text-left text-ui text-ink-1"
+              className="h-auto w-full justify-start whitespace-normal rounded-none py-2 text-left text-ui text-ink-1 aria-[current=location]:bg-sunken aria-[current=location]:font-semibold"
             >
               {sectionTitle(section)}
             </Button>

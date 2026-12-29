@@ -15,8 +15,11 @@ const PAGE_OPTIONS: { value: Page; label: string }[] = [
   { value: "dark", label: "Dark" },
 ]
 
-/** Text size and page colour, kept on this phone for every document and note. */
-export function TypeSettings() {
+/**
+ * Text size and page colour, kept on this phone for every document and note. *onBeforeChange*
+ * runs before a new size reflows the text, so a reader can note the place to keep.
+ */
+export function TypeSettings({ onBeforeChange }: { onBeforeChange?: () => void } = {}) {
   const [prefs, update] = useReadingPrefs()
   return (
     <section aria-label="Text size and page" className="flex flex-col gap-3 border-y border-hairline py-3">
@@ -26,7 +29,10 @@ export function TypeSettings() {
           label="Text size"
           value={prefs.size}
           options={SIZE_OPTIONS}
-          onChange={(size) => update({ size })}
+          onChange={(size) => {
+            onBeforeChange?.()
+            update({ size })
+          }}
         />
       </div>
       <div className="flex items-center justify-between gap-3">

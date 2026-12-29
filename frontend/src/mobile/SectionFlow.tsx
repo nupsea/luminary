@@ -6,7 +6,7 @@ import { type DocumentFigure, figurePath, figuresBySection } from "@/lib/section
 
 import type { SectionText } from "./cache"
 import { imagePathsIn, withLocalImages } from "./images"
-import { CHUNK, type Place, placeOf, scrollFor, windowAt } from "./place"
+import { CHUNK, type Place, placeOnScreen, scrollFor, windowAt } from "./place"
 
 /** Draw more before the reader reaches the end of what is drawn. */
 const AHEAD = "1200px 0px"
@@ -63,8 +63,12 @@ export function SectionFlow({
   const [seen, setSeen] = useState(goto)
   const reached = useRef<Goto | null>(null)
   const anchor = useRef<{ id: string; top: number } | null>(null)
+  // The place a goto reached, kept on the reading line until the reader moves the page: the
+  // text around it is still growing then, as images load and sections are drawn above it.
+  const held = useRef<Place | null>(null)
 
-  const element = (id: string) => root.current?.querySelector<HTMLElement>(`[data-section-id="${CSS.escape(id)}"]`)
+  const element = (id: string) => sectionIn(root.current, id)
+  const align = (place: Place) => alignTo(root.current, place)
 
   // A new goto draws the window around its section when it is not drawn yet.
   if (goto !== seen) {
@@ -74,20 +78,43 @@ export function SectionFlow({
   }
 
   useLayoutEffect(() => {
-    const el = seen && reached.current !== seen && element(seen.place.sectionId)
-    if (seen && el) {
+    if (seen && reached.current !== seen && align(seen.place)) {
       reached.current = seen
+      held.current = seen.place
       anchor.current = null
-      window.scrollTo(0, window.scrollY + scrollFor(el.getBoundingClientRect(), seen.place.fraction))
       return
     }
-    const held = anchor.current
-    const moved = held && element(held.id)
-    if (held && moved) {
+    if (held.current) {
       anchor.current = null
-      window.scrollBy(0, moved.getBoundingClientRect().top - held.top)
+      align(held.current)
+      return
+    }
+    const kept = anchor.current
+    const moved = kept && element(kept.id)
+    if (kept && moved) {
+      anchor.current = null
+      window.scrollBy(0, moved.getBoundingClientRect().top - kept.top)
     }
   })
+
+  // An image above the place that loads after the jump would push the place down the page.
+  useEffect(() => {
+    const box = root.current
+    if (!box) return
+    const observer = new ResizeObserver(() => {
+      if (held.current) alignTo(box, held.current)
+    })
+    observer.observe(box)
+    const release = () => {
+      held.current = null
+    }
+    const input = ["touchstart", "wheel", "keydown", "mousedown"] as const
+    for (const kind of input) window.addEventListener(kind, release, { passive: true })
+    return () => {
+      observer.disconnect()
+      for (const kind of input) window.removeEventListener(kind, release)
+    }
+  }, [])
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -118,11 +145,7 @@ export function SectionFlow({
     const settle = () => {
       clearTimeout(timer)
       timer = setTimeout(() => {
-        const boxes = [...(root.current?.querySelectorAll<HTMLElement>("[data-section-id]") ?? [])].map((el) => {
-          const rect = el.getBoundingClientRect()
-          return { id: el.dataset.sectionId!, top: rect.top, height: rect.height }
-        })
-        const place = placeOf(boxes)
+        const place = placeOnScreen(root.current)
         if (place) onPlace(place)
       }, SETTLE_MS)
     }
@@ -152,6 +175,17 @@ export function SectionFlow({
       <div ref={bottom} aria-hidden />
     </div>
   )
+}
+
+function sectionIn(root: HTMLElement | null, id: string): HTMLElement | null | undefined {
+  return root?.querySelector<HTMLElement>(`[data-section-id="${CSS.escape(id)}"]`)
+}
+
+/** Scrolls *place* to the reading line; false when its section is not drawn. */
+function alignTo(root: HTMLElement | null, place: Place): boolean {
+  const el = sectionIn(root, place.sectionId)
+  if (el) window.scrollTo(0, window.scrollY + scrollFor(el.getBoundingClientRect(), place.fraction))
+  return !!el
 }
 
 /**
