@@ -396,19 +396,36 @@ class DocumentRepo:
         )
         return result.scalar_one_or_none()
 
-    async def chunks_for_document(
-        self,
-        document_id: str,
-        *,
-        by_section: bool = False,
-    ) -> Sequence[ChunkModel]:
-        stmt = select(ChunkModel).where(ChunkModel.document_id == document_id)
-        if by_section:
-            stmt = stmt.order_by(ChunkModel.section_id, ChunkModel.chunk_index)
-        else:
-            stmt = stmt.order_by(ChunkModel.chunk_index)
-        result = await self.session.execute(stmt)
+    async def chunks_for_document(self, document_id: str) -> Sequence[ChunkModel]:
+        result = await self.session.execute(
+            select(ChunkModel)
+            .where(ChunkModel.document_id == document_id)
+            .order_by(ChunkModel.chunk_index)
+        )
         return result.scalars().all()
+
+    async def chunk_texts_by_section(
+        self, document_id: str, section_ids: Sequence[str | None]
+    ) -> dict[str | None, list[str]]:
+        """{section_id: its chunks' texts in order}, for these sections only.
+
+        A reader's window asks for its own sections' chunks, not the document's: on a
+        13,000-chunk manual the whole table is ~100 ms a call, the window's ~10 ms.
+        `None` asks for the chunks no section claims.
+        """
+        named = [s for s in section_ids if s is not None]
+        which = ChunkModel.section_id.in_(named)
+        if None in section_ids:
+            which = or_(which, ChunkModel.section_id.is_(None))
+        result = await self.session.execute(
+            select(ChunkModel.section_id, ChunkModel.text)
+            .where(ChunkModel.document_id == document_id, which)
+            .order_by(ChunkModel.chunk_index)
+        )
+        texts: dict[str | None, list[str]] = {}
+        for section_id, chunk_text in result.all():
+            texts.setdefault(section_id, []).append(chunk_text)
+        return texts
 
     async def section_extents(self, document_id: str) -> dict[str, tuple[int, int, int, int]]:
         """{section_id: (first chunk_index, characters, first page, last page)} from its chunks.
