@@ -197,8 +197,56 @@ async def _load_image_contexts(document_id: str, images: list) -> dict[str, str]
     return contexts
 
 
-def _merge_labels(parsed: dict) -> str:
-    """Fold the transcribed labels into the stored description so FTS search
+def figure_png_b64(image_path: Path) -> str:
+    """The figure as the vision model sees it: at most 1024px a side, as base64 PNG."""
+    img = _PILImage.open(image_path, formats=DOCUMENT_IMAGE_FORMATS)
+    if max(img.size) > 1024:
+        img.thumbnail((1024, 1024))
+    buf = BytesIO()
+    img.save(buf, format="PNG")
+    return base64.b64encode(buf.getvalue()).decode()
+
+
+def vision_messages(png_b64: str, context: str = "") -> list[dict]:
+    """The one user message that asks the vision model to read a figure."""
+    prompt = (_CONTEXT_TMPL.format(context=context) if context else "") + _vision_prompt()
+    return [
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": prompt},
+                {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{png_b64}"}},
+            ],
+        }
+    ]
+
+
+def parse_vision_reply(raw: str) -> dict:
+    """The model's reply as {image_type, labels, description}, salvaged when truncated.
+
+    A reply that is no JSON at all becomes the description; JSON that cannot be read
+    becomes {} rather than storing half an object as prose.
+    """
+    parsed = parse_llm_json_object(raw)
+    if parsed is not None:
+        return parsed
+
+    # Truncated mid-object: keep what the model committed to.
+    salvaged = salvage_llm_json_object(raw)
+    if salvaged is not None:
+        logger.warning("vision reply truncated; salvaged keys=%s", sorted(salvaged))
+        return salvaged
+
+    if raw.lstrip().startswith(("{", "[", "```")):
+        logger.warning("vision reply is unparseable JSON; no description recovered")
+        return {}
+
+    logger.warning("vision reply is not JSON; using the raw text as the description")
+    return {"image_type": "other", "description": raw}
+
+
+def merge_labels(parsed: dict) -> str:
+    """The description as stored: the transcribed labels folded in, so FTS search
     and diagram extraction see the labels the model actually read."""
     description = str(parsed.get("description") or "")
     labels = parsed.get("labels")
@@ -216,10 +264,35 @@ def _merge_labels(parsed: dict) -> str:
     return description
 
 
-async def _call_vision_llm(image_path: Path, settings: object, context: str = "") -> dict:
-    """Call the vision LLM and return parsed JSON response.
+async def read_figure(messages: list[dict], model: str, settings: object, timeout_s: float) -> str:
+    """One model's raw reply to a figure, through the product's LLM service.
 
-    Falls back to {"image_type": "other", "description": raw_text, ...} if JSON parse fails.
+    The figure eval calls this too, so what it measures is the request the
+    product sends. JSON mode because a model transcribing code writes the
+    docstring as a Python string, which is not JSON: without it the description
+    of a code screenshot was dropped for three of four models (#124).
+    """
+    local = model.startswith("ollama/")
+    return (
+        await get_llm_service().complete(
+            messages=messages,
+            model=model,
+            background=True,
+            temperature=0.0,
+            timeout=timeout_s,
+            # OLLAMA_URL overrides LiteLLM's localhost default (Docker host routing).
+            api_base=settings.OLLAMA_URL if local else None,  # type: ignore[attr-defined]
+            response_format={"type": "json_object"},
+            # Meant to release the vision model soon after the last figure. It has
+            # no effect on the ollama/ route, which files it under options (#705).
+            extra={"keep_alive": settings.VISION_KEEP_ALIVE} if local else None,  # type: ignore[attr-defined]
+        )
+    ).strip()
+
+
+async def _call_vision_llm(image_path: Path, settings: object, context: str = "") -> dict:
+    """Read a figure with the vision model, falling back to the other route, and parse it.
+
     Raises LLMUnavailableError if no model is reachable.
     """
     # The vision role, then the background route -- never "chat". In hybrid the
@@ -239,14 +312,7 @@ async def _call_vision_llm(image_path: Path, settings: object, context: str = ""
     elif not default_model.startswith("ollama/"):
         models_to_try.append(default_model)
 
-    # Resize large images to reduce inference time and avoid timeouts.
-
-    img = _PILImage.open(image_path, formats=DOCUMENT_IMAGE_FORMATS)
-    if max(img.size) > 1024:
-        img.thumbnail((1024, 1024))
-    buf = BytesIO()
-    img.save(buf, format="PNG")
-    b64 = base64.b64encode(buf.getvalue()).decode()
+    messages = vision_messages(figure_png_b64(image_path), context)
 
     # I-37: the host measured itself at start-up. A figure that takes ~300s to
     # read on this machine must not be abandoned at a 300s ceiling.
@@ -262,44 +328,7 @@ async def _call_vision_llm(image_path: Path, settings: object, context: str = ""
     raw = ""
     for model in models_to_try:
         try:
-            api_base: str | None = None
-            if model.startswith("ollama/"):
-                # OLLAMA_URL overrides LiteLLM's localhost default (Docker host routing).
-                api_base = settings.OLLAMA_URL  # type: ignore[attr-defined]
-            raw = (
-                await get_llm_service().complete(
-                    messages=[
-                        {
-                            "role": "user",
-                            "content": [
-                                {
-                                    "type": "text",
-                                    "text": (
-                                        _CONTEXT_TMPL.format(context=context) if context else ""
-                                    )
-                                    + _vision_prompt(),
-                                },
-                                {
-                                    "type": "image_url",
-                                    "image_url": {"url": f"data:image/png;base64,{b64}"},
-                                },
-                            ],
-                        }
-                    ],
-                    model=model,
-                    background=True,
-                    temperature=0.0,
-                    timeout=timeout_s,
-                    api_base=api_base,
-                    # Release the largest resident model soon after the last
-                    # figure instead of holding it for OLLAMA_KEEP_ALIVE.
-                    extra=(
-                        {"keep_alive": settings.VISION_KEEP_ALIVE}
-                        if model.startswith("ollama/")
-                        else None
-                    ),
-                )
-            ).strip()
+            raw = await read_figure(messages, model, settings, timeout_s)
             if model != vision_model:
                 logger.info(
                     "_call_vision_llm: VISION_MODEL (%s) unreachable; used fallback model %s",
@@ -315,26 +344,7 @@ async def _call_vision_llm(image_path: Path, settings: object, context: str = ""
         assert last_exc is not None  # noqa: S101
         raise last_exc
 
-    parsed = parse_llm_json_object(raw)
-    if parsed is not None:
-        return parsed
-
-    # Truncated mid-object: keep what the model committed to. The fallthrough
-    # below would otherwise store the half-written JSON as the description.
-    salvaged = salvage_llm_json_object(raw)
-    if salvaged is not None:
-        logger.warning("_call_vision_llm: response truncated; salvaged keys=%s", sorted(salvaged))
-        return salvaged
-
-    if raw.lstrip().startswith(("{", "[", "```")):
-        logger.warning("_call_vision_llm: unparseable JSON response, no description recovered")
-        return {}
-
-    logger.warning("_call_vision_llm: JSON parse failed, using raw text as description")
-    return {
-        "image_type": "other",
-        "description": raw,
-    }
+    return parse_vision_reply(raw)
 
 
 class ImageEnricherService:
@@ -391,7 +401,7 @@ class ImageEnricherService:
                         )
                         consecutive_timeouts = 0
                         image_type = parsed.get("image_type") or "other"
-                        description = _merge_labels(parsed) or ""
+                        description = merge_labels(parsed) or ""
                         if not description.strip():
                             # Leaving description null keeps the image in the
                             # un-described set, so the next image_analyze job

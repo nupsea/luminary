@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`make eval-figures` measures how well each vision model reads figures**, on 15 figures (11 from Dive into Deep Learning, 4 drawn charts, a table and a code screenshot) and a blank control, through the request the app sends. The default, qwen3.5:4b, read as well as any candidate at the smallest footprint, so it stays; the numbers are in `docs/eval-coverage.md` (#124).
+
 ### Fixed
 - **On the phone, a document's Contents and text-size panels open where you are reading.** They opened at the top of the document, so a reader any way into it saw nothing happen when tapping either button. Both now open in the bar at the top of the screen, and the Contents open at the section being read, marked.
 - **On the phone, picking a section from a document's Contents shows that section.** Images loading above it pushed it down the page after the jump, and on a short section the reader could end up back at the start of the book. A section reached from the Contents, a saved place or a note now stays in view until you move the page yourself.
@@ -13,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A question asked right after an import keeps its words.** Search corrects a query word the library does not contain to the nearest one it does, and it read the library's words from a copy kept ten minutes. For ten minutes after an import, a question about the new book had that book's own words corrected into other books' ("before dawn" became "before down", "pork-butcher" became "work-butcher"). The words are now read again whenever the library's passages change (#444).
 - **An accented word is no longer corrected in pieces.** The same correction read only unaccented letters, so "incontrôlable" was cut into "incontr" and "lable", and "lable" became "table". It now reads whole words in any script, and leaves alone a word in a script other than Latin (#444).
 - **A technical document no longer suggests "Explain the tradeoff between A and B".** The template paired the document's two most frequent entities and asserted a tradeoff the text rarely draws, such as "between ready and good". Ask answered it "not in the text" 8 of 18 times in #66's first run, 50 documents on the code before and after #694; the other template questions, 0 of 82. The remaining templates move up, so a document still gets four (#66).
+- **A code screenshot keeps its description.** A vision model transcribing code wrote the docstring as a Python string, which is not JSON, and the description was dropped; three of four models did this on the eval's code screenshot. The figure request now asks the model for JSON, which keeps the reply readable (#124).
 
 ### Security
 - **lxml-html-clean 0.4.9 and lxml 6.2.1.** Earlier notes held lxml-html-clean back for justext; 0.4.9 installs beside justext 3 and every HTML import test passes on it (#670).
