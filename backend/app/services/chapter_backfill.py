@@ -28,7 +28,6 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import psutil
 
-from app.config import get_settings
 from app.database import get_session_factory
 from app.library import current_library, use_library
 from app.repos.document_repo import DocumentRepo
@@ -42,6 +41,7 @@ from app.services.chapter_cards import (
 )
 from app.services.chapters import Chapter, chapters_for_document
 from app.services.llm_admission import unattended
+from app.services.ollama_api import keep_loaded_for, loaded_models
 
 logger = logging.getLogger(__name__)
 
@@ -110,19 +110,11 @@ def _local_model():  # type: ignore[no-untyped-def]
     return choice if choice.is_local else None
 
 
-async def _ollama(path: str, payload: dict | None = None) -> dict:
-    url = f"{get_settings().OLLAMA_URL}{path}"
-    async with httpx.AsyncClient(timeout=10.0) as client:
-        resp = await (client.post(url, json=payload) if payload else client.get(url))
-        return resp.json()
-
-
 async def _resident(name: str) -> bool:
     try:
-        loaded = {m.get("name") for m in (await _ollama("/api/ps")).get("models") or []}
+        return name in await loaded_models()
     except (httpx.HTTPError, ValueError):
         return False
-    return bool(loaded & {name, f"{name}:latest"})
 
 
 async def _model_fits() -> str | None:
@@ -139,7 +131,7 @@ async def _model_fits() -> str | None:
 async def _unload(model: str) -> None:
     """Free a model the backfill loaded; the server would otherwise hold it for its keep-alive."""
     try:
-        await _ollama("/api/generate", {"model": model, "keep_alive": 0})
+        await keep_loaded_for(model, 0)
     except (httpx.HTTPError, ValueError):
         logger.info("chapter backfill could not unload %s", model)
 

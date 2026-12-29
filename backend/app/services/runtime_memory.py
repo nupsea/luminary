@@ -30,6 +30,7 @@ import httpx
 import psutil
 
 from app.config import get_settings
+from app.services.ollama_api import ollama
 
 logger = logging.getLogger(__name__)
 
@@ -244,14 +245,6 @@ def _resident_bytes(port: int) -> tuple[int | None, int]:
     return server.pid, total
 
 
-async def _ollama(path: str, payload: dict | None = None) -> dict:
-    url = f"{get_settings().OLLAMA_URL}{path}"
-    async with httpx.AsyncClient(timeout=10.0) as client:
-        resp = await (client.post(url, json=payload) if payload else client.get(url))
-        resp.raise_for_status()
-        return resp.json()
-
-
 async def trim_if_ballooned() -> bool:
     """Unload the local models when their runner holds far more than they weigh.
 
@@ -271,13 +264,13 @@ async def trim_if_ballooned() -> bool:
         pid, resident = await asyncio.to_thread(_resident_bytes, port)
         if not resident:
             return False
-        loaded = (await _ollama("/api/ps")).get("models") or []
+        loaded = (await ollama("/api/ps")).get("models") or []
         excess = resident - sum(int(m.get("size") or 0) for m in loaded)
         if excess < EXCESS_LIMIT_BYTES:
             return False
         _ballooned_pid = pid
         for model in loaded:
-            await _ollama("/api/generate", {"model": model.get("name"), "keep_alive": 0})
+            await ollama("/api/generate", {"model": model.get("name"), "keep_alive": 0})
     except (httpx.HTTPError, ValueError, psutil.Error) as exc:
         logger.info("prompt-cache check skipped: %s", exc)
         return False
