@@ -597,7 +597,8 @@ eval-ingest:
 		$(if $(ALL),--all-documents,)
 
 # Every document kind under DATA. `thoughts` is deliberately absent: 4 rows over a
-# 7-chunk document scores 1.000 by construction, so it is measured, not gated.
+# 7-chunk document scores 1.000 by construction, so it is measured, not gated. The
+# follow-up arms run last and are recorded, not gated (#440).
 eval:
 	@echo "Running retrieval quality evals (backend must be running on :7820)..."
 	cd evals && UV_CACHE_DIR=$(CURDIR)/.uv-cache uv run --no-sync python run_eval.py --dataset book --backend-url $(BACKEND_URL) --assert-thresholds
@@ -605,6 +606,7 @@ eval:
 	cd evals && UV_CACHE_DIR=$(CURDIR)/.uv-cache uv run --no-sync python run_eval.py --dataset legal --backend-url $(BACKEND_URL) --assert-thresholds
 	cd evals && UV_CACHE_DIR=$(CURDIR)/.uv-cache uv run --no-sync python run_eval.py --dataset play --backend-url $(BACKEND_URL) --assert-thresholds
 	cd evals && UV_CACHE_DIR=$(CURDIR)/.uv-cache uv run --no-sync python run_eval.py --dataset study --backend-url $(BACKEND_URL) --assert-thresholds
+	cd evals && UV_CACHE_DIR=$(CURDIR)/.uv-cache uv run --no-sync python run_followup_eval.py --backend-url $(BACKEND_URL)
 
 # Generation quality on the shipped answering path: faithfulness (HHEM), answer
 # relevance, citation support, answer rate and citation coverage -- all asserted.
@@ -661,11 +663,12 @@ eval-false-premise:
 	@echo "False-premise eval: questions whose document contradicts their premise (#158)..."
 	cd evals && UV_CACHE_DIR=$(CURDIR)/.uv-cache uv run --no-sync python run_false_premise_eval.py --backend-url $(BACKEND_URL) --model $(FALSE_PREMISE_MODEL) --assert-thresholds
 
-# Follow-up questions (#322): retrieval as typed, with the previous turn, and as a hand
-# rewrite. Baseline only. CHAT=1 replays each conversation through /qa (~90 calls, slow).
+# Follow-up questions (#322, #440): retrieval as typed, with the previous turn, and as a
+# hand rewrite. Baseline only. CHAT=1 replays each conversation through /qa (~180 calls,
+# slow); JUDGE=<model> with it also judges whether each shown citation supports the answer.
 eval-followups:
 	@echo "Follow-up retrieval eval (#322)..."
-	cd evals && UV_CACHE_DIR=$(CURDIR)/.uv-cache uv run --no-sync python run_followup_eval.py --backend-url $(BACKEND_URL) $(if $(CHAT),--chat --model $(FALSE_PREMISE_MODEL),)
+	cd evals && UV_CACHE_DIR=$(CURDIR)/.uv-cache uv run --no-sync python run_followup_eval.py --backend-url $(BACKEND_URL) $(if $(CHAT),--chat --model $(FALSE_PREMISE_MODEL) $(if $(JUDGE),--judge-model $(JUDGE),),)
 
 eval-refusal:
 	@echo "Refusal eval: questions with no answer in the document (asserted floor is a collapse detector)..."

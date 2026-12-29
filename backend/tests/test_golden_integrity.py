@@ -235,6 +235,8 @@ _STANDALONE_RESOLUTIONS = {
     "sb-i2": {"parameter"},
     "sb-k2": {"sarsa"},
     "sb-n2": {"were"},
+    "tm-g1": {"machine"},
+    "tm-g2": {"machine"},
 }
 
 _STOPWORDS = frozenset(

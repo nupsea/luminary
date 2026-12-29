@@ -23,7 +23,7 @@ whatever retrieval returned.
 | Flashcards | `make eval-flashcards` — generation rate, repairs, factuality/atomicity/clarity, on the dev library (its rows name dev document ids). `make eval-cards-full`: the same on a fresh library, plus the grounding states of the cards ingestion wrote (report-only) | `golden/flashcards.jsonl`, 35 rows over 5 content types; `golden/flashcards_corpus.jsonl`, 30 rows over the 5 retrieval documents | yes |
 | Corpus routing | `make eval-routing` — route@1, route@5, unscoped HR@5 | book, paper, legal, play, study | baseline only, no floor |
 | Chat-graph routing | `make eval-chat-routing` — generation quality (citation support/coverage) through `/qa`, not `/search` | `golden/retrieval_and_memory_tutorial.jsonl`, 45 rows, one document | report-only, see below |
-| Follow-up retrieval | `make eval-followups` — HR@5/MRR of a follow-up as typed, with the previous turn prepended, and as a hand rewrite; `CHAT=1` adds the live `/qa` path | `golden/followups.jsonl`, 60 rows over d2l and the Sutton & Barto PDF | baseline only, see below |
+| Follow-up retrieval | `make eval-followups` — HR@5/MRR of a follow-up as typed, with the previous turn prepended, and as a hand rewrite; `CHAT=1` adds the live `/qa` path | `golden/followups.jsonl`, 90 rows over d2l, the Sutton & Barto PDF and The Time Machine | baseline only, see below |
 | Refusal / honest decline | `make eval-refusal` — honest_rate (decline or clearly-labelled general knowledge vs. presenting a guess as sourced) | `golden/retrieval_and_memory_tutorial_unanswerable.jsonl`, 12 rows | yes, floor 0.70 (collapse detector) |
 | False premise | `make eval-false-premise` — correction_rate (the answer states what the document says instead and cites that passage) | `golden/false_premise.jsonl`, 7 hand-written rows over 6 documents | yes, floor 0.50, bracketed on qwen3.5:4b: 0.14-0.43 without the premise rule, 0.57 with it. The three novel rows fail either way (#158) |
 | Note search | `make eval-notes` — recall over the user's own notes | no committed golden, by design (see below) | baseline only, corpus-coupled |
@@ -358,43 +358,70 @@ the gated five are fiction-heavy relative to what users actually load.
 
 ## Follow-up retrieval
 
-`make eval-followups` (`evals/run_followup_eval.py`, #322). Every other retrieval golden asks
-one self-contained question; a conversation asks "why can't we compute the second one?", and
-`search_node` retrieves on that wording unless `VAGUE_REF_RE` fires a rewrite. Each row carries
-the user turns before the follow-up and a hand rewrite (`standalone`) that resolves its
-references. Every arm is scoped to the row's document:
+`make eval-followups` (`evals/run_followup_eval.py`, #322, #440); `make eval` runs its search
+arms too, recorded and not gated. Every other retrieval golden asks one self-contained question;
+a conversation asks "why can't we compute the second one?", and `search_node` retrieves on that
+wording unless `VAGUE_REF_RE` fires a rewrite. Each row carries the user turns before the
+follow-up and a hand rewrite (`standalone`) that resolves its references. Three documents, 30
+rows each: d2l and the Sutton & Barto PDF (technical), The Time Machine (narrative). Every arm is
+scoped to the row's document:
 
 | arm | query | reads as |
 |---|---|---|
 | `raw` | the follow-up as typed | what the shipped search sees without a rewrite |
 | `concat` | previous user turn + follow-up | the naive fix |
-| `standalone` | the hand rewrite | the ceiling a query rewriter can reach |
-| `chat` (`CHAT=1`) | live `/qa`, earlier turns replayed so the history holds the product's own answers | `gold_in_context`: the hint reached the generator's context |
+| `standalone` | the hand rewrite | what resolving the references buys; on the technical pair, the ceiling a query rewriter can reach |
+| `chat` (`CHAT=1`) | live `/qa`, earlier turns replayed so the history holds the product's own answers | `gold_in_context`: the hint reached the generator's context. `gold_cited`: the answer cites the gold chunk, matched by chunk id because a chip shows only an excerpt. With `JUDGE=<model>`, `citation_support_rate`: the share of shown chips that support the answer, judged as `make eval-gen` judges it |
 
-Measured 2026-10-19, dev library (69 documents), rerank on, identical across two runs:
+Measured 2026-12-29, dev library, HR@5 (MRR), identical across two runs with rerank on:
 
-| arm | HR@5 | MRR |
-|---|---|---|
-| raw | 0.5833 | 0.4597 |
-| concat | 0.5667 | 0.4319 |
-| standalone | 0.7667 | 0.5789 |
+| document | arm | rerank on | rerank off |
+|---|---|---|---|
+| d2l | raw | 0.5333 (0.4250) | 0.4667 (0.3594) |
+| d2l | concat | 0.5000 (0.3250) | 0.4333 (0.2194) |
+| d2l | standalone | 0.7667 (0.5594) | 0.7333 (0.4717) |
+| Sutton & Barto | raw | 0.6333 (0.4944) | 0.4333 (0.3167) |
+| Sutton & Barto | concat | 0.6333 (0.5389) | 0.5667 (0.4578) |
+| Sutton & Barto | standalone | 0.7667 (0.5983) | 0.6333 (0.4639) |
+| The Time Machine | raw | 0.4000 (0.2272) | 0.2000 (0.1528) |
+| The Time Machine | concat | 0.2667 (0.1917) | 0.1667 (0.1500) |
+| The Time Machine | standalone | 0.2000 (0.1778) | 0.2333 (0.1122) |
 
-**Headroom is `standalone - raw`: 0.1833, 11 of 60 rows.** That is what a perfect rewriter could
-buy on this set. `concat` is not a fix: it loses on `instruction` rows (0.14 against raw 0.57)
-and `topic_continuation` rows, because the first question pulls retrieval back to the topic's
-opening passage. With rerank off every arm drops (raw 0.4500, standalone 0.6833), so the gap is
-in the query, not the ranking.
+**On the technical pair the headroom is `standalone - raw`: 0.1833, 11 of 60 rows**, the same
+rows and numbers as the first measurement on 2026-10-19 (raw 0.5833, standalone 0.7667; rerank off
+0.4500 and 0.6833). That is what a perfect rewriter could buy there. `concat` is not a fix: it
+loses on `instruction` rows and `topic_continuation` rows, because the first question pulls
+retrieval back to the topic's opening passage.
 
-**`chat` is not reproducible from one run.** On qwen3.5:4b it read 0.60 (36/60); an earlier run
-read 29 of the 59 rows it completed, with 11 rows flipping between the two. The replayed history
-holds the model's own answers, which vary, and the classifier and rewrite read them. Compare
-`chat` only as a spread over several runs; the search arms are deterministic.
+**On The Time Machine the hand rewrite loses: 0.20 against raw 0.40, 8 rows lost and 2 gained.**
+Six of the 8 name "the Time Traveller" where the follow-up said "he" or "him". He narrates his
+journey as "I", so only 48 of the book's 431 chunks name him: 47 in the frame chapters where his
+guests speak of him, and the one aside where the frame breaks into his story. A query naming him
+retrieves those. Rerank off, the rewrite scores 0.23
+against raw 0.20; the cross-encoder is what ranks the name-bearing chunks first. As a diagnostic
+only (the rows are unchanged), putting "he" back recovered the gold passage on 3 of the 4 lost
+rows tried. So resolving a reference to the entity's name is not a ceiling on a first-person
+narrative: it is a way a rewriter fails, and #441 has to show it does not. The headroom is read
+per document; the runner prints each, because the mean over 90 rows (0.0556) nets this loss
+against the technical gain.
+
+**Narrative retrieval is weak before any rewrite.** A self-contained control ("Why did the
+dynamite in the Palace of Green Porcelain fail to explode?") misses on every arm, and raw HR@5 is
+0.40 against 0.53 and 0.63 on the technical pair, as the single-turn goldens rank fiction lowest.
+
+**`chat` is not reproducible from one run.** On qwen3.5:4b over the first 60 rows it read 0.60
+(36/60); an earlier run read 29 of the 59 rows it completed, with 11 rows flipping between the
+two. The replayed history holds the model's own answers, which vary, and the classifier and
+rewrite read them. Compare `chat` only as a spread over several runs; the search arms are
+deterministic. `gold_cited` and `citation_support_rate` are not yet measured.
 
 **The ceiling is honest only if the rewrite cannot see the passage.** A rewrite may name what a
 reference resolves to; it may not borrow the passage's wording or state the answer.
 `test_a_followup_rewrite_resolves_references_without_borrowing_the_passage` holds this, with each
 permitted word named per row. Borrowed wording in the first draft was worth 0.05 of the ceiling.
+The Time Machine's rows were written by reading the text in order, each hint checked to sit inside
+exactly one ingested chunk, and none was changed after seeing how it retrieves.
 
 30 rows per document, so one row is 0.033 of a per-document number. Of the `dependency` slices
-(`coreference` 40, `instruction` 7, `ellipsis` 6, `topic_continuation` 5, `self_contained` 2),
+(`coreference` 62, `instruction` 9, `ellipsis` 9, `topic_continuation` 6, `self_contained` 4),
 only `coreference` is large enough to read.

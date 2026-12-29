@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **The follow-up eval covers a narrative book and the answer's citations.** 30 hand-written rows over The Time Machine join the 60 over d2l and Sutton & Barto, and `make eval` now runs the follow-up search arms (recorded, not gated). The chat arm reports whether the answer cites the passage the follow-up is about, matched by chunk id, and with `JUDGE=<model>` whether each shown citation supports the answer (#440).
+
+### Known issues
+- **Resolving "he" to "the Time Traveller" halves follow-up retrieval on The Time Machine** (HR@5 0.40 as typed, 0.20 rewritten, rerank on). He narrates his own story, so his name sits almost only in the frame chapters and the reranker ranks those first. A query rewriter (#441) has to be measured against this (#440).
+
 ## [0.22.8] - 2026-12-28
 
 Practice cards and suggested questions held to what the text says: the Practice panel writes its cards from the ideas a passage teaches, as chapter cards do, a card that only says its question back is refused, and a suggested question is offered only when Ask can answer it.
