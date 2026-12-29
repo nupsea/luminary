@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.models import (
+    CardStateEventModel,
     ChapterCardRunModel,
     ChunkModel,
     CollectionMemberModel,
@@ -120,6 +121,15 @@ class FlashcardRepo:
 
     async def find(self, card_id: str) -> FlashcardModel | None:
         return await self.session.get(FlashcardModel, card_id)
+
+    async def state_log(self, card_id: str) -> list[CardStateEventModel]:
+        """The card's schedule log (#453) in the order it happened: by time, then as written."""
+        rows = await self.session.execute(
+            select(CardStateEventModel)
+            .where(CardStateEventModel.flashcard_id == card_id)
+            .order_by(CardStateEventModel.at, CardStateEventModel.id)
+        )
+        return list(rows.scalars())
 
     async def questions(
         self,

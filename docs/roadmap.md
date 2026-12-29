@@ -1080,8 +1080,14 @@ HTTP listener. No write tools: notes or cards from an outside model would pollut
 It follows 0.18.0 because #348 decides how imported pages are marked as untrusted, and the server
 hands those pages out.
 
-**Card review on mobile (#458).** It rides 0.19.0's append-only review log (#453), so a review made
-offline merges without discarding one made on the desktop.
+**Card review on mobile (#458; done, 0.23.0).** It rides 0.19.0's append-only review log (#453), so a
+review made offline merges without discarding one made on the desktop. The phone saves the cards
+due at each sync and keeps each review with the time it was made. A review the card's log has moved
+past is placed at that time and the log replayed from the card's last change that was not a review,
+fuzz off, so the card ends where the reviews in the order made take it, and a `merge` row records
+the result. The phone files its reviews under one study session of mode `phone` per batch, so
+streaks and accuracy count them on the day they were made. Not on the phone: making or editing
+cards, Teach-back, quizzes and stats.
 
 The enhancements that were parked on this rung moved by what decides them: figure-caption quality
 (#124) to 0.23.0; PDF math as LaTeX (#137), nugget recall (#121), parent-document retrieval (#25) and

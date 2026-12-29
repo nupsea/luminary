@@ -103,6 +103,37 @@ export interface OutboxEntry {
   error: string | null
 }
 
+/** A card the server had due when the phone last synced (#458), with what a review shows. */
+export interface CachedCard {
+  id: string
+  question: string
+  answer: string
+  /** A cloze card's text with its `{{term}}` blanks; null for a question and answer. */
+  clozeText: string | null
+  documentId: string | null
+  sectionHeading: string | null
+  /** The order the server gave: due reviews first, then new cards. */
+  order: number
+}
+
+export type CardRating = "again" | "hard" | "good" | "easy"
+
+/**
+ * A review made on the phone and not yet accepted by the server it was made for (#458). Once
+ * `attempted`, its request never changes again, so a retry is the same request under the same
+ * key. `sessionId` is the study session the server filed it under; null until one is asked for.
+ */
+export interface ReviewEntry {
+  seq?: number
+  server: string
+  key: string
+  cardId: string
+  rating: CardRating
+  reviewedAt: string
+  sessionId: string | null
+  attempted: boolean
+}
+
 /** One sync's worth of changes, written with its cursor in one transaction. */
 export interface FeedDelta {
   documents: CachedDocument[]
@@ -125,16 +156,20 @@ const IMAGES = "images"
 const COVERS = "covers"
 const NOTES = "notes"
 const OUTBOX = "outbox"
+const CARDS = "cards"
+const REVIEWS = "reviews"
 const META = "meta"
 const CURSOR_KEY = "cursor"
-/** Everything copied from the server. The outbox is the user's own writing and is not in it. */
-const SYNCED = [DOCUMENTS, CONTENT, IMAGES, COVERS, NOTES, META]
+/** Everything copied from the server. The outboxes are the user's own work and are not in it. */
+const SYNCED = [DOCUMENTS, CONTENT, IMAGES, COVERS, NOTES, CARDS, META]
 
 /** Where the reader left a document (#656): kept with the cursor, so it goes when the copy does. */
 const placeKey = (documentId: string) => `place:${documentId}`
 /** When this phone last opened a document, for the library's Recently opened row. */
 const OPENED = "opened:"
 const openedKey = (documentId: string) => `${OPENED}${documentId}`
+/** The study session a server is filing this phone's reviews under, until it is ended. */
+const reviewSessionKey = (server: string) => `review-session:${server}`
 
 /** Every image key of one document: keys are [documentId, path]. */
 function imagesOf(documentId: string): IDBKeyRange {
@@ -164,7 +199,7 @@ export class ReadingCache {
   }
 
   static async open(): Promise<ReadingCache> {
-    const request = indexedDB.open(DB_NAME, 4)
+    const request = indexedDB.open(DB_NAME, 5)
     request.onupgradeneeded = (event) => {
       const db = request.result
       if (event.oldVersion < 1) {
@@ -183,6 +218,10 @@ export class ReadingCache {
         db.createObjectStore(COVERS, { keyPath: "documentId" })
         // Rows saved before lack the favorite and page count, which a change never resends.
         if (event.oldVersion >= 1) request.transaction!.objectStore(META).delete(CURSOR_KEY)
+      }
+      if (event.oldVersion < 5) {
+        db.createObjectStore(CARDS, { keyPath: "id" })
+        db.createObjectStore(REVIEWS, { keyPath: "seq", autoIncrement: true })
       }
     }
     return new ReadingCache(await settle(request))
@@ -366,6 +405,52 @@ export class ReadingCache {
     if (change.note) tx.objectStore(NOTES).put(change.note)
     if (change.dropNote) tx.objectStore(NOTES).delete(change.dropNote)
     await committed(tx)
+  }
+
+  /** The cards due at the last sync, in the order the server gave them. */
+  async cards(): Promise<CachedCard[]> {
+    const tx = this.db.transaction(CARDS, "readonly")
+    const cards = (await settle(tx.objectStore(CARDS).getAll())) as CachedCard[]
+    return cards.sort((a, b) => a.order - b.order)
+  }
+
+  async replaceCards(cards: CachedCard[]): Promise<void> {
+    const tx = this.db.transaction(CARDS, "readwrite")
+    tx.objectStore(CARDS).clear()
+    for (const card of cards) tx.objectStore(CARDS).put(card)
+    await committed(tx)
+  }
+
+  async reviews(): Promise<ReviewEntry[]> {
+    const tx = this.db.transaction(REVIEWS, "readonly")
+    return (await settle(tx.objectStore(REVIEWS).getAll())) as ReviewEntry[]
+  }
+
+  /**
+   * Reviews written or removed, the session they are filed under, and the cards a sent review
+   * leaves no longer due, in one transaction: the next sync of the cards says when it is again.
+   */
+  async commitReviews(change: {
+    put?: ReviewEntry[]
+    remove?: number[]
+    session?: { server: string; id: string | null }
+    reviewed?: string[]
+  }): Promise<void> {
+    const tx = this.db.transaction([REVIEWS, META, CARDS], "readwrite")
+    for (const id of change.reviewed ?? []) tx.objectStore(CARDS).delete(id)
+    for (const seq of change.remove ?? []) tx.objectStore(REVIEWS).delete(seq)
+    for (const entry of change.put ?? []) tx.objectStore(REVIEWS).put(entry)
+    if (change.session) {
+      const key = reviewSessionKey(change.session.server)
+      if (change.session.id === null) tx.objectStore(META).delete(key)
+      else tx.objectStore(META).put(change.session.id, key)
+    }
+    await committed(tx)
+  }
+
+  async reviewSession(server: string): Promise<string | null> {
+    const tx = this.db.transaction(META, "readonly")
+    return ((await settle(tx.objectStore(META).get(reviewSessionKey(server)))) as string | undefined) ?? null
   }
 
   /** Forget what was copied from the server. Unsent notes stay: only the user discards them. */

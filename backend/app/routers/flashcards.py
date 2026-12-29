@@ -99,7 +99,7 @@ from app.services.flashcards_router_service import (
 from app.services.flashcards_router_service import (
     to_response as _to_response,
 )
-from app.services.fsrs_service import FSRSService, get_fsrs_service
+from app.services.fsrs_service import FSRSService, get_fsrs_service, review_time
 from app.services.ingestion_jobs import get_ingestion_jobs
 from app.services.llm import LLMUnavailableError
 from app.services.objective_tracker import get_objective_tracker_service
@@ -930,7 +930,8 @@ async def review_flashcard(
 ) -> FlashcardResponse:
     """Submit an FSRS review rating for a flashcard. Optionally link to a study session."""
     if req.session_id:
-        # The activity record, committed with the card's new schedule and its log row.
+        # The activity record, committed with the card's new schedule and its log row, and
+        # dated when the review was made: a phone's offline review counts on its own day.
         session.add(
             ReviewEventModel(
                 id=str(uuid.uuid4()),
@@ -939,6 +940,7 @@ async def review_flashcard(
                 rating=req.rating,
                 is_correct=req.rating != "again",
                 predicted_rating=req.predicted_rating,
+                reviewed_at=review_time(req.reviewed_at),
             )
         )
     principal = getattr(request.state, "principal", None)
@@ -948,6 +950,7 @@ async def review_flashcard(
         session,
         device_id=principal.device_id if principal is not None else None,
         client_seq=req.client_seq,
+        reviewed_at=req.reviewed_at,
     )
 
     # Bump content_activity for the doc this card sources from. Flashcard

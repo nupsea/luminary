@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Study on the phone.** A Study tab shows the cards due and reviews them: the question, Show answer, then Again, Hard, Good or Easy. It works offline: the phone keeps the cards due at its last sync and each review with the time it was made, and sends them when it connects. A review made offline merges with reviews made on the computer meanwhile: the card's schedule is replayed in the order the reviews were made, and none is lost. Phone reviews count toward streaks and accuracy on the day they were made (#458).
+
 ### Fixed
 - **On the phone, a document's Contents and text-size panels open where you are reading.** They opened at the top of the document, so a reader any way into it saw nothing happen when tapping either button. Both now open in the bar at the top of the screen, and the Contents open at the section being read, marked.
 - **On the phone, picking a section from a document's Contents shows that section.** Images loading above it pushed it down the page after the jump, and on a short section the reader could end up back at the start of the book. A section reached from the Contents, a saved place or a note now stays in view until you move the page yourself.

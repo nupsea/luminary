@@ -2,8 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react"
 
 import { detailFromError } from "@/lib/apiClient"
 
-import { type CachedDocument, type OutboxEntry, ReadingCache } from "./cache"
+import { type CachedCard, type CachedDocument, type CardRating, type OutboxEntry, ReadingCache, type ReviewEntry } from "./cache"
 import { discard, drainOutbox, type NoteWrite, notesView, type PhoneNote, queueWrite } from "./outbox"
+import { CARDS_EVERY_MS, queueReview, saveDueCards, sendReviews } from "./reviews"
 import { isOlderServer, isRevoked, isUnreachable, saveCovers, saveNoteImages, setFavorite, syncLibrary } from "./sync"
 
 export type SyncState = "syncing" | "synced" | "offline" | "revoked" | { error: string }
@@ -47,9 +48,12 @@ export function usePhoneLibrary(server: string) {
   // Counts the passes that saved covers, so the tiles draw ones that arrived.
   const [covers, setCovers] = useState(0)
   const [opened, setOpened] = useState<Map<string, string>>(new Map())
+  const [cards, setCards] = useState<CachedCard[]>([])
+  const [reviews, setReviews] = useState<ReviewEntry[]>([])
   const running = useRef<Promise<void>>(Promise.resolve())
   const queued = useRef(0)
   const isRevokedNow = useRef(false)
+  const cardsAt = useRef(0)
 
   const refresh = useCallback(
     async (c: ReadingCache) => {
@@ -59,6 +63,8 @@ export function usePhoneLibrary(server: string) {
       setNotes(notesView(await c.notes(), entries, server))
       setOutbox(entries)
       setOpened(await c.openedTimes())
+      setCards(await c.cards())
+      setReviews(await c.reviews())
     },
     [server],
   )
@@ -83,7 +89,9 @@ export function usePhoneLibrary(server: string) {
         let synced = false
         try {
           const sent = await drainOutbox(c, server)
-          if (sent.notices.length > 0) setNotices((n) => [...n, ...sent.notices])
+          const reviewed = await sendReviews(c, server)
+          const told = [...sent.notices, ...reviewed.notices]
+          if (told.length > 0) setNotices((n) => [...new Set([...n, ...told])])
           await syncLibrary(c, server)
           setSync("synced")
           synced = true
@@ -92,6 +100,18 @@ export function usePhoneLibrary(server: string) {
           setSync(isUnreachable(err) ? "offline" : { error: detailFromError(err, "Sync failed.").message })
         } finally {
           queued.current--
+        }
+        if (synced && Date.now() - cardsAt.current >= CARDS_EVERY_MS) {
+          // The cards due now, after the phone's reviews reached the server: a card reviewed
+          // here comes back only when the server has it due again.
+          try {
+            await saveDueCards(c)
+            cardsAt.current = Date.now()
+          } catch (err) {
+            if (isRevoked(err)) return revoked(c)
+            if (isUnreachable(err)) setSync("offline")
+            // Otherwise the cards saved before stay, to review offline.
+          }
         }
         await refresh(c)
         if (!synced) return
@@ -161,6 +181,14 @@ export function usePhoneLibrary(server: string) {
     if (sync !== "revoked") void runSync(cache)
   }
 
+  /** Keep a review on the phone, then send it if the server can be reached. */
+  async function review(cardId: string, rating: CardRating) {
+    if (!cache) return
+    await queueReview(cache, server, cardId, rating)
+    setReviews(await cache.reviews())
+    if (sync !== "revoked") void runSync(cache)
+  }
+
   async function opening(doc: CachedDocument) {
     if (!cache) return
     await cache.markOpened(doc.id)
@@ -202,6 +230,9 @@ export function usePhoneLibrary(server: string) {
     noteImages,
     covers,
     opened,
+    cards,
+    reviews,
+    review,
     opening,
     star,
     clearNotices: () => setNotices([]),

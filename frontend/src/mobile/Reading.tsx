@@ -8,7 +8,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control"
 import { detailFromError } from "@/lib/apiClient"
 
 import { useBack } from "./back"
-import type { CachedContent, CachedDocument, ReadingCache, SectionText } from "./cache"
+import type { CachedCard, CachedContent, CachedDocument, ReadingCache, SectionText } from "./cache"
 import { takeDraft } from "./draft"
 import { useHeldImages } from "./heldImages"
 import { LibraryShelf } from "./LibraryShelf"
@@ -17,6 +17,8 @@ import { heldElsewhere, type PhoneNote } from "./outbox"
 import { type Place, placeOnScreen } from "./place"
 import { type Goto, SectionFlow } from "./SectionFlow"
 import type { Pairing } from "./server"
+import { Review, StudyHome } from "./Study"
+import { dueNow } from "./reviews"
 import { isRevoked, isUnreachable, saveDocumentImages, saveDocumentText, sectionsOf } from "./sync"
 import { TOUCH } from "./touch"
 import { TypeSettings } from "./TypeSettings"
@@ -33,7 +35,7 @@ const NoteEditor = lazy(() => import("./NoteEditor").then((m) => ({ default: m.N
 /** Stages whose sections exist; anything earlier has nothing to read yet. */
 const READABLE = new Set(["complete", "enriching"])
 
-type Tab = "documents" | "notes"
+type Tab = "documents" | "notes" | "study"
 type Editing = { note: PhoneNote | null; attach: Attachment | null; restored?: { title: string; content: string } }
 
 /**
@@ -46,6 +48,7 @@ export function Library({ pairing, onForget }: { pairing: Pairing; onForget: () 
   const { cache, docs, saved, notes, sync } = lib
   const [tab, setTab] = useState<Tab>("documents")
   const [reading, setReading] = useState<{ doc: CachedDocument; at?: string } | null>(null)
+  const [studying, setStudying] = useState<CachedCard[] | null>(null)
   const [editing, setEditing] = useState<Editing | null>(() => {
     const draft = takeDraft(pairing.server)
     return draft && { note: draft.note, attach: draft.attach, restored: { title: draft.title, content: draft.content } }
@@ -106,7 +109,13 @@ export function Library({ pairing, onForget }: { pairing: Pairing; onForget: () 
     )
   }
 
+  if (studying) {
+    return <Review cards={studying} onRate={(id, rating) => void lib.review(id, rating)} onClose={() => setStudying(null)} />
+  }
+
   const unsent = notes.filter((n) => n.unsent).length
+  const due = dueNow(lib.cards, lib.reviews, pairing.server)
+  const reviewsUnsent = lib.reviews.filter((r) => r.server === pairing.server).length
   return (
     <section className="flex flex-col gap-3">
       <SyncLine state={sync} onRetry={lib.retry} />
@@ -130,6 +139,7 @@ export function Library({ pairing, onForget }: { pairing: Pairing; onForget: () 
         options={[
           { value: "documents", label: "Documents" },
           { value: "notes", label: unsent > 0 ? `Notes (${unsent} not sent)` : "Notes" },
+          { value: "study", label: due.length > 0 ? `Study (${due.length})` : "Study" },
         ]}
         onChange={setTab}
         className="self-start"
@@ -144,6 +154,14 @@ export function Library({ pairing, onForget }: { pairing: Pairing; onForget: () 
           />
           <HeldNotes entries={heldElsewhere(lib.outbox, pairing.server)} onDiscard={lib.discardHeld} />
         </>
+      )}
+      {tab === "study" && (
+        <StudyHome
+          due={due.length}
+          unsent={reviewsUnsent}
+          synced={sync === "synced"}
+          onStart={() => setStudying(due)}
+        />
       )}
       {tab === "documents" && (
         <LibraryShelf

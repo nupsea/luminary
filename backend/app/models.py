@@ -1970,7 +1970,8 @@ class CardStateEventModel(Base):
 
 # A review is logged by `FSRSService.schedule`, with its rating; every other change to a card's
 # schedule by trigger, so a bulk release or an ORM archive cannot skip the log. Only the
-# scheduler writes `last_review`, which is how the update trigger tells the two apart.
+# scheduler writes `last_review` and `reps`, which is how the update trigger tells the two
+# apart: a review merged into the past (#458) leaves `last_review` as it was, never `reps`.
 _CARD_STATE_COLUMNS = (
     "flashcard_id, kind, state, step, stability, difficulty, due_date, last_review, reps, lapses"
 )
@@ -1989,7 +1990,7 @@ def card_state_triggers() -> list[str]:
         f"BEGIN {snapshot('created')} END",
         "CREATE TRIGGER IF NOT EXISTS card_state_changed "
         "AFTER UPDATE OF fsrs_state, fsrs_step, fsrs_stability, fsrs_difficulty, due_date "
-        "ON flashcards WHEN NEW.last_review IS OLD.last_review "
+        "ON flashcards WHEN NEW.last_review IS OLD.last_review AND NEW.reps IS OLD.reps "
         f"BEGIN {snapshot('state')} END",
     ]
 
