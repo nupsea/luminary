@@ -90,6 +90,8 @@ VALID_DATASETS = [
     "book",
     "book_time_machine",
     "book_alice",
+    # The same 40 questions over the French translation: non-English retrieval (#444).
+    "book_alice_fr",
     "book_frankenstein",
     "d2l",
     "odyssey",
@@ -226,6 +228,19 @@ DATASET_THRESHOLDS: dict[str, dict[str, float]] = {
 def thresholds_for_dataset(dataset: str) -> dict[str, float]:
     """Return retrieval/generation thresholds for a dataset."""
     return {**THRESHOLDS, **DATASET_THRESHOLDS.get(dataset, {})}
+
+
+def unresolved_sources(rows: list[dict], source_to_doc_id: dict[str, str | None]) -> list[str]:
+    """The sources some row needs and no document stands for: never ingested, or failed."""
+    return sorted(
+        {
+            row["source_file"]
+            for row in rows
+            if row.get("source_file")
+            and not row.get("source_document_id")
+            and source_to_doc_id.get(row["source_file"]) is None
+        }
+    )
 
 
 def load_golden(dataset: str) -> list[dict]:
@@ -803,11 +818,14 @@ def main() -> None:
     for src in unique_sources:
         doc_id = ensure_ingested(args.backend_url, src, manifest)
         source_to_doc_id[src] = doc_id
+    missing = unresolved_sources(rows, source_to_doc_id)
+    if missing:
+        # A row with no document searches the whole library, which holds nothing of
+        # its source, and scores 0.0: a failed ingest reported as a measurement.
+        print(f"ERROR: not ingested: {', '.join(missing)}", file=sys.stderr)
+        sys.exit(1)
     if args.ingest_only:
-        missing = sorted(src for src, doc_id in source_to_doc_id.items() if doc_id is None)
-        if missing:
-            print(f"ERROR: not ingested: {', '.join(missing)}", file=sys.stderr)
-        sys.exit(1 if missing else 0)
+        sys.exit(0)
 
     if args.ablation:
         # (label, search-strategy, rerank, rerank-depth, rerank-blend).
