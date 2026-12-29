@@ -1,7 +1,7 @@
 {
   "name": "book_alice_fr",
   "source_file": "DATA/books/alice_fr.txt",
-  "source": "Project Gutenberg eBook #55456, Aventures d'Alice au pays des merveilles, Henri Bué's 1869 translation",
+  "source": "Project Gutenberg eBook #55456, Aventures d'Alice au pays des merveilles, Henri Bu\u00e9's 1869 translation",
   "language": "fr",
   "generated_at": "2026-12-29T00:00:00+00:00",
   "translated_from": "book_alice",
@@ -16,5 +16,5 @@
   "accepted": 40,
   "flagged": 0,
   "row_provenance": "translated",
-  "row_provenance_note": "Each row is the same-numbered row of book_alice, its question and answer translated into French by Claude (claude-opus-5-5), and its hint copied verbatim from the French text at the passage the English hint names, found by chapter and position. No retrieval was consulted. The translation renames as Bué does (the March Hare is le Lièvre, the Caucus-race a course cocasse), so a question uses the French text's names."
+  "row_provenance_note": "Each row is the same-numbered row of book_alice, its question and answer translated into French by Claude (claude-opus-5-5), and its hint copied verbatim from the French text at the passage the English hint names, found by chapter and position. No retrieval was consulted. The translation renames as Bu\u00e9 does (the March Hare is le Li\u00e8vre, the Caucus-race a course cocasse), so a question uses the French text's names."
 }
