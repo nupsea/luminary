@@ -171,8 +171,11 @@ apk() {
     command -v gh >/dev/null || die "the GitHub CLI (gh) is needed to fetch the build"
     local branch="${BRANCH:-master}" found run sha out
     # The newest APK, not the newest green run: an unrelated cancelled job fails a whole run.
+    # Sorted here: the API does not list newest first, and on 2026-12-29 its first entry was
+    # the build before the 0.22.8 bump, ten minutes older than the release commit's.
     found="$(gh api "repos/{owner}/{repo}/actions/artifacts?name=luminary-android-debug&per_page=100" \
-        -q "[.artifacts[] | select(.workflow_run.head_branch == \"$branch\" and (.expired | not))][0] // empty
+        -q "[.artifacts[] | select(.workflow_run.head_branch == \"$branch\" and (.expired | not))]
+            | sort_by(.created_at) | last // empty
             | \"\\(.workflow_run.id) \\(.workflow_run.head_sha[0:8])\"")"
     read -r run sha <<<"$found"
     [ -n "$run" ] || die "no Android build kept for $branch; CI keeps one for each push to a PR or master"

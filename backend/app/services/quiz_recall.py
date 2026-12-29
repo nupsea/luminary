@@ -164,12 +164,16 @@ async def grade_answer(
         )
     points = on_question(parsed["correct_points"], item.stem, right.text)
     outcome, score = outcome_for(parsed["score"], parsed["correct_points"], points)
-    return outcome, score, QuizRecallGrading(
-        credited=own.text,
-        supplied_words=own.supplied_words,
-        score=parsed["score"],
-        correct_points=points,
-        missing_points=parsed["missing_points"],
-        misconceptions=parsed["misconceptions"],
-        evidence=teachback_service.verified_evidence(parsed, passage),
+    return (
+        outcome,
+        score,
+        QuizRecallGrading(
+            credited=own.text,
+            supplied_words=own.supplied_words,
+            score=parsed["score"],
+            correct_points=points,
+            missing_points=parsed["missing_points"],
+            misconceptions=parsed["misconceptions"],
+            evidence=teachback_service.verified_evidence(parsed, passage),
+        ),
     )

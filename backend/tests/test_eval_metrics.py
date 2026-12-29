@@ -46,6 +46,7 @@ from run_eval import (  # noqa: E402
     compute_recall_at,
     split_rows_by_document_liveness,
     thresholds_for_dataset,
+    unresolved_sources,
 )
 
 # Helpers
@@ -624,3 +625,16 @@ def test_find_graded_relevance_caps_and_dedupes_secondary():
     assert len(items) == 3
     secondary = [i["hint"][0] for i in items[1:]]
     assert len(set(secondary)) == 2
+
+
+def test_a_source_whose_ingest_failed_stops_the_run():
+    """A row with no document would search the whole library and score 0.0 (#444)."""
+    rows = [
+        {"question": "q1", "source_file": "DATA/books/alice_fr.txt"},
+        {"question": "q2", "source_file": "DATA/books/alice_in_wonderland.txt"},
+        {"question": "q3", "source_file": "DATA/books/x.txt", "source_document_id": "doc-x"},
+    ]
+    resolved = {"DATA/books/alice_fr.txt": None, "DATA/books/alice_in_wonderland.txt": "doc-en"}
+
+    assert unresolved_sources(rows, resolved) == ["DATA/books/alice_fr.txt"]
+    assert unresolved_sources(rows[1:], resolved) == []

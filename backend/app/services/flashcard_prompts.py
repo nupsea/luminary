@@ -430,8 +430,6 @@ CLOZE_USER_TMPL = (
 )
 
 
-
-
 # What to ask of each kind of material. Distilled from the card-writing canon
 # (SuperMemo's 20 rules, which Anki's manual defers to) and pointed at the failure
 # each kind actually shows: narrative cards drift into "which word was used",

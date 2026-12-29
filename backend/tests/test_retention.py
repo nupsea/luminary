@@ -170,9 +170,7 @@ def test_a_section_with_no_arm_is_not_counted():
 
 def test_random_splits_of_a_library_with_no_effect_rarely_read_a_difference():
     rng = random.Random(7)
-    library = [
-        CardOutcome(f"c{i}", f"s{i % 120}", T0, rng.random() < 0.8) for i in range(480)
-    ]
+    library = [CardOutcome(f"c{i}", f"s{i % 120}", T0, rng.random() < 0.8) for i in range(480)]
     check = aa_check(library)
     assert check.splits == check.compared == 100 and check.expected == 5
     assert check.reading_a_difference <= 12

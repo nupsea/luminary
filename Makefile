@@ -429,6 +429,7 @@ stop:
 # ("files": []), so a bare `tsc --noEmit` resolves zero files and always passes.
 lint:
 	cd backend && uv run ruff check .
+	cd backend && uv run ruff format --check .
 	cd frontend && ./node_modules/.bin/tsc -b --noEmit
 	cd frontend && npm run lint
 	cd frontend && node scripts/check-design-tokens.mjs
@@ -920,6 +921,7 @@ ifeq ($(shell uname -s)-$(shell uname -m),Darwin-x86_64)
 else
 	cd backend && uv sync
 	cd backend && uv run ruff check .
+	cd backend && uv run ruff format --check .
 	cd backend && uv run python tools/layer_linter.py
 	cd backend && uv run python tools/boundary_checker.py
 	cd backend && uv run python tools/quality_ratchet.py
