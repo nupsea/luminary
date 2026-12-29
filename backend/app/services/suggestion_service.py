@@ -343,6 +343,18 @@ def _items_from(result: object) -> list[dict]:
     ]
 
 
+# A question the model wrote bare, without its opening quote and often its closing one too:
+#   {"question": Why does Iceberg belong early?", "depth": 2, ...}
+# Its value runs to the next key or the end of the object. A quoted value never matches.
+_BARE_QUESTION = re.compile(
+    r'("question"\s*:\s*)(?!["\s]|null\b)([^\n]*?)"?(?=\s*(?:,\s*"[a-z_]+"\s*:|\}))'
+)
+
+
+def _requote_questions(text: str) -> str:
+    return _BARE_QUESTION.sub(lambda m: m.group(1) + json.dumps(m.group(2).strip()), text)
+
+
 def _parse_questions(raw: str) -> list[dict]:
     """Parse LLM JSON output into list of {question, bloom_level}.
 
@@ -352,10 +364,13 @@ def _parse_questions(raw: str) -> list[dict]:
     candidates and fell back to templates -- the suggestion feature looked like
     it was off. The last stage salvages whole objects from an unterminated array,
     mirroring the truncated-citations salvage in the QA path.
+
+    qwen2.5:14b also leaves the quotes off a question's value, every question in the
+    reply alike, in about one reply in five; no stage could read any of them.
     """
     if not raw:
         return []
-    cleaned = re.sub(r"```[^\n]*\n?", "", raw).strip()
+    cleaned = _requote_questions(re.sub(r"```[^\n]*\n?", "", raw).strip())
 
     try:
         items = _items_from(json.loads(cleaned))

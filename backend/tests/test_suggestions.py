@@ -536,6 +536,46 @@ def test_parses_unterminated_json_array():
     assert all(p["bloom_level"] == 2 for p in parsed)
 
 
+@pytest.mark.parametrize(
+    "line",
+    [
+        # Opening quote left off; qwen2.5:14b, the Iceberg book.
+        '{"question": What should a local catalog be like?", "depth": 2, "source": "P3"}',
+        # Both quotes left off.
+        '{"question": What should a local catalog be like?, "depth": 2, "source": "P3"}',
+        # Bare and last in its object.
+        '{"depth": 2, "source": "P3", "question": What should a local catalog be like?}',
+    ],
+)
+def test_parses_a_question_written_without_quotes(line):
+    """A reply whose questions all lack their quotes parsed to nothing, and the document
+    showed unchecked templates instead of the model's quoted questions (#66)."""
+    from app.services.suggestion_service import _parse_questions
+
+    raw = f'[\n  {line},\n  {{"question": "What does a catalog track?", "depth": 2}}\n]'
+    assert [p["question"] for p in _parse_questions(raw)] == [
+        "What should a local catalog be like?",
+        "What does a catalog track?",
+    ]
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        '[{"question": "Why say \\"boring\\", here?", "depth": 2}]',
+        '[{"question": null, "depth": 2}, {"question": "What is kept?", "depth": 2}]',
+    ],
+)
+def test_quoted_questions_are_left_alone(raw):
+    """The repair touches only a bare value: a quoted one, escapes and all, parses as before."""
+    import json
+
+    from app.services.suggestion_service import _parse_questions
+
+    expected = [item["question"] for item in json.loads(raw) if item["question"]]
+    assert [p["question"] for p in _parse_questions(raw)] == expected
+
+
 def test_parses_well_formed_json_array():
     """The strict path still wins when the model closes the array properly."""
     from app.services.suggestion_service import _parse_questions

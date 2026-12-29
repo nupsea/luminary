@@ -15,6 +15,7 @@ Practice cards and suggested questions held to what the text says: the Practice 
 
 ### Fixed
 - **A card whose answer only says its question back is refused**, such as "It was a deduction of the greatest importance" for a question about that deduction's importance (#330).
+- **A document no longer gets template questions when the model leaves the quotes off its questions.** Writing `"question": Why does Iceberg belong early?"`, every question in the reply at once, made the whole reply unreadable, and the document showed unchecked questions such as "What role does data team play in this domain?" instead. It happened for 4 of the 22 documents asked so far in #66's runs. Such a reply is now repaired before it is read (#66).
 - **A suggested question is offered only when Ask can answer it.** Each question a document's chips would show is first retrieved as Ask retrieves it; one whose quoted passage retrieval does not reach, or whose best passage the reranker scores irrelevant, is dropped. On the Odyssey this drops the question that started #66 ("How do Minerva's arguments lead to the Phaeacian ship journey"); a question whose premise is false but whose subject the text discusses ("Who is Calypso's husband?") still passes, as in #158 (#66).
 
 ### Known issues
