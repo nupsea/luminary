@@ -6,12 +6,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.8] - 2026-12-28
+
+Practice cards and suggested questions held to what the text says: the Practice panel writes its cards from the ideas a passage teaches, as chapter cards do, a card that only says its question back is refused, and a suggested question is offered only when Ask can answer it.
+
 ### Changed
 - **The Practice panel writes its cards the way chapter cards are written.** The model first notes the ideas a student should learn from the passage, then writes one card per idea from the sentences that carry it, through the chapter cards' gates; it stops once it has the cards asked for. Chapter cards passed the owner-rated gate where the Practice panel's cards did not (#330). A reader's selection still gets one card per sentence. `FLASHCARD_WRITER` (`notes`, `units` or `prompt`) replaces `FLASHCARD_UNIT_SELECTION`, which is now ignored.
 
 ### Fixed
 - **A card whose answer only says its question back is refused**, such as "It was a deduction of the greatest importance" for a question about that deduction's importance (#330).
 - **A suggested question is offered only when Ask can answer it.** Each question a document's chips would show is first retrieved as Ask retrieves it; one whose quoted passage retrieval does not reach, or whose best passage the reranker scores irrelevant, is dropped. On the Odyssey this drops the question that started #66 ("How do Minerva's arguments lead to the Phaeacian ship journey"); a question whose premise is false but whose subject the text discusses ("Who is Calypso's husband?") still passes, as in #158 (#66).
+
+### Known issues
+- **The Practice panel's cards are not yet rated against the gate (#330).** Two fresh runs (33 cards) are written and checked against their sources, with 3 answers wrong; the owner's framing rating decides whether they pass (at least 6 in 10 kept and correct, at most 1 in 10 discarded).
+- **A Practice request takes longer:** about 2 to 2.5 minutes for 5 cards on qwen2.5:14b, where the unit path made one call per batch. A passage whose cards the deck already has can fall back to one that includes front matter the import did not mark, such as a copyright page.
+- **A false premise about a subject the text discusses can still be suggested** ("Who is Calypso's husband?"): the reranker scores it as relevant as a true question (#66, #158). #66's two 200-question runs are not yet taken.
+- **The real-device pass (#657) is not complete**, as in 0.22.7.
+- **General knowledge is still allowed only on factual questions** (#443), as in 0.22.7.
+- **Web articles imported before 0.18.0 can keep a broken image**; Re-import repairs them.
+- **The iPhone app is built with the iOS 26 SDK** (#666), as in 0.22.7.
+- **No feature's retention effect is reported yet,** as in 0.22.0.
+- **Advisories with no fix to take**, as in 0.22.5.
+- **The Windows CI worker exit** (#211, #476) still fails a run now and then; a re-run passes. The Windows job now records who ends a worker (#693), and no worker died in 8 runs with it on.
 
 ## [0.22.7] - 2026-12-28
 
