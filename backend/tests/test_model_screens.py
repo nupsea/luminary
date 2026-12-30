@@ -30,3 +30,36 @@ def test_latency_reads_the_median_and_the_95th_percentile_in_milliseconds():
 
     assert latency([i / 1000 for i in range(1, 21)]) == {"p50_ms": 10.5, "p95_ms": 19.0}
     assert latency([]) == {"p50_ms": 0.0, "p95_ms": 0.0}
+
+
+def test_a_passage_is_embedded_as_ingestion_embeds_it_and_the_heading_only_on_request():
+    from evals.compare_embedders import passage_text  # noqa: PLC0415
+
+    assert passage_text("body", "Alice", "Ch 1", heading=False) == "body\nAlice"
+    assert passage_text("body", None, "Ch 1", heading=True) == "Ch 1\nbody"
+    assert passage_text("body", None, None, heading=True) == "body"
+
+
+def test_keyword_search_stems_only_under_porter_and_stays_in_its_document():
+    import sqlite3  # noqa: PLC0415
+
+    from evals.compare_fts import TOKENIZERS, build_index, keyword_search  # noqa: PLC0415
+
+    source = sqlite3.connect(":memory:")
+    source.execute(
+        "CREATE TABLE chunks (id TEXT, document_id TEXT, text TEXT,"
+        " context_header TEXT, entities_text TEXT)"
+    )
+    source.executemany(
+        "INSERT INTO chunks VALUES (?, ?, ?, ?, ?)",
+        [
+            ("a", "d1", "the travellers were running", None, None),
+            ("b", "d1", "a quiet garden", "Running", None),
+            ("c", "d2", "she runs at dawn", None, None),
+        ],
+    )
+    plain = build_index(source, TOKENIZERS["unicode61"])
+    stemmed = build_index(source, TOKENIZERS["porter"])
+    assert keyword_search(plain, "runs", "d1") == []
+    assert set(keyword_search(stemmed, "runs", "d1")) == {"a", "b"}
+    assert keyword_search(stemmed, "runs", "d2") == ["c"]
