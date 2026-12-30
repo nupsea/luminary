@@ -57,15 +57,14 @@ class ClusteringService:
         # Fetch all note vectors from LanceDB
 
         svc = _vector_store_module.get_lancedb_service()
-        df = await asyncio.to_thread(lambda: svc._get_or_create_note_table().to_pandas())
+        rows = await asyncio.to_thread(svc.note_vectors)
 
-        if len(df) < 3:
-            logger.info("Too few note vectors (%d) for HDBSCAN (need >= 3); skipping", len(df))
+        if len(rows) < 3:
+            logger.info("Too few note vectors (%d) for HDBSCAN (need >= 3); skipping", len(rows))
             return 0
 
-        note_ids = df["note_id"].tolist()
-        vectors = df["vector"].tolist()
-        matrix = np.array(vectors, dtype=np.float32)
+        note_ids = [note_id for note_id, _vector in rows]
+        matrix = np.array([vector for _note_id, vector in rows], dtype=np.float32)
 
         # Run HDBSCAN in thread (CPU-bound sync work). sklearn imports stay
         # lazy: they're heavy, and tests patch `sklearn.cluster.HDBSCAN`

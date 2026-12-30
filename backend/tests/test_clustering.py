@@ -73,12 +73,6 @@ async def test_cluster_notes_basic(test_db):
     all_ids = group_a_ids + noise_ids
     all_vecs = group_a_vecs + noise_vecs
 
-    import pandas as pd
-
-    mock_df = pd.DataFrame({"note_id": all_ids, "vector": all_vecs})
-    mock_table = MagicMock()
-    mock_table.to_pandas.return_value = mock_df
-
     # Mock HDBSCAN to return deterministic labels:
     # first 3 = cluster 0 (group A), last 3 = noise (-1)
     expected_labels = np.array([0, 0, 0, -1, -1, -1])
@@ -93,7 +87,7 @@ async def test_cluster_notes_basic(test_db):
         ) as mock_llm,
         patch("sklearn.cluster.HDBSCAN", return_value=mock_hdbscan_instance),
     ):
-        mock_lancedb.return_value._get_or_create_note_table.return_value = mock_table
+        mock_lancedb.return_value.note_vectors.return_value = list(zip(all_ids, all_vecs))
         mock_response = MagicMock()
         mock_response.choices[0].message.content = "Quantum Physics"
         mock_llm.return_value = mock_response
@@ -149,14 +143,11 @@ async def test_cluster_notes_too_few_vectors(test_db):
     """cluster_notes returns 0 when LanceDB has fewer than 3 note vectors."""
     _engine, factory, _ = test_db
 
-    import pandas as pd
-
-    mock_df = pd.DataFrame({"note_id": ["n1", "n2"], "vector": [np.zeros(3), np.ones(3)]})
-    mock_table = MagicMock()
-    mock_table.to_pandas.return_value = mock_df
-
     with patch("app.services.vector_store.get_lancedb_service") as mock_lancedb:
-        mock_lancedb.return_value._get_or_create_note_table.return_value = mock_table
+        mock_lancedb.return_value.note_vectors.return_value = [
+            ("n1", np.zeros(3)),
+            ("n2", np.ones(3)),
+        ]
         svc = ClusteringService()
         async with factory() as session:
             result = await svc.cluster_notes(session)
@@ -551,11 +542,6 @@ async def test_no_insert_is_flushed_before_the_naming_calls_finish(test_db):
 
     event.listen(engine.sync_engine, "before_cursor_execute", _record_insert)
 
-    import pandas as pd
-
-    mock_table = MagicMock()
-    mock_table.to_pandas.return_value = pd.DataFrame({"note_id": ids, "vector": vecs})
-
     # Two clusters, so a second naming call follows the first suggestion -- the
     # iteration the defect needed.
     mock_hdbscan_instance = MagicMock()
@@ -571,7 +557,7 @@ async def test_no_insert_is_flushed_before_the_naming_calls_finish(test_db):
             patch("app.services.llm.litellm.acompletion", new_callable=AsyncMock) as mock_llm,
             patch("sklearn.cluster.HDBSCAN", return_value=mock_hdbscan_instance),
         ):
-            mock_lancedb.return_value._get_or_create_note_table.return_value = mock_table
+            mock_lancedb.return_value.note_vectors.return_value = list(zip(ids, vecs))
             mock_response = MagicMock()
             mock_response.choices[0].message.content = "A Name"
             mock_llm.return_value = mock_response

@@ -79,37 +79,14 @@ async def _fetch_cohesion_score(note_ids: list[str]) -> float | None:
     if len(note_ids) < _COHESION_MIN_NOTES:
         return None
 
-    def _sync_fetch(ids: list[str]) -> list[list[float]]:
-        from app.services.vector_store import (  # noqa: PLC0415
-            get_lancedb_service,
-            id_predicate,
-        )
+    from app.services.vector_store import get_lancedb_service  # noqa: PLC0415
 
-        svc = get_lancedb_service()
-        try:
-            tbl = svc._get_or_create_note_table()  # noqa: SLF001
-        except Exception as exc:
-            logger.warning("Could not open note_vectors_v2 for cohesion: %s", exc)
-            return []
-
-        pred = id_predicate("note_id", ids, context="collection_cohesion")
-        if pred is None:
-            return []
-        try:
-            df = tbl.to_pandas(filter=pred)
-            vectors: list[list[float]] = []
-            for row in df.itertuples():
-                v = row.vector
-                if hasattr(v, "tolist"):
-                    vectors.append(v.tolist())
-                else:
-                    vectors.append(list(v))
-            return vectors
-        except Exception as exc:
-            logger.warning("LanceDB note vector fetch failed: %s", exc)
-            return []
-
-    vectors = await asyncio.to_thread(_sync_fetch, note_ids)
+    try:
+        rows = await asyncio.to_thread(get_lancedb_service().note_vectors, note_ids)
+    except Exception as exc:
+        logger.warning("LanceDB note vector fetch failed: %s", exc)
+        return None
+    vectors = [vector for _note_id, vector in rows]
     if len(vectors) < _COHESION_MIN_NOTES:
         return None
     return _compute_cohesion(vectors)
