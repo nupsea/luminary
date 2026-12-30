@@ -6,12 +6,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **The iPhone build uses Xcode 27 and the iOS 27 SDK**, on GitHub's `xcode-27` runner. From April 2027 App Store Connect refuses an upload built with an older SDK; the app already targets iOS 15. The Intel runner stays as a choice when the Apple-silicon pool is short, with Xcode 26 (#666).
+- **`make luminary` and `scripts/dev-logs.sh` start Phoenix beside the backend**, with its log lines marked `[PHOENIX]`. A backend with `PHOENIX_ENABLED=true` and no Phoenix running logs once that spans are dropped and how to start it. Traces stay in `<data dir>/phoenix`; Phoenix 23 upgrades a 13.3 trace store in place on first start. `PHOENIX_GRPC_PORT` is now read by `scripts/phoenix.sh` from the environment, not from the backend's settings.
+
 ### Fixed
 - **Note clustering and a collection's cohesion work in the desktop app.** Both read note vectors through pandas, which the app does not install: clustering failed with `No module named 'pandas'`, and a collection's health never showed its cohesion. Development and CI had pandas only because Phoenix pulled it in, and the tests mocked the call. Vectors are now read from LanceDB's own rows, a test runs that read on a real table, and another fails if app code reaches pandas again.
+- **Quitting closes the library's database.** Shutdown stopped the background work but never closed the database connections, so each one kept a thread and an open handle on the file until the process ended. The enrichment queue now finishes the check it is in before it stops, and every library's connections are closed. In the test suite the same leak left up to 25 open connections in one worker, the likeliest cause of the Windows CI worker that hung for 120 s in a SQLite call on a new library (#476).
 
 ### Security
 - **pyarrow 26.0.1**, in the app and in the evals harness. Earlier releases bundle a Brotli decoder with an out-of-bounds write. 26.0.1 is the first fixed release, taken over 27.0 to keep the change small for LanceDB. Every backend test passes on it (#670).
 - **minimatch 11.0.31 in the front-end tooling.** typescript-eslint pulled 11.0.13, which can take superlinear time to compile a pattern. Nothing here ships: it only runs in the lint step (#670).
+- **Phoenix runs as its own process, on 23.5.0.** The backend's dev environment carried arize-phoenix 13.3 with authlib 1.6 and strawberry-graphql 0.287, 13 Dependabot alerts with two critical, and could not move: a fixed Phoenix needs an openai release LiteLLM refuses. Phoenix now runs from its own locked environment (`tools/phoenix`, started by `scripts/phoenix.sh`), with authlib 1.10 and strawberry-graphql 0.341; the backend keeps only `arize-phoenix-otel` to send it spans. Its gRPC receiver now binds 127.0.0.1 too, where 13.3 bound every interface. Nothing here ships: tracing is a development tool (#670).
 
 ## [0.23.0] - 2026-12-30
 
