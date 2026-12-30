@@ -16,7 +16,7 @@ from pythonjsonlogger.json import JsonFormatter
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings, get_settings
-from app.database import get_db, get_engine, optimize_database
+from app.database import dispose_engines, get_db, get_engine, optimize_database
 from app.db_init import init_database
 from app.exceptions import LuminaryError
 from app.parent_watch import watch_parent
@@ -318,6 +318,7 @@ async def lifespan(app: FastAPI):
     if pending:
         await asyncio.wait(pending, timeout=_SHUTDOWN_GRACE_S)
     clear_registries()
+    await dispose_engines()
 
     shutdown_model_executor()
     await _release_default_executor()

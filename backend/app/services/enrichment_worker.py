@@ -6,6 +6,7 @@ parallel across different documents.
 """
 
 import asyncio
+import contextlib
 import logging
 import random
 from collections.abc import Callable, Coroutine
@@ -107,6 +108,8 @@ class EnrichmentQueueWorker:
         self._poll_interval_s = poll_interval_s
         self._running = False
         self._task: asyncio.Task | None = None
+        # Set by stop() to end the poll's sleep; made in start(), on the loop that waits on it.
+        self._wake: asyncio.Event | None = None
         # Strong reference set — prevents GC on running document tasks
         self._doc_tasks: set[asyncio.Task] = set()
         self._active_doc_ids: set[str] = set()
@@ -150,6 +153,7 @@ class EnrichmentQueueWorker:
                 )
 
         self._running = True
+        self._wake = asyncio.Event()
         # Every job inherits this: nobody waits on a queued job (llm_admission._paced_turn).
         with unattended():
             self._task = asyncio.create_task(self._poll_loop())
@@ -159,8 +163,15 @@ class EnrichmentQueueWorker:
         """Stop the polling loop (called from lifespan shutdown)."""
         self._running = False
         if self._task:
-            self._task.cancel()
-            await asyncio.wait([self._task], timeout=_STOP_GRACE_S)
+            # The poll finishes the query it is in, then sees _running. A poll cancelled
+            # mid-query strands its connection: SQLAlchemy closes it in a task that the
+            # shutting-down loop never runs, and its aiosqlite thread outlives the app (#476).
+            if self._wake is not None:
+                self._wake.set()
+            done, _pending = await asyncio.wait([self._task], timeout=_STOP_GRACE_S)
+            if not done:
+                self._task.cancel()
+                await asyncio.wait([self._task], timeout=_STOP_GRACE_S)
 
         for task in list(self._doc_tasks):
             task.cancel()
@@ -181,7 +192,11 @@ class EnrichmentQueueWorker:
     async def _poll_loop(self) -> None:
         while self._running:
             await self._dispatch_pending()
-            await asyncio.sleep(self._poll_interval_s)
+            if self._wake is None:
+                await asyncio.sleep(self._poll_interval_s)
+                continue
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self._wake.wait(), self._poll_interval_s)
 
     async def _dispatch_pending(self) -> None:
         """Find pending jobs; launch per-document runners for any doc not already active."""
