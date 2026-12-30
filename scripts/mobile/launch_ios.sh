@@ -24,11 +24,20 @@ xcrun simctl bootstatus "$udid" -b >/dev/null
 
 xcrun simctl install "$udid" "$app"
 xcrun simctl launch "$udid" "$bundle"
+# A screenshot can fail while the simulator is still settling; that is a retry, not the
+# end of the check (set -e ended it here once, silently). The last error is kept.
 for _ in $(seq 1 30); do
     sleep 3
-    xcrun simctl io "$udid" screenshot "$out/ios.png" >/dev/null 2>&1
+    if ! xcrun simctl io "$udid" screenshot "$out/ios.png" >/dev/null 2>"$out/screenshot.err"; then
+        continue
+    fi
     if "$here/screen_check.sh" "$out/ios.png" >/dev/null 2>&1; then break; fi
 done
+if [ ! -f "$out/ios.png" ]; then
+    echo "FAIL: no screenshot of the simulator could be taken:" >&2
+    cat "$out/screenshot.err" >&2
+    exit 1
+fi
 "$here/screen_check.sh" "$out/ios.png"
 
 xcrun simctl terminate "$udid" "$bundle" || true
