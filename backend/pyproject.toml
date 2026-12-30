@@ -155,7 +155,11 @@ full = [
     "tree-sitter-typescript>=0.23.2",
 ]
 dev = [
-    "arize-phoenix>=13.3.0",
+    # Sends spans to Phoenix, which runs from tools/phoenix (scripts/phoenix.sh).
+    "arize-phoenix-otel>=0.17.5",
+    # For the eval-harness tests only. App code never reaches pandas: the desktop app
+    # does not install the dev group (tests/test_note_vectors_without_pandas.py).
+    "pandas>=3.0.1",
     "langfuse>=3.14.5",
     "httpx>=0.28.1",
     "pytest>=9.0.2",

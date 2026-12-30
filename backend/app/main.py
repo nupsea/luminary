@@ -97,7 +97,7 @@ from app.services.remote_access import remote_hosts
 from app.services.settings_service import _cache as _llm_cache
 from app.services.startup_status import get_startup_status
 from app.services.warmup import run_warmup
-from app.storage import library_root, machine_root
+from app.storage import library_root
 from app.streaming import StreamingResponse
 from app.surface_manifest import enabled_routers
 from app.telemetry import setup_tracing
@@ -165,7 +165,7 @@ async def lifespan(app: FastAPI):
 
     # Telemetry setup
     if settings.PHOENIX_ENABLED:
-        setup_tracing(phoenix_enabled=True, data_dir=str(machine_root(settings)))
+        setup_tracing(phoenix_enabled=True)
         FastAPIInstrumentor.instrument_app(app)
 
     data_dir = library_root(settings)

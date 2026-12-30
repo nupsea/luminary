@@ -508,8 +508,8 @@ def test_every_installer_resolves_the_full_dependency_group():
     """Both halves, on every install path.
 
     `--no-default-groups` alone drops trafilatura/cloudscraper/yt-dlp and the
-    app refuses every URL; `--group full` alone re-resolves `dev`, whose
-    arize-phoenix pulls a source-built sqlean-py that fails to build.
+    app refuses every URL; `--group full` alone re-resolves `dev` and `media`, the
+    test tools and the GPL transcription stack.
     """
     import re
 

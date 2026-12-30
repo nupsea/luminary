@@ -49,9 +49,9 @@ export function TracesCard({ phoenix }: { phoenix: PhoenixUrl | null }) {
   const enabled = phoenix?.enabled ?? false
   const url = phoenix?.url ?? "http://localhost:6006"
   const hint = !configured
-    ? "Tracing is off. Set PHOENIX_ENABLED=true in backend/.env and restart the backend — Phoenix launches in-process."
+    ? "Tracing is off. Set PHOENIX_ENABLED=true in backend/.env and restart the backend; make luminary starts Phoenix beside it."
     : !enabled
-      ? "Phoenix is enabled but not responding yet. It starts with the backend; give it a few seconds or check backend logs."
+      ? "Phoenix is enabled but not responding. make luminary starts it beside the backend (see the [PHOENIX] lines); otherwise run scripts/phoenix.sh."
       : "Collecting traces for every LLM call, retrieval, and ingestion run."
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-hairline bg-raised px-4 py-3 sm:flex-row sm:items-center sm:justify-between">

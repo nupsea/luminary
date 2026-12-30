@@ -2,6 +2,7 @@
 
 import sys
 import types
+from pathlib import Path
 
 import pytest
 from opentelemetry.sdk.trace import TracerProvider
@@ -154,26 +155,29 @@ def test_trace_ingestion_node_records_latency(in_memory_tracer):
     assert spans[0].attributes.get("ingestion.latency_ms") is not None
 
 
-def test_phoenix_ui_binds_to_loopback(monkeypatch, tmp_path):
-    """Phoenix defaults to 0.0.0.0, which would serve every trace to the local network."""
+def test_tracing_sends_to_phoenix_on_loopback_and_never_starts_it(monkeypatch):
+    """Phoenix is its own process (scripts/phoenix.sh); the backend only exports to it."""
     from app import telemetry
 
-    launches = []
-    # Stand-ins: importing Phoenix itself costs about a minute.
+    registered = []
+    # A stand-in with no server in it: importing or launching Phoenix here would fail.
     phoenix = types.ModuleType("phoenix")
-    phoenix.launch_app = lambda **kwargs: launches.append(kwargs)
     phoenix_otel = types.ModuleType("phoenix.otel")
-    phoenix_otel.register = lambda **kwargs: TracerProvider()
+    phoenix_otel.register = lambda **kwargs: registered.append(kwargs) or TracerProvider()
     instrumentor = types.ModuleType("openinference.instrumentation.litellm")
     instrumentor.LiteLLMInstrumentor = lambda: types.SimpleNamespace(instrument=lambda **kw: None)
     monkeypatch.setitem(sys.modules, "phoenix", phoenix)
     monkeypatch.setitem(sys.modules, "phoenix.otel", phoenix_otel)
     monkeypatch.setitem(sys.modules, "openinference.instrumentation.litellm", instrumentor)
-    monkeypatch.setattr(telemetry, "_wait_for_phoenix", lambda timeout=15.0: False)
+    monkeypatch.setattr(telemetry, "_phoenix_reachable", lambda: False)
     monkeypatch.setattr(telemetry, "_initialized", False)
-    monkeypatch.setenv("PHOENIX_WORKING_DIR", str(tmp_path))
-    monkeypatch.setenv("PHOENIX_GRPC_PORT", "4317")
 
-    telemetry.setup_tracing(True, data_dir=str(tmp_path))
+    telemetry.setup_tracing(True)
 
-    assert [call.get("host") for call in launches] == ["127.0.0.1"]
+    assert [call["endpoint"] for call in registered] == ["http://127.0.0.1:6006/v1/traces"]
+
+
+def test_phoenix_script_binds_loopback():
+    """Phoenix defaults to 127.0.0.1 today; the script says so, since traces hold document text."""
+    script = (Path(__file__).parents[2] / "scripts" / "phoenix.sh").read_text(encoding="utf-8")
+    assert "export PHOENIX_HOST=127.0.0.1\n" in script

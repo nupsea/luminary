@@ -5,8 +5,10 @@
 #        TAILSCALE=1 bash scripts/luminary.sh   (make luminary TAILSCALE=1)
 #
 # Behaviour:
-#   1. Backend (uvicorn :7820) and frontend (Vite :5173) start in parallel.
-#   2. All logs stream to stdout: [BACKEND] lines in cyan, [FRONTEND] in green.
+#   1. Backend (uvicorn :7820) and frontend (Vite :5173) start in parallel, with Phoenix
+#      (:6006, scripts/phoenix.sh) beside a backend on the host.
+#   2. All logs stream to stdout: [BACKEND] lines in cyan, [FRONTEND] in green, [PHOENIX]
+#      in magenta.
 #   3. The script polls /health, then the Vite port, then /documents.
 #   4. Once the library API answers, a ready banner + clickable URL is printed.
 #      A backend that exits first stops the script with status 1; one still
@@ -28,6 +30,7 @@ FRONTEND_PORT=5173  # default; actual port detected from Vite output below
 TAILSCALE="${TAILSCALE:-0}"
 TAILSCALE_HTTPS_PORT="${TAILSCALE_HTTPS_PORT:-8443}"
 TS=""              # the Tailscale CLI, with TAILSCALE=1
+PHOENIX_PIPE_PID="" # the Phoenix log printer, when the backend runs on the host
 TS_NAME=""         # this computer's ts.net name, with TAILSCALE=1
 TS_SERVING=false   # whether this run added the https port's serve, so Ctrl-C removes it
 
@@ -128,7 +131,11 @@ if [[ "$USE_DOCKER_BACKEND" == "true" ]]; then
         luminary-backend 2>&1) \
         | awk 'BEGIN{p="\033[0;36m[BACKEND]\033[0m  "}{print p $0; fflush()}' &
 else
-    (cd "$REPO_ROOT/backend" && DATA_DIR="$REPO_ROOT/.luminary" LUMINARY_MODE=full PHOENIX_ENABLED=true LITELLM_LOCAL_MODEL_COST_MAP=true PHOENIX_TELEMETRY_ENABLED=false uv run uvicorn app.main:app --reload --port "$BACKEND_PORT" 2>&1) \
+    # Phoenix, the tracing UI the backend sends spans to, runs beside it (scripts/phoenix.sh).
+    (DATA_DIR="$REPO_ROOT/.luminary" bash "$REPO_ROOT/scripts/phoenix.sh" 2>&1) \
+        | awk 'BEGIN{p="\033[0;35m[PHOENIX]\033[0m  "}{print p $0; fflush()}' &
+    PHOENIX_PIPE_PID=$!
+    (cd "$REPO_ROOT/backend" && DATA_DIR="$REPO_ROOT/.luminary" LUMINARY_MODE=full PHOENIX_ENABLED=true LITELLM_LOCAL_MODEL_COST_MAP=true uv run uvicorn app.main:app --reload --port "$BACKEND_PORT" 2>&1) \
         | awk 'BEGIN{p="\033[0;36m[BACKEND]\033[0m  "}{print p $0; fflush()}' &
 fi
 BACKEND_PIPE_PID=$!
@@ -163,7 +170,8 @@ _stop() {
     # `wait` returns only after the ports are free and shutdown is logged.
     local child
     for child in $(pgrep -P $$); do
-        [ "$child" = "$BACKEND_PIPE_PID" ] || [ "$child" = "$FRONTEND_PIPE_PID" ] || _kill_tree "$child"
+        [ "$child" = "$BACKEND_PIPE_PID" ] || [ "$child" = "$FRONTEND_PIPE_PID" ] \
+            || [ "$child" = "$PHOENIX_PIPE_PID" ] || _kill_tree "$child"
     done
     wait 2>/dev/null || true
     rm -f "$VITE_LOG"
