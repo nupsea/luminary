@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 - **pyarrow 26.0.1**, in the app and in the evals harness. Earlier releases bundle a Brotli decoder with an out-of-bounds write. 26.0.1 is the first fixed release, taken over 27.0 to keep the change small for LanceDB. Every backend test passes on it (#670).
 - **minimatch 11.0.31 in the front-end tooling.** typescript-eslint pulled 11.0.13, which can take superlinear time to compile a pattern. Nothing here ships: it only runs in the lint step (#670).
+- **Phoenix runs as its own process, on 23.5.0.** The backend's dev environment carried arize-phoenix 13.3 with authlib 1.6 and strawberry-graphql 0.287, 13 Dependabot alerts with two critical, and could not move: a fixed Phoenix needs an openai release LiteLLM refuses. Phoenix now runs from its own locked environment (`tools/phoenix`, started by `scripts/phoenix.sh`), with authlib 1.10 and strawberry-graphql 0.341; the backend keeps only `arize-phoenix-otel` to send it spans. Its gRPC receiver now binds 127.0.0.1 too, where 13.3 bound every interface. Nothing here ships: tracing is a development tool (#670).
 
 ## [0.23.0] - 2026-12-30
 

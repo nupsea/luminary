@@ -1,0 +1,11 @@
+# Phoenix, the dev tracing UI, in its own environment. The backend only sends it spans
+# (arize-phoenix-otel), so the server's own dependencies never constrain the app's, and
+# Dependabot reads this lock like any other. Started by scripts/phoenix.sh.
+[project]
+name = "luminary-phoenix"
+version = "0"
+requires-python = ">=3.13,<3.14"
+dependencies = ["arize-phoenix==23.5.0"]
+
+[tool.uv]
+package = false

@@ -339,10 +339,10 @@ class Settings(BaseSettings):
     # drop one, re-measure, and what survives is what `accommodations_needed` on
     # the registry entry should name.
     PROMPT_DROP_ACCOMMODATIONS: str = ""
-    # Opt-in: Phoenix is a dev observability server (launches on :6006, persists
-    # phoenix.db, instruments every LLM call). A local-first/offline runtime
-    # shouldn't pay that cost or its serializer noise by default — set
-    # PHOENIX_ENABLED=true in .env when you want tracing.
+    # Opt-in: spans of every LLM call, retrieval and ingestion step go to Phoenix, a dev
+    # observability server on :6006 that runs as its own process (scripts/phoenix.sh;
+    # make luminary starts it). A local-first/offline runtime shouldn't pay that cost or
+    # its serializer noise by default — set PHOENIX_ENABLED=true in .env for tracing.
     PHOENIX_ENABLED: bool = False
     OPENAI_API_KEY: str = ""
     ANTHROPIC_API_KEY: str = ""
@@ -436,7 +436,6 @@ class Settings(BaseSettings):
     BRAVE_API_KEY: str = ""
     TAVILY_API_KEY: str = ""
     ADMIN_KEY: str = ""
-    PHOENIX_GRPC_PORT: int = 4317
 
     # extra="ignore": `.env` outlives the binary reading it. The "forbid"
     # default makes a key from another version a refuse-to-start.

@@ -549,7 +549,7 @@ The learner's progress dashboard: streak + XP widget, FSRS due-count, knowledge 
 
 ### Arize Phoenix (Tracing)
 
-Every LLM call, retrieval query, and ingestion step is traced via OpenTelemetry. Phoenix runs as an in-process server on port 6006, storing traces persistently under the data directory (`phoenix/`). Custom span types include:
+Every LLM call, retrieval query, and ingestion step is traced via OpenTelemetry. Phoenix runs as its own process on port 6006 (`scripts/phoenix.sh`, from the locked environment in `tools/phoenix`; `make luminary` starts it), storing traces persistently under the data directory (`phoenix/`). The backend only sends it spans. Custom span types include:
 
 - **Chain spans** for LangGraph nodes and service orchestration
 - **Retriever spans** for vector/keyword/graph search with chunk count and latency

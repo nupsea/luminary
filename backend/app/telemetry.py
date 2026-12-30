@@ -1,4 +1,4 @@
-"""OpenTelemetry tracing for Luminary — Phoenix in-process when PHOENIX_ENABLED.
+"""OpenTelemetry tracing for Luminary — spans sent to Phoenix when PHOENIX_ENABLED.
 
 Traces are organised under the "luminary" project in Phoenix with proper
 OpenInference span kinds so the Phoenix UI renders LLM calls, retrievals,
@@ -20,12 +20,10 @@ Exported helpers:
 """
 
 import logging
-import os
 import socket
 import time
 from collections.abc import Generator
 from contextlib import contextmanager
-from pathlib import Path
 from typing import Any
 
 from openinference.semconv.trace import OpenInferenceSpanKindValues, SpanAttributes
@@ -42,36 +40,34 @@ _KIND_CHAIN = OpenInferenceSpanKindValues.CHAIN.value
 _KIND_RETRIEVER = OpenInferenceSpanKindValues.RETRIEVER.value
 
 _initialized = False
-# Phoenix binds 0.0.0.0 by default, which serves every trace -- prompts and document
-# text -- to the local network. Its OTLP gRPC receiver binds all interfaces regardless.
+# Phoenix runs as its own process (scripts/phoenix.sh), bound to loopback: traces hold
+# prompts and document text.
 _PHOENIX_HOST = "127.0.0.1"
 _PHOENIX_PORT = 6006
 _PHOENIX_OTLP_ENDPOINT = f"http://{_PHOENIX_HOST}:{_PHOENIX_PORT}/v1/traces"
 
 
-def _wait_for_phoenix(timeout: float = 15.0, interval: float = 0.5) -> bool:
-    """Poll 127.0.0.1:6006 until Phoenix is accepting connections or timeout."""
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        try:
-            with socket.create_connection((_PHOENIX_HOST, _PHOENIX_PORT), timeout=1):
-                return True
-        except OSError:
-            time.sleep(interval)
-    return False
+def _phoenix_reachable() -> bool:
+    try:
+        with socket.create_connection((_PHOENIX_HOST, _PHOENIX_PORT), timeout=1):
+            return True
+    except OSError:
+        return False
 
 
-def setup_tracing(phoenix_enabled: bool, data_dir: str = "~/.luminary") -> None:
+def _no_op_provider() -> None:
+    from opentelemetry.sdk.trace import TracerProvider
+
+    trace.set_tracer_provider(TracerProvider())
+
+
+def setup_tracing(phoenix_enabled: bool) -> None:
     """Initialize the tracer provider.  Called once at application startup.
 
-    When phoenix_enabled is True:
-    - Starts the Phoenix in-process server on port 6006, storing traces
-      persistently in <data_dir>/phoenix so they survive backend restarts.
-    - Waits up to 15 s for Phoenix to bind before registering the exporter,
-      eliminating the startup race that caused Connection Refused errors.
-    - Registers a TracerProvider that exports to the "luminary" project.
-    - Auto-instruments LiteLLM so every LLM call is captured with input
-      messages, output, model name, and token counts.
+    When phoenix_enabled is True, registers a TracerProvider that exports to Phoenix's
+    "luminary" project and auto-instruments LiteLLM, so every LLM call is captured with
+    input messages, output, model name, and token counts. Phoenix is not started here:
+    `make luminary` starts it beside the backend. Spans sent before it answers are dropped.
     """
     global _initialized
     if _initialized:
@@ -79,79 +75,36 @@ def setup_tracing(phoenix_enabled: bool, data_dir: str = "~/.luminary") -> None:
     _initialized = True
 
     if not phoenix_enabled:
-        from opentelemetry.sdk.trace import TracerProvider
-
-        provider = TracerProvider()
-        trace.set_tracer_provider(provider)
+        _no_op_provider()
         logger.info("Phoenix tracing disabled; using no-op provider")
         return
 
     try:
-        import phoenix as px
         from openinference.instrumentation.litellm import LiteLLMInstrumentor
         from phoenix.otel import register
-
-        # Store Phoenix data in the app's data directory so traces persist
-        # across backend restarts (not lost in a temp dir).
-        phoenix_dir = Path(data_dir).expanduser() / "phoenix"
-        phoenix_dir.mkdir(parents=True, exist_ok=True)
-        os.environ["PHOENIX_WORKING_DIR"] = str(phoenix_dir)
-
-        # Honour PHOENIX_GRPC_PORT from .env.  pydantic-settings reads .env
-        # into Settings but does NOT export to os.environ; Phoenix reads the
-        # env var directly, so we bridge the gap here.
-        from app.config import get_settings  # noqa: PLC0415
-
-        os.environ["PHOENIX_GRPC_PORT"] = str(get_settings().PHOENIX_GRPC_PORT)
-
-        # If Phoenix is already reachable (e.g. running in Docker), skip
-        # launching an in-process instance to avoid port conflicts.
-        if _wait_for_phoenix(timeout=1.0):
-            logger.info(
-                "Phoenix already running at http://localhost:%d — skipping in-process launch",
-                _PHOENIX_PORT,
-            )
-        else:
-            # launch_app() starts Phoenix's own internal server thread and
-            # returns quickly.  We do NOT wrap this in another thread — the
-            # double-threading was the source of the race condition.
-            px.launch_app(host=_PHOENIX_HOST, use_temp_dir=False)
-
-            # Wait for Phoenix to actually bind to the port before we register
-            # the OTLP exporter.  Without this wait the first span batches are
-            # dropped with "Connection refused" because the BatchSpanProcessor
-            # flushes before Phoenix finishes binding.
-            if _wait_for_phoenix():
-                logger.info("Phoenix UI available at http://localhost:%d", _PHOENIX_PORT)
-            else:
-                logger.warning("Phoenix did not bind within 15 s — tracing may be incomplete")
-
-        # Register the TracerProvider for the "luminary" project.
-        tracer_provider = register(
-            project_name="luminary",
-            endpoint=_PHOENIX_OTLP_ENDPOINT,
-            batch=True,
-            verbose=False,
-        )
-
-        # Auto-instrument LiteLLM — every acompletion() call becomes an LLM
-        # span with input messages, output, model name, and token counts.
-        LiteLLMInstrumentor().instrument(tracer_provider=tracer_provider)
-
-        logger.info("Phoenix tracing enabled — project: luminary, dir: %s", phoenix_dir)
-
     except ImportError as exc:
         logger.warning("Phoenix tracing setup failed (missing package): %s", exc)
-        from opentelemetry.sdk.trace import TracerProvider
+        _no_op_provider()
+        return
 
-        provider = TracerProvider()
-        trace.set_tracer_provider(provider)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("Phoenix tracing setup failed: %s", exc)
-        from opentelemetry.sdk.trace import TracerProvider
+    tracer_provider = register(
+        project_name="luminary",
+        endpoint=_PHOENIX_OTLP_ENDPOINT,
+        batch=True,
+        verbose=False,
+    )
+    LiteLLMInstrumentor().instrument(tracer_provider=tracer_provider)
 
-        provider = TracerProvider()
-        trace.set_tracer_provider(provider)
+    if _phoenix_reachable():
+        logger.info(
+            "Phoenix tracing enabled: project luminary, UI at http://localhost:%d", _PHOENIX_PORT
+        )
+    else:
+        logger.warning(
+            "Phoenix tracing enabled, but nothing answers on :%d; spans are dropped until it "
+            "does. Start it with scripts/phoenix.sh (make luminary does).",
+            _PHOENIX_PORT,
+        )
 
 
 def get_tracer() -> trace.Tracer:
