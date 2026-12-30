@@ -35,7 +35,7 @@ from app.paths import app_version
 from app.repos.document_repo import DocumentRepo
 from app.repos.snapshot_repo import SnapshotCopyRepo
 from app.services.change_feed import renew_epoch
-from app.services.model_prefetch import EMBEDDER_REPO
+from app.services.model_prefetch import embedder_spec
 from app.services.remote_access import PHONE_HOST_KEY
 from app.services.settings_service import API_KEY_FIELDS
 from app.services.vector_store import EMBEDDING_DIM, get_lancedb_service
@@ -45,7 +45,7 @@ FORMAT = 1
 MANIFEST = "manifest.json"
 DATABASE = "luminary.db"
 VECTORS = "vectors"
-EMBEDDER = {"model": EMBEDDER_REPO, "dim": EMBEDDING_DIM}
+EMBEDDER = {"model": embedder_spec().repo_id, "dim": EMBEDDING_DIM}
 _CHUNK = 1 << 20
 
 

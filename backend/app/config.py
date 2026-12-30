@@ -283,6 +283,10 @@ class Settings(BaseSettings):
     # (time_machine -2q), and fixes hamlet (.567 -> .667). Cost: rerank adds
     # ~510ms/query on CPU vs ~250ms for L-6 -- quality/safety over speed.
     RERANK_MODEL: str = "cross-encoder/ms-marco-MiniLM-L-12-v2"
+    # The embedder every vector table is written by (`model_prefetch.EMBEDDERS`). Changing it
+    # on a library with vectors needs a re-embed: a table of another width is refused (I-9).
+    # bge-m3 is here to be measured on `make eval` (#445), not offered.
+    EMBEDDER: Literal["bge-small", "bge-m3"] = "bge-small"
     # Signal-adaptive blend: treat RERANK_BLEND_ALPHA as a CEILING and scale the
     # actual blend by cross-encoder confidence per query (guard-when-CE-weak).
     # Off by default while it's a prototype under evaluation.
