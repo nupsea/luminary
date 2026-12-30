@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- **pyarrow 26.0.1**, in the app and in the evals harness. Earlier releases bundle a Brotli decoder with an out-of-bounds write. 26.0.1 is the first fixed release, taken over 27.0 to keep the change small for LanceDB. Every backend test passes on it (#670).
+- **minimatch 11.0.31 in the front-end tooling.** typescript-eslint pulled 11.0.13, which can take superlinear time to compile a pattern. Nothing here ships: it only runs in the lint step (#670).
+
 ## [0.23.0] - 2026-12-30
 
 Study on the phone, and the measurements that decide the models: the phone reviews cards offline, one shelf at a time, with the shelves it does not need hidden; the vision model that reads figures is now chosen on a measurement (qwen3.5:4b stays) and released when VISION_KEEP_ALIVE says; non-English retrieval is measured, so 0.24.0 decides the embedder and the reranker with a French golden beside the English ones. On the phone, the Contents and text size keep your place. A long document's pages load several times faster, and search no longer corrects a new book's words, or an accented word, into other words.
