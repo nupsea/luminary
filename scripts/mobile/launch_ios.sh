@@ -9,14 +9,19 @@ here="$(cd "$(dirname "$0")" && pwd)"
 bundle=sh.luminary.mobile
 mkdir -p "$out"
 
-# The newest iOS runtime and an iPhone it supports; runner images change both.
+# The newest iOS runtime and an iPhone it supports; runner images change both. A plain
+# numbered iPhone ("iPhone 18") over the newest type: Xcode 27's newest has two displays,
+# and `simctl io screenshot` refuses to choose between them.
 read -r runtime device < <(xcrun simctl list -j | python3 -c '
-import json, sys
+import json, re, sys
 d = json.load(sys.stdin)
 rts = [r for r in d["runtimes"] if r.get("isAvailable") and r["identifier"].startswith("com.apple.CoreSimulator.SimRuntime.iOS")]
 rt = max(rts, key=lambda r: [int(x) for x in r["version"].split(".")])
 phones = [t for t in rt.get("supportedDeviceTypes", []) if t.get("productFamily") == "iPhone"]
-print(rt["identifier"], phones[-1]["identifier"])')
+plain = [t for t in phones if re.fullmatch(r"iPhone \d+", t["name"])]
+phone = (plain or phones)[-1]
+print(rt["identifier"], phone["identifier"])
+print("simulator: " + phone["name"] + " on " + rt["name"], file=sys.stderr)')
 udid="$(xcrun simctl create luminary-check "$device" "$runtime")"
 trap 'xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true; xcrun simctl delete "$udid" >/dev/null 2>&1 || true' EXIT
 xcrun simctl boot "$udid"
