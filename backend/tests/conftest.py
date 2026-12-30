@@ -271,14 +271,18 @@ def _fresh_default_engine():
     Each TestClient runs on its own loop, and aiosqlite answers a call on the loop that
     made it: a pooled connection whose call returns after that loop closed loses its
     worker thread (`RuntimeError: Event loop is closed`), and the next test's call on
-    it never returns. Dropped engines close their connections as they are collected.
+    it never returns.
+
+    The engines are disposed, not dropped. Collecting an engine closes nothing: each
+    pooled aiosqlite connection kept its thread and its handle on the file, and a worker
+    reached 20 of them before a SQLite call on Windows sat out the 120 s timeout (#476).
+    Disposed on a fresh loop in its own thread, since a test's loop may still be running.
     """
     yield
-    import app.database as db_module
+    from app.database import dispose_engines
 
-    db_module._engine = None
-    db_module._session_factory = None
-    db_module._libraries.clear()
+    with concurrent.futures.ThreadPoolExecutor(1) as pool:
+        pool.submit(asyncio.run, dispose_engines()).result()
 
 
 # --- The default-executor join, bounded -------------------------------------

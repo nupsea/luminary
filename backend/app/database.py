@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import sqlite3
 import time
@@ -260,6 +261,29 @@ def get_session_factory():
     if _session_factory is None:
         _session_factory = async_sessionmaker(get_engine(), expire_on_commit=False)
     return _session_factory
+
+
+# A dispose that waits on a connection stranded on a closed loop never returns.
+_DISPOSE_TIMEOUT_S = 5.0
+
+
+async def dispose_engines() -> None:
+    """Close every engine this process opened, the default library's and every other's.
+
+    Collecting an engine does not close its pooled connections: each aiosqlite connection
+    keeps its worker thread, and its handle on the database file, until it is closed (#476).
+    """
+    global _engine, _session_factory
+    engines = [engine for engine, _factory in _libraries.values()]
+    if _engine is not None:
+        engines.append(_engine)
+    _engine, _session_factory = None, None
+    _libraries.clear()
+    for engine in engines:
+        try:
+            await asyncio.wait_for(engine.dispose(), timeout=_DISPOSE_TIMEOUT_S)
+        except TimeoutError:
+            logger.warning("engine %s did not close within %.0fs", engine.url, _DISPOSE_TIMEOUT_S)
 
 
 async def close_library(library: str) -> None:
