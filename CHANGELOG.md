@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Note clustering and a collection's cohesion work in the desktop app.** Both read note vectors through pandas, which the app does not install: clustering failed with `No module named 'pandas'`, and a collection's health never showed its cohesion. Development and CI had pandas only because Phoenix pulled it in, and the tests mocked the call. Vectors are now read from LanceDB's own rows, a test runs that read on a real table, and another fails if app code reaches pandas again.
+
 ### Security
 - **pyarrow 26.0.1**, in the app and in the evals harness. Earlier releases bundle a Brotli decoder with an out-of-bounds write. 26.0.1 is the first fixed release, taken over 27.0 to keep the change small for LanceDB. Every backend test passes on it (#670).
 - **minimatch 11.0.31 in the front-end tooling.** typescript-eslint pulled 11.0.13, which can take superlinear time to compile a pattern. Nothing here ships: it only runs in the lint step (#670).

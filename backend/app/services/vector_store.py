@@ -256,6 +256,27 @@ class LanceDBService:
             logger.warning("Could not inspect note_vectors_v2 schema: %s", exc)
         return tbl
 
+    def note_vectors(self, note_ids: Sequence[str] | None = None) -> list[tuple[str, list[float]]]:
+        """(note_id, vector) for *note_ids*, or for every note when None, in scan order.
+
+        Read through LanceDB's own rows, not `to_pandas()`: pandas is not a runtime
+        dependency, and the desktop app does not install it.
+        """
+        table = self._get_or_create_note_table()
+        query = table.search()
+        if note_ids is None:
+            limit = table.count_rows()
+        else:
+            pred = id_predicate("note_id", note_ids, context="note_vectors")
+            if pred is None:
+                return []
+            query = query.where(pred)
+            limit = len(note_ids)
+        if not limit:
+            return []
+        rows = query.select(["note_id", "vector"]).limit(limit).to_list()
+        return [(r["note_id"], r["vector"]) for r in rows if r.get("vector") is not None]
+
     def upsert_note_vector(
         self, note_id: str, document_id: str | None, content: str, vector: list[float]
     ) -> None:
