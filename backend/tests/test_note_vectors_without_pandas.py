@@ -48,7 +48,7 @@ def test_app_code_never_reaches_pandas():
     offenders = []
     root = Path(app.__file__).parent
     for path in root.rglob("*.py"):
-        for node in ast.walk(ast.parse(path.read_text(), filename=str(path))):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"), filename=str(path))):
             where = f"{path.relative_to(root)}:{getattr(node, 'lineno', 0)}"
             if isinstance(node, ast.Attribute) and node.attr == "to_pandas":
                 offenders.append(where)
