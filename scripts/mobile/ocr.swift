@@ -11,9 +11,20 @@ guard CommandLine.arguments.count == 2,
     FileHandle.standardError.write("usage: ocr <image>\n".data(using: .utf8)!)
     exit(2)
 }
-let request = VNRecognizeTextRequest()
-request.recognitionLevel = .accurate
-try VNImageRequestHandler(cgImage: cg).perform([request])
-for observation in request.results ?? [] {
-    if let line = observation.topCandidates(1).first?.string { print(line) }
+// Accurate first, then fast: on the macOS 27 runner image `.accurate` raised a bare
+// nilError. A failure exits 3 with the reason, so screen_check.sh can fall back.
+for level in [VNRequestTextRecognitionLevel.accurate, .fast] {
+    let request = VNRecognizeTextRequest()
+    request.recognitionLevel = level
+    do {
+        try VNImageRequestHandler(cgImage: cg).perform([request])
+    } catch {
+        FileHandle.standardError.write("ocr: \(error)\n".data(using: .utf8)!)
+        continue
+    }
+    for observation in request.results ?? [] {
+        if let line = observation.topCandidates(1).first?.string { print(line) }
+    }
+    exit(0)
 }
+exit(3)

@@ -210,6 +210,15 @@ jobs:
           plutil -extract CFBundleIdentifier raw "$plist"
           plutil -extract CFBundleVersion raw "$plist"
 
+      # The fallback when macOS's Vision cannot read the screenshot, as on the macOS 27 image
+      # (#666). A bottle on Apple silicon; Intel would build it from source, so not there.
+      - name: Install tesseract
+        if: env.UPLOAD != 'true' && env.INTEL != 'true'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: brew install --quiet tesseract
+
       # A build that compiles can still open on a blank page; only launching it shows that.
       - name: Launch the app on a simulator
         if: env.UPLOAD != 'true'

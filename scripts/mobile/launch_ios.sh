@@ -19,7 +19,7 @@ rts = [r for r in d["runtimes"] if r.get("isAvailable") and r["identifier"].star
 rt = max(rts, key=lambda r: [int(x) for x in r["version"].split(".")])
 phones = [t for t in rt.get("supportedDeviceTypes", []) if t.get("productFamily") == "iPhone"]
 plain = [t for t in phones if re.fullmatch(r"iPhone \d+", t["name"])]
-phone = (plain or phones)[-1]
+phone = max(plain, key=lambda t: int(t["name"].split()[1])) if plain else phones[-1]
 print(rt["identifier"], phone["identifier"])
 print("simulator: " + phone["name"] + " on " + rt["name"], file=sys.stderr)')
 udid="$(xcrun simctl create luminary-check "$device" "$runtime")"

@@ -15,7 +15,10 @@ read_text() {
     fi
     local bin="${TMPDIR:-/tmp}/luminary-ocr"
     [ "$bin" -nt "$here/ocr.swift" ] || xcrun swiftc -O "$here/ocr.swift" -o "$bin"
-    "$bin" "$1"
+    # Vision can fail on a runner image (#666); tesseract reads the same screen.
+    if ! "$bin" "$1" && command -v tesseract >/dev/null; then
+        tesseract "$1" - 2>/dev/null
+    fi
 }
 
 text="$(read_text "$shot" | tr -s '[:space:]' ' ')"
