@@ -26,6 +26,15 @@ logger = logging.getLogger(__name__)
 _lock = asyncio.Lock()
 
 
+def _phase_spec(key: str) -> model_prefetch.ModelSpec | None:
+    """The model a phase loads. Reads the disk for the reranker: call off the loop."""
+    if key == "reranker":
+        from app.services import rerank_choice  # noqa: PLC0415
+
+        return rerank_choice.active_spec()
+    return model_prefetch.spec_for(key)
+
+
 async def _construct(key: str, label: str, build) -> None:
     status = get_startup_status()
     loop = asyncio.get_running_loop()
@@ -33,7 +42,7 @@ async def _construct(key: str, label: str, build) -> None:
         # Name the artifact, not just the activity: a first run spends minutes
         # here and "Concept extraction" alone does not tell the user that a
         # 1.1GB GLiNER model is what they are waiting on.
-        spec = model_prefetch.spec_for(key)
+        spec = await asyncio.to_thread(_phase_spec, key)
         status.set_state(key, "loading", spec.repo_id if spec else "")
         await loop.run_in_executor(get_model_executor(), build)
         status.set_state(key, "ready")
@@ -310,7 +319,7 @@ async def run_warmup(only: set[str] | None = None) -> None:
             overlap across these tasks; construction still serialises on the
             single-worker executor and MODEL_LOAD_LOCK.
             """
-            spec = model_prefetch.spec_for(key)
+            spec = await asyncio.to_thread(_phase_spec, key)
             if spec is not None and not model_prefetch.is_cached(spec):
                 if spec.on_request:
                     status.set_state(key, "missing", spec.repo_id)

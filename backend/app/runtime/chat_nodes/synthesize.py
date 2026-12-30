@@ -28,7 +28,7 @@ from app.services.qa import (
     _excerpt_from_chunk,
     _should_use_summary,
 )
-from app.services.retriever import RELEVANT_RERANK_LOGIT
+from app.services.retriever import relevant_rerank_logit
 from app.services.summarizer import get_summarization_service
 from app.types import ChatState, TransparencyInfo
 
@@ -59,7 +59,7 @@ def _retrieval_confidence(chunks: list[dict]) -> str:
     logits = [c["rerank_score"] for c in chunks if c.get("rerank_score") is not None]
     if not logits:
         return "unknown"
-    return "high" if max(logits) >= RELEVANT_RERANK_LOGIT else "low"
+    return "high" if max(logits) >= relevant_rerank_logit() else "low"
 
 
 # Cap injected visual descriptions so they inform the answer without crowding out

@@ -79,9 +79,13 @@ class ModelSpec:
     # Fetched only when the user installs it. Setup fetches the rest, which is
     # the embedder alone: nothing can be read without it.
     on_request: bool = False
+    # An alternative a learner opts into in place of another model. Never part of a
+    # bulk fetch (`main`): the test cache and CI would download it for nothing.
+    alternative: bool = False
 
 
 EMBEDDER_REPO = "BAAI/bge-small-en-v1.5"
+ACCURATE_RERANKER_REPO = "BAAI/bge-reranker-v2-m3"
 
 
 def repo_slug(repo_id: str) -> str:
@@ -125,6 +129,17 @@ def specs() -> tuple[ModelSpec, ...]:
             128 * _MB,
             ignore=_OTHER_FRAMEWORKS + _DUPLICATE_TORCH_WEIGHTS,
             on_request=True,
+        ),
+        # The opt-in reranker (`rerank_choice`). Size measured from its fetched
+        # snapshot with these exclusions.
+        ModelSpec(
+            "reranker_accurate",
+            ACCURATE_RERANKER_REPO,
+            repo_slug(ACCURATE_RERANKER_REPO),
+            2190 * _MB,
+            ignore=_OTHER_FRAMEWORKS + _DUPLICATE_TORCH_WEIGHTS,
+            on_request=True,
+            alternative=True,
         ),
         ModelSpec(
             "nli",
@@ -343,14 +358,18 @@ def prefetch(to_fetch: list[ModelSpec], status=None) -> dict[str, str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Download whatever is missing. ``--models-dir`` targets another cache, such as
-    the test suite's (`tests/conftest.py`)."""
+    """Download whatever is missing, alternatives aside. ``--models-dir`` targets
+    another cache, such as the test suite's (`tests/conftest.py`)."""
     parser = argparse.ArgumentParser(prog="python -m app.services.model_prefetch")
     parser.add_argument("--models-dir", type=Path, default=None)
     root = parser.parse_args(argv).models_dir
     root = root.expanduser() if root else models_root()
 
-    missing = [s for s in specs() if not snapshot_present(cache_dir(s, root), s.repo_id)]
+    missing = [
+        s
+        for s in specs()
+        if not s.alternative and not snapshot_present(cache_dir(s, root), s.repo_id)
+    ]
     for spec in missing:
         print(f"downloading {spec.repo_id} into {cache_dir(spec, root)}")
         _download(spec, root)

@@ -13,6 +13,7 @@ import { toast } from "sonner"
 import { ChatModelChoice } from "@/components/setup/ChatModelChoice"
 import { DictationModelChoice } from "@/components/setup/DictationModelChoice"
 import { InstallComponentButton } from "@/components/setup/InstallComponentButton"
+import { RerankModelChoice } from "@/components/setup/RerankModelChoice"
 import { ModelDriftNotice, type ModelDrift, type ModelRole } from "@/components/settings/ModelDriftNotice"
 import { useComponents } from "@/hooks/useSetup"
 import { localChatModelHint } from "@/lib/cloudModels"
@@ -79,6 +80,9 @@ function ComponentRow({ component }: { component: Component }) {
       {component.dictation_choices && component.dictation_choices.length > 0 && (
         <DictationModelChoice transcription={component} />
       )}
+      {component.rerank_choices && component.rerank_choices.length > 0 && (
+        <RerankModelChoice reranker={component} />
+      )}
 
       {component.enables.length > 0 && (
         <p className="text-caption text-ink-2">Enables: {component.enables.join(", ")}</p>
@@ -102,7 +106,8 @@ function ComponentRow({ component }: { component: Component }) {
           </Button>
         )
       ) : (component.choices && component.choices.length > 1) ||
-        component.dictation_choices?.length ? null : (
+        component.dictation_choices?.length ||
+        component.rerank_choices?.length ? null : (
         <InstallComponentButton componentId={component.id} />
       )}
     </div>

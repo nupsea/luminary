@@ -31,8 +31,12 @@ L3  final re-ordering      (not built) MMR diversity, dedup, listwise polish
   queries had index chunks in their top 20 before it; HR@5 and MRR are unchanged
   on all six eval datasets, none of which is a book with an index.
 - **L2 (precision).** `_rerank_candidates` re-scores the top-`depth` RRF
-  candidates with `cross-encoder/ms-marco-MiniLM-L-12-v2` (`config.RERANK_MODEL`) and returns top-k,
-  optionally cutting candidates below a score threshold. L2's metrics are
+  candidates with the reranker `rerank_choice.active_spec()` names and returns top-k,
+  optionally cutting candidates below a score threshold. The default is
+  `cross-encoder/ms-marco-MiniLM-L-12-v2`; a learner can opt into
+  `BAAI/bge-reranker-v2-m3` in Settings (#446), which ranks the answering passage
+  higher and costs about 4 s a search on CPU. Its logits run on a lower scale, so
+  relevance thresholds are per model (I-73). L2's metrics are
   MRR/nDCG at fixed k, and faithfulness downstream (junk cut = cleaner
   generation context).
 - **L3 (composition).** Absent. `_diversify` (round-robin section/speaker

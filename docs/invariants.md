@@ -113,8 +113,10 @@ CI if an offered provider resolves outside its own family.
 **I-73. A relevance judgment reads `ScoredChunk.rerank_score`, never `score`.**
 `score` only orders. RRF is a function of rank alone, and rerank rescales its pool to [0, 1], so the
 best chunk scores 1.0 whatever it says: a gate on `score` read "high" for "zxqv plorbinate the
-flumox". `rerank_score` is the cross-encoder's raw logit. `RELEVANT_RERANK_LOGIT` is 0, bracketed by
-an off-library question at -0.41 and the lowest answerable best passage at +0.5. Without a logit the
+flumox". `rerank_score` is the cross-encoder's raw logit, forced by `activation_fn=Identity` because
+a model whose config names no activation gets a Sigmoid, and every score in (0, 1) clears 0. Each
+reranker has its own threshold (`rerank_choice.RELEVANT_LOGIT`), read for the model that scored:
+MiniLM's 0 would read half of bge-reranker-v2-m3's answerable questions as low. Without a logit the
 gate reads `unknown`, never `high`. `test_retrieval_confidence.py` fails CI if the gate reads `score`
 or the logit is dropped before `synthesize_node`.
 

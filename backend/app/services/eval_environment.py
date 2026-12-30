@@ -13,6 +13,7 @@ the run did not use.
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.paths import app_version
 from app.repos.document_repo import DocumentRepo
-from app.services import model_keepwarm, settings_service
+from app.services import model_keepwarm, rerank_choice, settings_service
 from app.services.context_packer import resolve_context_budget
 from app.services.embedder import MODEL_NAME as EMBEDDING_MODEL
 from app.services.prompt_spec import withheld
@@ -74,12 +75,15 @@ async def collect_environment(db: AsyncSession) -> dict[str, Any]:
 
     profile = active_profile()
 
+    # The model that reranks now, not RERANK_MODEL: a learner can opt into another.
+    rerank_model = (await asyncio.to_thread(rerank_choice.active_spec)).repo_id
+
     return {
         "backend_version": app_version(),
         "embedding_model": EMBEDDING_MODEL,
         "embedding_dim": EMBEDDING_DIM,
         "chunk_vector_table": CHUNK_VECTOR_TABLE,
-        "rerank_model": settings.RERANK_MODEL,
+        "rerank_model": rerank_model,
         "rerank_depth": settings.RERANK_DEPTH,
         "rerank_blend_alpha": settings.RERANK_BLEND_ALPHA,
         # Whether the reranker actually runs, not merely which one is configured.

@@ -352,10 +352,9 @@ def test_a_first_run_with_no_setup_script_is_offline(monkeypatch):
 def test_an_encoder_install_behind_a_setup_script_names_the_setting(monkeypatch):
     _pac(monkeypatch, "http://wpad.corp/proxy.pac")
     monkeypatch.setattr(model_prefetch, "hub_reachable", lambda *a, **k: False)
-    comp = components.get_component("reranker")
 
     async def _run():
-        return [e async for e in components.install_encoder_model(comp)]
+        return [e async for e in components.install_component("reranker")]
 
     assert asyncio.run(_run())[-1] == {"state": "failed", "detail": network_errors.PAC_ONLY}
 

@@ -1,13 +1,14 @@
 """The confidence gate reads the raw reranker logit, never the normalised score (I-73)."""
 
 import uuid
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from langgraph.graph import END
 
 from app.runtime.chat_graph import _route_after_confidence_gate, search_node, synthesize_node
-from app.runtime.chat_nodes.synthesize import RELEVANT_RERANK_LOGIT, _retrieval_confidence
+from app.runtime.chat_nodes.synthesize import _retrieval_confidence
 from app.services.retriever import _rerank_candidates
 from app.types import ScoredChunk
 from tests.factories import make_document
@@ -98,17 +99,25 @@ async def test_offtopic_question_reads_low_although_its_normalised_top_score_is_
 
 
 @pytest.mark.parametrize(
-    "best_logit, expected",
+    "scored_by, best_logit, expected",
     [
-        pytest.param(-0.41, "low", id="bass_guitar_offlibrary_library_wide"),
-        pytest.param(0.5, "high", id="lowest_answerable_with_the_answer_in_its_best_passage"),
+        pytest.param(None, -0.41, "low", id="bass_guitar_offlibrary_library_wide"),
+        pytest.param(None, 0.5, "high", id="lowest_answerable_with_the_answer_in_its_best_passage"),
+        pytest.param("standard", -0.41, "low", id="standard_bass_guitar"),
+        pytest.param("standard", 0.5, "high", id="standard_lowest_answerable"),
+        pytest.param("accurate", -4.37, "low", id="accurate_liquid_nitrogen_over_the_odyssey"),
+        pytest.param("accurate", -2.83, "high", id="accurate_livestock_answer_ranked_first"),
     ],
 )
-def test_threshold_sits_between_its_bracketing_cases(best_logit, expected):
+def test_threshold_sits_between_its_bracketing_cases(monkeypatch, scored_by, best_logit, expected):
+    """Each reranker scores on its own scale; the threshold is the scoring model's (I-73)."""
+    from app.services import rerank_choice, retriever
+
+    repo_id = rerank_choice.spec(scored_by).repo_id if scored_by else None
+    monkeypatch.setattr(retriever, "_get_reranker", lambda: SimpleNamespace(repo_id=repo_id))
     # A context-expansion neighbour carries no logit and must not count.
     chunks = [_chunk(best_logit), _chunk(best_logit - 3.0), _chunk(None, "context_expansion")]
     assert _retrieval_confidence(chunks) == expected
-    assert RELEVANT_RERANK_LOGIT == 0.0
 
 
 def test_no_reranker_score_reads_unknown_and_skips_the_retry():
