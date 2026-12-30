@@ -179,5 +179,5 @@ def test_tracing_sends_to_phoenix_on_loopback_and_never_starts_it(monkeypatch):
 
 def test_phoenix_script_binds_loopback():
     """Phoenix defaults to 127.0.0.1 today; the script says so, since traces hold document text."""
-    script = (Path(__file__).parents[2] / "scripts" / "phoenix.sh").read_text()
+    script = (Path(__file__).parents[2] / "scripts" / "phoenix.sh").read_text(encoding="utf-8")
     assert "export PHOENIX_HOST=127.0.0.1\n" in script
