@@ -83,8 +83,7 @@ export function adaptFlashcardResults(
     id: c.id,
     title: c.question,
     snippet: c.answer,
-    // /flashcards/search doesn't return a score per card. Use a small constant
-    // so they sort below scored doc/note hits but above zero-relevance noise.
+    // /flashcards/search returns no per-card score. Ordering uses rank within the kind.
     score: 0.5,
     documentId: c.document_id,
     context: c.flashcard_type ?? c.source ?? "",
@@ -139,12 +138,28 @@ export async function fetchUnifiedSearch({
     : Promise.resolve<UnifiedSearchResult[]>([])
 
   const [d, n, c] = await Promise.all([docs, notes, cards])
-  const merged = [...d, ...n, ...c]
-  merged.sort((a, b) => {
-    if (b.score !== a.score) return b.score - a.score
-    return KIND_PRIORITY[b.kind] - KIND_PRIORITY[a.kind]
+  return orderUnifiedResults([...d, ...n, ...c])
+}
+
+/** Place hits by rank within each kind. Endpoint scores are not comparable across kinds. */
+function orderUnifiedResults(results: UnifiedSearchResult[]): UnifiedSearchResult[] {
+  const byKind: Record<SearchKind, UnifiedSearchResult[]> = {
+    document: [],
+    note: [],
+    flashcard: [],
+  }
+  for (const row of results) byKind[row.kind].push(row)
+  byKind.document.sort((a, b) => b.score - a.score)
+  byKind.note.sort((a, b) => b.score - a.score)
+
+  const ranked = (Object.keys(byKind) as SearchKind[]).flatMap((kind) =>
+    byKind[kind].map((row, rank) => ({ row, rank })),
+  )
+  ranked.sort((a, b) => {
+    if (a.rank !== b.rank) return a.rank - b.rank
+    return KIND_PRIORITY[b.row.kind] - KIND_PRIORITY[a.row.kind]
   })
-  return merged
+  return ranked.map((item) => item.row)
 }
 
 // Recent seeks (2D.4) ----------------------------------------------------

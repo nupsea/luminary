@@ -2,14 +2,21 @@
  * Pure-function tests for the unified search adapters (2D.3).
  */
 
-import { describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { components } from "@/types/api"
+
+vi.mock("@/lib/apiClient", () => ({
+  apiGet: vi.fn(),
+}))
+
+import { apiGet } from "@/lib/apiClient"
 
 import {
   adaptDocumentResults,
   adaptFlashcardResults,
   adaptNoteResults,
+  fetchUnifiedSearch,
 } from "./unifiedSearch"
 
 type SearchResponse = components["schemas"]["SearchResponse"]
@@ -113,5 +120,77 @@ describe("adaptFlashcardResults", () => {
       contentType: "flashcard",
     })
     expect(out[0].score).toBe(0.5)
+  })
+})
+
+describe("fetchUnifiedSearch", () => {
+  beforeEach(() => {
+    vi.mocked(apiGet).mockReset()
+  })
+
+  it("does not place every flashcard above a document or note hit", async () => {
+    // /search and /notes/search return RRF scores, at most 2/61. A card's fixed
+    // score must not be compared with those scores.
+    vi.mocked(apiGet).mockImplementation(async (path: string) => {
+      if (path === "/search") {
+        return {
+          results: [
+            {
+              document_id: "doc-1",
+              document_title: "Optics",
+              kind: "book",
+              matches: [
+                {
+                  chunk_id: "c1",
+                  document_id: "doc-1",
+                  section_heading: "Lenses",
+                  page: 3,
+                  text_excerpt: "A lens bends light",
+                  relevance_score: 2 / 61,
+                  global_rank: 1,
+                },
+              ],
+            },
+          ],
+        }
+      }
+      if (path === "/notes/search") {
+        return {
+          query: "lens",
+          total: 1,
+          results: [
+            {
+              note_id: "n1",
+              content: "Lens note",
+              tags: [],
+              group_name: null,
+              document_id: "doc-1",
+              score: 1 / 61,
+              source: "fts",
+            },
+          ],
+        }
+      }
+      if (path === "/flashcards/search") {
+        return {
+          items: [
+            {
+              id: "f1",
+              document_id: "doc-1",
+              question: "What does a lens do?",
+              answer: "It bends light.",
+              flashcard_type: "qa",
+            },
+          ],
+          total: 1,
+          page: 1,
+          page_size: 20,
+        }
+      }
+      throw new Error(path)
+    })
+
+    const out = await fetchUnifiedSearch({ q: "lens" })
+    expect(out.map((row) => row.kind)).toEqual(["document", "note", "flashcard"])
   })
 })
