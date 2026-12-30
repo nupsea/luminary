@@ -30,13 +30,15 @@ on:
         type: choice
         options: [testflight, check]
         default: testflight
-      # GitHub's Apple-silicon pool runs short for hours at a time, cancelling queued jobs;
-      # the Intel one is a separate pool, and the IPA is cross-compiled for arm64 either way.
+      # From April 2027 App Store Connect refuses an upload built with an SDK older than iOS 27,
+      # and only GitHub's `xcode-27` image (Apple silicon) has Xcode 27. Its pool can run short
+      # for hours, cancelling queued jobs; `macos-15-intel` is a separate pool with Xcode 26,
+      # for a `check` or an upload before that date.
       runner:
         description: "macOS runner"
         type: choice
-        options: [macos-15-intel, macos-15]
-        default: macos-15-intel
+        options: [xcode-27, macos-15-intel]
+        default: xcode-27
 
 permissions:
   contents: read
@@ -47,20 +49,22 @@ concurrency:
 
 jobs:
   ios:
-    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    runs-on: ${{ inputs.runner || 'xcode-27' }}
     timeout-minutes: 60
     env:
       APPLE_DEVELOPMENT_TEAM: ${{ secrets.APPLE_TEAM_ID }}
-      SIM_TARGET: ${{ inputs.runner == 'macos-15' && 'aarch64-sim' || 'x86_64' }}
+      INTEL: ${{ inputs.runner == 'macos-15-intel' }}
+      SIM_TARGET: ${{ inputs.runner == 'macos-15-intel' && 'x86_64' || 'aarch64-sim' }}
       UPLOAD: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'testflight' }}
     steps:
       - uses: actions/checkout@v4
 
-      # App Store Connect refuses an app built with an SDK older than iOS 26, and the image's
-      # default Xcode is 16.4. Tauri's build ignores DEVELOPER_DIR, so the selection is global.
-      - name: Select Xcode 26
+      # Each image's default Xcode lags its newest release (#666). Tauri's build ignores
+      # DEVELOPER_DIR, so the selection is global.
+      - name: Select Xcode
         run: |
-          sudo xcode-select -s /Applications/Xcode_26.3.app
+          if [ "$INTEL" = true ]; then app=Xcode_26.3.app; else app=Xcode_27.2.app; fi
+          sudo xcode-select -s "/Applications/$app"
           xcodebuild -version
 
       - name: Check the signing secrets are set
