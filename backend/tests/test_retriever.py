@@ -186,6 +186,47 @@ async def test_keyword_search_filters_by_document_id(test_db):
     assert chunk_b not in {r.chunk_id for r in results}
 
 
+async def test_keyword_only_search_keeps_bm25_order_through_context_expansion(test_db):
+    """`strategy="fts"` returns the strongest match first, with expansion on.
+
+    BM25 is lower-is-better, and `_expand_context` sorts higher-is-better, so raw BM25
+    scores came out worst first: the ablation's keyword arm read HR@5 0.075 on The Time
+    Machine where the same index ranked in BM25 order reads 0.425 (2026-12-31).
+    """
+    engine, factory, tmp_path = test_db
+    doc_id = str(uuid.uuid4())
+    texts = {
+        "strong": "storage engine storage engine storage engine",
+        "middle": "the storage engine writes pages to the log",
+        "weak": "a storage room full of crates and lamps and maps and charts",
+    }
+    async with factory() as session:
+        session.add(
+            make_document(
+                id=doc_id,
+                form="entries",
+                word_count=30,
+                page_count=1,
+                file_path=str(tmp_path / "doc.txt"),
+                stage="complete",
+            )
+        )
+        # Indexes far apart, so expansion finds no neighbour and only the sort is tested.
+        for index, (chunk_id, body) in enumerate(texts.items()):
+            session.add(
+                make_chunk(id=chunk_id, document_id=doc_id, text=body, chunk_index=index * 10)
+            )
+        await session.commit()
+    await _populate_fts(engine, doc_id)
+
+    results = await HybridRetriever().retrieve(
+        "storage engine", [doc_id], k=3, strategy="fts", spell_correct=False, expand_context=True
+    )
+
+    assert [r.chunk_id for r in results] == ["strong", "middle", "weak"]
+    assert all(a.score > b.score for a, b in zip(results, results[1:], strict=False))
+
+
 # keyword_index_node integration test
 
 
