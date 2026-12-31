@@ -123,10 +123,13 @@ or the logit is dropped before `synthesize_node`.
 ## Local models
 
 **I-9. Notes, chunks and concepts share one embedding space, whose dimension is a stored property of the corpus, not a setting.**
-Every schema declares `EMBEDDING_DIM` (384, `bge-small-en-v1.5`); replacing the embedder is a full
-re-embed (`app.scripts.reembed`). The check is against the embedder, never a declaration: a wrong
-constant made every note upsert fail while its guard compared against the same constant.
-`tests/test_vector_space_dimension.py` guards it; `ReindexService.reindex_notes` backfills.
+Every schema declares `EMBEDDING_DIM`, the width of the embedder `settings.EMBEDDER` names
+(`model_prefetch.EMBEDDERS`; bge-small, 384, by default). Replacing the embedder is a full re-embed
+(`app.scripts.reembed`). The check is against the embedder, never a declaration: a wrong constant
+made every note upsert fail while its guard compared against the same constant. A table of another
+width is recreated only when it is empty; one holding rows is refused with a `Conflict` naming the
+re-embed, never dropped. `tests/test_vector_space_dimension.py` and `tests/test_reindex.py` guard
+it; `ReindexService.reindex_notes` backfills.
 
 **I-57. A running app never downloads model weights; only an explicit provisioning step does.**
 Loaders are cache-only and raise `ModelNotDownloaded`; weights come from setup (`model_prefetch`) or a

@@ -25,12 +25,8 @@ from app.services import model_keepwarm, rerank_choice, settings_service
 from app.services.context_packer import resolve_context_budget
 from app.services.embedder import MODEL_NAME as EMBEDDING_MODEL
 from app.services.prompt_spec import withheld
+from app.services.vector_store import EMBEDDING_DIM
 from app.services.vector_store import TABLE_NAME as CHUNK_VECTOR_TABLE
-
-# I-9: the corpus is embedded at this width and the stored vectors carry it.
-# Recorded per run because a run against a re-embedded corpus is a different
-# measurement, not a later one.
-EMBEDDING_DIM = 384
 
 
 def _routed(*, background: bool) -> str:
@@ -80,6 +76,8 @@ async def collect_environment(db: AsyncSession) -> dict[str, Any]:
 
     return {
         "backend_version": app_version(),
+        # I-9: the corpus is embedded at this width and the stored vectors carry it. A run
+        # against a re-embedded corpus is a different measurement, not a later one.
         "embedding_model": EMBEDDING_MODEL,
         "embedding_dim": EMBEDDING_DIM,
         "chunk_vector_table": CHUNK_VECTOR_TABLE,

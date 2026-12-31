@@ -8,15 +8,12 @@ from app.services.model_loading import MODEL_LOAD_LOCK
 
 logger = logging.getLogger(__name__)
 
-# bge-small-en-v1.5 is ~133MB (vs ~2.2GB for bge-m3) and fast on CPU.
-MODEL_NAME = model_prefetch.EMBEDDER_REPO
+# bge-small-en-v1.5 by default: ~133MB (vs ~2.2GB for bge-m3) and fast on CPU.
+MODEL_NAME = model_prefetch.embedder_spec().repo_id
 BATCH_SIZE = 128  # Larger batches are more efficient for lighter models
 
-# bge-*-en-v1.5 is asymmetric: the query gets an instruction, the passage does
-# not. Passages are embedded via encode() (no prefix), so applying this to the
-# query side only aligns us with the model's s2p training WITHOUT re-indexing
-# the corpus. Omit it and dense retrieval silently underperforms lexical.
-QUERY_INSTRUCTION = "Represent this sentence for searching relevant passages: "
+# Prefixed to queries only; passages are embedded via encode() with none (see EmbedderSpec).
+QUERY_INSTRUCTION = model_prefetch.embedder_spec().query_instruction
 
 
 class EmbeddingService:

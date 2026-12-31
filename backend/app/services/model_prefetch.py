@@ -84,8 +84,40 @@ class ModelSpec:
     alternative: bool = False
 
 
-EMBEDDER_REPO = "BAAI/bge-small-en-v1.5"
 ACCURATE_RERANKER_REPO = "BAAI/bge-reranker-v2-m3"
+
+
+@dataclass(frozen=True)
+class EmbedderSpec:
+    """An embedder a library's vectors can be written by. `dim` is what its tables declare."""
+
+    repo_id: str
+    slug: str
+    dim: int
+    size_bytes: int
+    # Prefixed to a query, never to a passage: bge-*-en-v1.5 is trained asymmetric, and
+    # without it dense retrieval underperforms lexical. bge-m3 takes none.
+    query_instruction: str
+    ignore: tuple[str, ...]
+
+
+EMBEDDERS: dict[str, EmbedderSpec] = {
+    "bge-small": EmbedderSpec(
+        "BAAI/bge-small-en-v1.5",
+        "bge-small",
+        384,
+        133 * _MB,
+        "Represent this sentence for searching relevant passages: ",
+        _OTHER_FRAMEWORKS + _DUPLICATE_TORCH_WEIGHTS,
+    ),
+    # Publishes only pytorch_model.bin, so it is not ignored here (#445).
+    "bge-m3": EmbedderSpec("BAAI/bge-m3", "bge-m3", 1024, 2270 * _MB, "", _OTHER_FRAMEWORKS),
+}
+
+
+def embedder_spec() -> EmbedderSpec:
+    """The embedder `settings.EMBEDDER` names: one per process, as one space per library (I-9)."""
+    return EMBEDDERS[get_settings().EMBEDDER]
 
 
 def repo_slug(repo_id: str) -> str:
@@ -114,13 +146,10 @@ def _ner_size_bytes() -> int:
 
 
 def specs() -> tuple[ModelSpec, ...]:
+    embedder = embedder_spec()
     return (
         ModelSpec(
-            "embedder",
-            EMBEDDER_REPO,
-            "bge-small",
-            133 * _MB,
-            ignore=_OTHER_FRAMEWORKS + _DUPLICATE_TORCH_WEIGHTS,
+            "embedder", embedder.repo_id, embedder.slug, embedder.size_bytes, embedder.ignore
         ),
         ModelSpec(
             "reranker",

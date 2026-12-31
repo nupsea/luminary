@@ -9,19 +9,21 @@ from typing import Any
 import pyarrow as pa
 
 from app.config import get_settings
+from app.exceptions import Conflict
 from app.library import DEFAULT_LIBRARY, current_library
+from app.services.model_prefetch import embedder_spec
 from app.storage import library_root
 
 logger = logging.getLogger(__name__)
 
 # The one embedding space. Notes, chunks, concepts and images are all written by
-# the deployed embedder (bge-small-en-v1.5, 384-dim) and compared against each
-# other, so every table in that space declares this and nothing declares its own
-# number -- I-9. `note_vectors_v2` carried a hand-written 1024 for long enough
-# that not one of a 61-note library was ever embedded: a 384-float list cannot be
-# cast into a 1024 fixed-size list, every write raised, and
-# `embed_and_store_note` logged it as non-fatal and moved on.
-EMBEDDING_DIM = 384
+# the embedder `settings.EMBEDDER` names and compared against each other, so every
+# table in that space declares its width and nothing declares its own number -- I-9.
+# `note_vectors_v2` carried a hand-written 1024 for long enough that not one of a
+# 61-note library was ever embedded: a 384-float list cannot be cast into a 1024
+# fixed-size list, every write raised, and `embed_and_store_note` logged it as
+# non-fatal and moved on.
+EMBEDDING_DIM = embedder_spec().dim
 
 TABLE_NAME = "chunk_vectors_v3"
 
@@ -75,10 +77,10 @@ IMAGE_SCHEMA = pa.schema(
     ]
 )
 
-# Concept vectors live in CHUNK space (bge-small-en-v1.5, 384-dim), because a concept's
-# default vector is the centroid of its evidence-chunk vectors -- a free mean over vectors
-# that already exist. This keeps concepts directly comparable to chunks and to bge-small
-# query embeddings (scope resolution, concept dedup). It is a DERIVED projection, never a
+# Concept vectors live in CHUNK space, because a concept's default vector is the centroid
+# of its evidence-chunk vectors -- a free mean over vectors that already exist. This keeps
+# concepts directly comparable to chunks and to query embeddings (scope resolution,
+# concept dedup). It is a DERIVED projection, never a
 # retrieval primary (see docs/concepts.md, invariant I-20).
 CONCEPT_TABLE_NAME = "concept_vectors_v1"
 CONCEPT_VECTOR_DIM = EMBEDDING_DIM
@@ -98,6 +100,10 @@ TABLES: dict[str, tuple[str, pa.Schema]] = {
     IMAGE_TABLE_NAME: ("image_id", IMAGE_SCHEMA),
     CONCEPT_TABLE_NAME: ("concept_id", CONCEPT_SCHEMA),
 }
+
+
+def _width(table: Any) -> int:
+    return table.schema.field("vector").type.list_size
 
 
 def safe_id(value: str) -> str | None:
@@ -159,15 +165,36 @@ class LanceDBService:
         self._connect()
         if name in self._db.list_tables().tables:
             try:
-                return self._db.open_table(name)
+                table = self._db.open_table(name)
+                if _width(table) == EMBEDDING_DIM:
+                    return table
             except ValueError:
                 # Listed mid-create: the directory exists before its manifest, and
                 # Windows reports "not found". The creator holds the lock until it is done.
                 pass
         with self._create_lock:
             if name in self._db.list_tables().tables:
-                return self._db.open_table(name)
+                return self._checked_width(self._db.open_table(name), name, schema)
             return self._db.create_table(name, schema=schema)
+
+    def _checked_width(self, table: Any, name: str, schema: pa.Schema) -> Any:
+        """*table*, if its vectors are the embedder's width (I-9).
+
+        An empty table of another width is recreated: a note table once declared 1024 and
+        held nothing, because every write failed. One holding rows was written by another
+        embedder, so it is refused and never dropped: it is rebuilt by a re-embed.
+        """
+        found = _width(table)
+        if found == EMBEDDING_DIM:
+            return table
+        if table.count_rows():
+            raise Conflict(
+                f"{name} holds {found}-dim vectors and the embedder writes {EMBEDDING_DIM}; "
+                "re-embed the library (python -m app.scripts.reembed)"
+            )
+        logger.warning("%s is empty at %d-dim; recreating at %d-dim", name, found, EMBEDDING_DIM)
+        self._db.drop_table(name)
+        return self._db.create_table(name, schema=schema)
 
     def _get_table(self) -> Any:
         return self._open_or_create(TABLE_NAME, SCHEMA)
@@ -238,23 +265,7 @@ class LanceDBService:
             table.update(where=pred, values={"document_id": ""})
 
     def _get_or_create_note_table(self) -> Any:
-        tbl = self._open_or_create(NOTE_TABLE_NAME, NOTE_SCHEMA)
-        # Inspect the vector field dimension; drop and recreate if mismatched
-        try:
-            actual_dim = tbl.schema.field("vector").type.list_size
-            if actual_dim != NOTE_VECTOR_DIM:
-                logger.warning(
-                    "note_vectors_v2 schema mismatch (found %d-dim) -- dropping and "
-                    "recreating with %d-dim",
-                    actual_dim,
-                    NOTE_VECTOR_DIM,
-                )
-                with self._create_lock:
-                    self._db.drop_table(NOTE_TABLE_NAME)
-                    return self._db.create_table(NOTE_TABLE_NAME, schema=NOTE_SCHEMA)
-        except Exception as exc:
-            logger.warning("Could not inspect note_vectors_v2 schema: %s", exc)
-        return tbl
+        return self._open_or_create(NOTE_TABLE_NAME, NOTE_SCHEMA)
 
     def note_vectors(self, note_ids: Sequence[str] | None = None) -> list[tuple[str, list[float]]]:
         """(note_id, vector) for *note_ids*, or for every note when None, in scan order.
@@ -449,7 +460,7 @@ class LanceDBService:
             return {}
 
     def compute_centroid(self, chunk_ids: list[str]) -> list[float] | None:
-        """Mean of the evidence chunks' vectors (chunk space, 384-dim).
+        """Mean of the evidence chunks' vectors (chunk space).
 
         Returns None when none of the chunk_ids have a stored vector. This is the
         free, always-on concept vector: no new embedding calls.

@@ -72,6 +72,8 @@ def test_dim_mismatch_triggers_drop_and_recreate(tmp_path):
     )
     mock_table = MagicMock()
     mock_table.schema = bad_schema
+    # Every write to it failed, so it holds nothing.
+    mock_table.count_rows.return_value = 0
 
     mock_db = MagicMock()
     mock_db.list_tables.return_value.tables = [NOTE_TABLE_NAME]
@@ -94,6 +96,27 @@ def test_dim_mismatch_triggers_drop_and_recreate(tmp_path):
     warn_args = mock_warn.call_args[0]
     assert 1024 in warn_args
     assert NOTE_VECTOR_DIM in warn_args
+
+
+@pytest.mark.parametrize("name", ["chunk_vectors_v3", "note_vectors_v2", "concept_vectors_v1"])
+def test_a_table_of_another_width_holding_rows_is_refused_never_dropped(tmp_path, name):
+    """Written by another embedder: its rows are rebuilt by a re-embed, not deleted (I-9)."""
+    from app.exceptions import Conflict
+    from app.services.vector_store import TABLES, LanceDBService
+
+    key, schema = TABLES[name]
+    other = 1024 if schema.field("vector").type.list_size != 1024 else 384
+    wrong = schema.set(
+        schema.get_field_index("vector"), pa.field("vector", pa.list_(pa.float32(), other))
+    )
+    row = {f.name: 0 if pa.types.is_integer(f.type) else "" for f in wrong}
+    svc = LanceDBService(directory=tmp_path)
+    svc._connect()
+    svc._db.create_table(name, schema=wrong).add([{**row, key: "k", "vector": [0.0] * other}])
+
+    with pytest.raises(Conflict, match="re-embed"):
+        svc.keys(name)
+    assert svc._db.open_table(name).count_rows() == 1
 
 
 def test_correct_dim_does_not_trigger_drop(tmp_path):
