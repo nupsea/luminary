@@ -10,6 +10,9 @@ import {
   adaptDocumentResults,
   adaptFlashcardResults,
   adaptNoteResults,
+  interleaveByRank,
+  type SearchKind,
+  type UnifiedSearchResult,
 } from "./unifiedSearch"
 
 type SearchResponse = components["schemas"]["SearchResponse"]
@@ -112,6 +115,25 @@ describe("adaptFlashcardResults", () => {
       snippet: "A force.",
       contentType: "flashcard",
     })
-    expect(out[0].score).toBe(0.5)
+    expect(out[0].score).toBe(0)
+  })
+})
+
+describe("interleaveByRank", () => {
+  const row = (kind: SearchKind, id: string, score: number): UnifiedSearchResult => ({
+    kind, key: `${kind}:${id}`, id, title: id, snippet: "", score, documentId: null, context: "", contentType: kind,
+  })
+
+  it("takes each kind's best first, whatever scale its scores are on (#727)", () => {
+    // RRF passages top out near 0.033; a card used to carry a fixed 0.5 and outrank them all.
+    const docs = [row("document", "d1", 0.033), row("document", "d2", 0.02)]
+    const notes = [row("note", "n1", 0.03)]
+    const cards = [row("flashcard", "f1", 0.5), row("flashcard", "f2", 0.5), row("flashcard", "f3", 0.5)]
+    expect(interleaveByRank([docs, notes, cards]).map((r) => r.id)).toEqual(["d1", "n1", "f1", "d2", "f2", "f3"])
+  })
+
+  it("keeps an endpoint's own order within its kind", () => {
+    const docs = [row("document", "low-score-first", 0.01), row("document", "high", 0.03)]
+    expect(interleaveByRank([docs, [], []]).map((r) => r.id)).toEqual(["low-score-first", "high"])
   })
 })

@@ -5,6 +5,8 @@ import { useSearchParams, useLocation } from "react-router-dom"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
+import { humanizeTitle } from "@/lib/humanizeTitle"
+import { loadFailureText } from "@/lib/loadFailure"
 import { Chip } from "@/components/ui/chip"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Notice } from "@/components/ui/notice"
@@ -177,7 +179,7 @@ export default function Learning() {
     staleTime: 60_000,
   })
 
-  const { data: pageData, isLoading, isError, isSuccess, refetch } = useQuery({
+  const { data: pageData, isLoading, isError, error, isSuccess, refetch } = useQuery({
     queryKey: [
       "documents",
       kind,
@@ -417,7 +419,7 @@ export default function Learning() {
       return (
         <IngestingPlaceholder
           documentId={activeDocumentId}
-          title={activeDoc.title}
+          title={humanizeTitle(activeDoc.title)}
           initialStage={activeDoc.stage}
           onBack={returnToLibrary}
         />
@@ -657,13 +659,13 @@ export default function Learning() {
                   <LibraryTable
                     items={items}
                     isLoading={isLoading}
-                    isError={isError}
+                    error={isError ? loadFailureText(error, "the library") : null}
                     onRowClick={handleDocumentClick}
                     onRetry={() => void refetch()}
                   />
                 ) : isError ? (
                   <Notice action={<Button onClick={() => void refetch()}>Retry</Button>}>
-                    Could not load library. Check that the backend is running.
+                    {loadFailureText(error, "the library")}
                   </Notice>
                 ) : items.length === 0 ? (
                   <div className="py-8 text-center text-body text-ink-2">
@@ -675,7 +677,7 @@ export default function Learning() {
                       <>
                         <p>No documents in this collection yet.</p>
                         <p className="mt-1 text-caption text-ink-3">
-                          Add one from any DocumentCard&apos;s <span className="font-semibold">⋯</span> menu, or drag a card onto the collection in the rail.
+                          Add one from a document&apos;s <span className="font-semibold">⋯</span> menu, or drag a card onto the collection in the rail.
                         </p>
                       </>
                     ) : (

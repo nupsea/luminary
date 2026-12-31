@@ -12451,6 +12451,11 @@ export interface components {
             new: number;
             /** Mature */
             mature: number;
+            /**
+             * Held
+             * @default 0
+             */
+            held: number;
         };
         /**
          * SourceContextResponse

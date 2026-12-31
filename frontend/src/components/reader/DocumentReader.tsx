@@ -8,6 +8,7 @@ import type { ExplainMode } from "@/components/reader/SelectionActionBar"
 import { IngestionHealthPanel } from "@/components/library/IngestionHealthPanel"
 import { KIND_ICONS, KIND_LABELS, formatWordCount, isYouTubeDoc, relativeDate } from "@/components/library/utils"
 import { ApiError, apiDelete, apiGet, apiUrl } from "@/lib/apiClient"
+import { humanizeTitle } from "@/lib/humanizeTitle"
 import { deleteNote } from "@/lib/notesApi"
 import { logger } from "@/lib/logger"
 import { toggleDocumentFavorite } from "@/pages/Learning/api"
@@ -1347,7 +1348,7 @@ function DocumentReaderBase({ documentId, onBack, initialSectionId, initialChunk
             {confirmDelete && (
               <div className="absolute right-0 top-full z-50 mt-2 w-72 rounded-lg border border-danger/30 bg-raised px-3 py-2.5 shadow-overlay">
                 <p className="mb-2 text-caption text-ink-1">
-                  Delete <span className="font-semibold">{doc.title}</span>?
+                  Delete <span className="font-semibold">{humanizeTitle(doc.title)}</span>?
                 </p>
                 <p className="mb-2 text-caption text-ink-2">
                   This deletes the uploaded file, its highlights, cards and
@@ -1454,7 +1455,7 @@ function DocumentReaderBase({ documentId, onBack, initialSectionId, initialChunk
           {leftTab !== "pdfview" && leftTab !== "bookview" && (
             <>
               <div className="px-4 py-4 sm:px-6">
-                <h1 className="text-h3 font-semibold text-ink-1">{doc.title}</h1>
+                <h1 className="text-h3 font-semibold text-ink-1">{humanizeTitle(doc.title)}</h1>
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-caption text-ink-2">
                   <Icon aria-hidden size={14} />
                   <span>{KIND_LABELS[doc.kind]}</span>

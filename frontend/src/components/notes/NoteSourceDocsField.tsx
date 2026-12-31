@@ -1,4 +1,5 @@
 import { Skeleton } from "@/components/ui/skeleton"
+import { humanizeTitle } from "@/lib/humanizeTitle"
 
 export interface SourceDocOption {
   id: string
@@ -55,7 +56,7 @@ export function NoteSourceDocsField({
             }}
             className="h-3 w-3 rounded border-border"
           />
-          <span className="flex-1 truncate">{doc.title}</span>
+          <span className="flex-1 truncate">{humanizeTitle(doc.title)}</span>
         </label>
       ))}
     </div>

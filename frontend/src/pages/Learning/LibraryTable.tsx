@@ -28,7 +28,8 @@ type TableSortCol = "title" | "created_at"
 interface LibraryTableProps {
   items: DocumentListItem[]
   isLoading: boolean
-  isError: boolean
+  /** Why the list failed to load, or null when it did not. */
+  error: string | null
   onRowClick: (id: string) => void
   onRetry: () => void
   onToggleFavorite?: (id: string, isFavorite: boolean) => void
@@ -47,7 +48,7 @@ function SortIcon({
   return sortDir === "asc" ? <ChevronUp aria-hidden className="text-ink-1" /> : <ChevronDown aria-hidden className="text-ink-1" />
 }
 
-export function LibraryTable({ items, isLoading, isError, onRowClick, onRetry, onToggleFavorite }: LibraryTableProps) {
+export function LibraryTable({ items, isLoading, error, onRowClick, onRetry, onToggleFavorite }: LibraryTableProps) {
   const queryClient = useQueryClient()
   const [sortCol, setSortCol] = useState<TableSortCol | null>(null)
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc")
@@ -84,12 +85,8 @@ export function LibraryTable({ items, isLoading, isError, onRowClick, onRetry, o
     return (new Date(a.created_at).getTime() - new Date(b.created_at).getTime()) * dir
   })
 
-  if (isError) {
-    return (
-      <Notice action={<Button onClick={onRetry}>Retry</Button>}>
-        Could not load library. Check that the backend is running.
-      </Notice>
-    )
+  if (error) {
+    return <Notice action={<Button onClick={onRetry}>Retry</Button>}>{error}</Notice>
   }
 
   const sortHeader = (col: TableSortCol, label: string) => (

@@ -1,5 +1,6 @@
 import { useState, useMemo } from "react"
 import { apiUrl } from "@/lib/apiClient"
+import { humanizeTitle } from "@/lib/humanizeTitle"
 import { KIND_TONE } from "./kindTone"
 import { isYouTubeDoc, getYouTubeThumbnail, KIND_ICONS, KIND_LABELS } from "./utils"
 import type { DocumentListItem } from "./types"
@@ -92,7 +93,7 @@ function ProceduralCoverTile({ doc }: { doc: DocumentListItem }) {
 
       {/* Center content: Prominent Title + Brief Description */}
       <div className="relative z-10 my-auto py-1">
-        <h3 className="line-clamp-2 text-sm font-bold leading-snug tracking-tight text-ink-1">{doc.title}</h3>
+        <h3 className="line-clamp-2 text-sm font-bold leading-snug tracking-tight text-ink-1">{humanizeTitle(doc.title)}</h3>
         {description && (
           <p className="mt-1 line-clamp-2 text-caption leading-relaxed text-ink-2">{description}</p>
         )}
@@ -154,7 +155,7 @@ export function DocumentCoverTile({ doc, className }: DocumentCoverTileProps) {
 
           <img
             src={candidateUrl}
-            alt={doc.title}
+            alt={humanizeTitle(doc.title)}
             loading="lazy"
             onLoad={() => setImageLoaded(true)}
             onError={() => setImageError(true)}

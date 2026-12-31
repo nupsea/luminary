@@ -94,15 +94,31 @@ class LLMSettingsPatch(BaseModel):
     offer_dismissed: bool | None = None
 
 
+def _generates_text(model: dict) -> bool:
+    """False for a model that cannot write an answer, so it is never offered as a chat or
+    card model: nomic-embed-text was listed beside the chat models. Ollama lists a tag's
+    capabilities ("completion", "embedding"); an older Ollama that does not is read by
+    family, where a BERT-family model (nomic-embed-text, bge-m3, mxbai-embed, all-minilm)
+    is an encoder. A tag that says neither stays."""
+    capabilities = model.get("capabilities")
+    if isinstance(capabilities, list) and capabilities:
+        return "completion" in capabilities
+    details = model.get("details") or {}
+    families = [details.get("family") or "", *(details.get("families") or [])]
+    return not any("bert" in str(f).lower() for f in families)
+
+
 async def _fetch_ollama_models(ollama_url: str) -> tuple[bool, list[str]]:
-    """Return (server_reachable, available_models). Reachable is True when the
-    server answers 200, regardless of whether any model is pulled."""
+    """Return (server_reachable, available_models): the pulled models that write text.
+    Reachable is True when the server answers 200, regardless of whether any model is pulled."""
     try:
         async with httpx.AsyncClient(timeout=_OLLAMA_TIMEOUT) as client:
             resp = await client.get(f"{ollama_url}/api/tags")
             if resp.status_code == 200:
                 data = resp.json()
-                return True, [f"ollama/{m['name']}" for m in data.get("models", [])]
+                return True, [
+                    f"ollama/{m['name']}" for m in data.get("models", []) if _generates_text(m)
+                ]
     except Exception:
         logger.debug("Ollama probe failed at %s", ollama_url, exc_info=True)
     return False, []

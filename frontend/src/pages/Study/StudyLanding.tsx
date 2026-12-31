@@ -16,6 +16,7 @@ import { Progress } from "@/components/ui/progress"
 import { Skeleton } from "@/components/ui/skeleton"
 import { StatPill } from "@/components/ui/stat-pill"
 import { cardsToday, fetchDueCount } from "@/lib/dueCount"
+import { humanizeTitle } from "@/lib/humanizeTitle"
 import {
   type ShelfItem,
   daysStudied,
@@ -24,6 +25,7 @@ import {
   fetchStudySettings,
   fetchWeekHistory,
   finishLine,
+  heldText,
   libraryTotals,
   maturePct,
 } from "@/lib/studyToday"
@@ -232,16 +234,23 @@ function Shelves({
             <Button
               variant="ghost"
               onClick={() => onOpen(s)}
-              className="grid h-auto min-h-11 w-full grid-cols-[minmax(0,2.4fr)_minmax(90px,1.2fr)_70px_70px_14px] gap-4 rounded-none px-4 py-3 text-left font-normal text-ui [&_svg]:size-3.5"
+              className="grid h-auto min-h-11 w-full grid-cols-[minmax(0,1fr)_auto_auto_14px] gap-3 rounded-none px-4 py-3 text-left font-normal text-ui sm:grid-cols-[minmax(0,2.4fr)_minmax(90px,1.2fr)_70px_70px_14px] sm:gap-4 [&_svg]:size-3.5"
             >
-              <span className="flex min-w-0 items-center gap-2">
-                <span className="truncate font-semibold text-ink-1">{s.name}</span>
-                <Badge variant={s.kind === "collection" ? "info" : "neutral"}>
-                  {s.kind === "collection" ? "Collection" : "Book"}
-                </Badge>
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="truncate font-semibold text-ink-1">{humanizeTitle(s.name)}</span>
+                  <Badge variant={s.kind === "collection" ? "info" : "neutral"} className="shrink-0">
+                    {s.kind === "collection" ? "Collection" : "Book"}
+                  </Badge>
+                </span>
+                {/* Neither due nor new, so without this a shelf of them read as empty. */}
+                {s.held ? (
+                  <span className="truncate text-caption text-ink-3">{heldText(s.held)}</span>
+                ) : null}
               </span>
-              <span title={`${pct}% mature`}>
-                <Progress value={pct} label={`${s.name}: ${pct}% mature`} className="h-[3px]" />
+              {/* A phone keeps the name and the counts; the mature bar needs the width. */}
+              <span title={`${pct}% mature`} className="hidden sm:block">
+                <Progress value={pct} label={`${humanizeTitle(s.name)}: ${pct}% mature`} className="h-[3px]" />
               </span>
               <span className="text-right">
                 <span className="font-semibold tabular-nums text-ink-1">{s.due}</span> <span className="text-ink-2">due</span>

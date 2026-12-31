@@ -287,7 +287,7 @@ function WhereYouLeftOff({
               <div className="flex min-w-0 flex-col gap-1.5">
                 <h2
                   className="truncate text-h2 font-semibold tracking-[-0.015em] text-foreground"
-                  title={resume.title}
+                  title={humanizeTitle(resume.title)}
                 >
                   {humanizeTitle(resume.title)}
                 </h2>
@@ -697,7 +697,7 @@ function DecayDebtWidget() {
                 <RefreshCw aria-hidden />
               </span>
               <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
-                {item.document_title}
+                {humanizeTitle(item.document_title)}
               </span>
               <span className="shrink-0 text-xs text-muted-foreground">
                 {item.card_count} card{item.card_count !== 1 ? "s" : ""}

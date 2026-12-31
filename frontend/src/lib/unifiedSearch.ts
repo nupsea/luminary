@@ -8,6 +8,7 @@
  */
 
 import { apiGet } from "@/lib/apiClient"
+import { humanizeTitle } from "@/lib/humanizeTitle"
 import { libraryScopedStorage } from "@/lib/libraryScope"
 import type { components } from "@/types/api"
 
@@ -48,7 +49,7 @@ export function adaptDocumentResults(resp: SearchResponse): UnifiedSearchResult[
         kind: "document",
         key: `document:${m.chunk_id}`,
         id: m.chunk_id,
-        title: group.document_title,
+        title: humanizeTitle(group.document_title),
         snippet: m.text_excerpt,
         score: m.relevance_score,
         documentId: m.document_id,
@@ -83,9 +84,8 @@ export function adaptFlashcardResults(
     id: c.id,
     title: c.question,
     snippet: c.answer,
-    // /flashcards/search doesn't return a score per card. Use a small constant
-    // so they sort below scored doc/note hits but above zero-relevance noise.
-    score: 0.5,
+    // /flashcards/search returns no score per card; the merge goes by rank (#727).
+    score: 0,
     documentId: c.document_id,
     context: c.flashcard_type ?? c.source ?? "",
     contentType: "flashcard",
@@ -104,12 +104,6 @@ export interface UnifiedSearchOptions {
   q: string
   kinds?: SearchKind[]
   limit?: number
-}
-
-const KIND_PRIORITY: Record<SearchKind, number> = {
-  document: 3,
-  note: 2,
-  flashcard: 1,
 }
 
 export async function fetchUnifiedSearch({
@@ -139,12 +133,22 @@ export async function fetchUnifiedSearch({
     : Promise.resolve<UnifiedSearchResult[]>([])
 
   const [d, n, c] = await Promise.all([docs, notes, cards])
-  const merged = [...d, ...n, ...c]
-  merged.sort((a, b) => {
-    if (b.score !== a.score) return b.score - a.score
-    return KIND_PRIORITY[b.kind] - KIND_PRIORITY[a.kind]
-  })
-  return merged
+  return interleaveByRank([d, n, c])
+}
+
+/**
+ * Each kind's results in its own order, taken in turns: the first passage, note and card,
+ * then the second of each (#727). The endpoints score on different scales -- RRF tops out
+ * near 0.033 and cards carry no score -- so comparing scores across kinds put every card
+ * above every passage. Within a kind the endpoint's own order stands.
+ */
+export function interleaveByRank(lists: UnifiedSearchResult[][]): UnifiedSearchResult[] {
+  const out: UnifiedSearchResult[] = []
+  const longest = Math.max(0, ...lists.map((l) => l.length))
+  for (let i = 0; i < longest; i++) {
+    for (const list of lists) if (i < list.length) out.push(list[i])
+  }
+  return out
 }
 
 // Recent seeks (2D.4) ----------------------------------------------------

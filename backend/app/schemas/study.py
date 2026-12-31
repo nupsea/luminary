@@ -237,6 +237,9 @@ class ShelfItem(BaseModel):
     due: int
     new: int
     mature: int
+    # Chapter cards waiting until their chapter is practised: counted in `cards`, neither
+    # due nor new, so a shelf of only these read as empty.
+    held: int = 0
 
 
 class DecayDebtItem(BaseModel):

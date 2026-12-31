@@ -6,6 +6,7 @@ import { FileText } from "lucide-react"
 import { useEffect, useState } from "react"
 
 import { KIND_ICONS, KIND_LABELS } from "@/components/library/utils"
+import { humanizeTitle } from "@/lib/humanizeTitle"
 import type { DocumentKind } from "@/components/library/types"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -105,7 +106,7 @@ export function SearchPanel({ query, onDocumentClick }: SearchPanelProps) {
                   className="h-auto w-full justify-start gap-2 whitespace-normal rounded-none p-3 text-left text-body text-ink-1"
                 >
                   <FileText aria-hidden className="text-ink-3" />
-                  <span className="font-medium">{group.document_title}</span>
+                  <span className="font-medium">{humanizeTitle(group.document_title)}</span>
                   <Badge variant="neutral" className="ml-auto">
                     {KIND_LABELS[group.kind as DocumentKind] ?? group.kind}
                   </Badge>

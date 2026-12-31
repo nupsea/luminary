@@ -7,6 +7,8 @@
 import { BookOpen } from "lucide-react"
 
 import type { DocumentListItem } from "@/components/library/types"
+import { Button } from "@/components/ui/button"
+import { humanizeTitle } from "@/lib/humanizeTitle"
 
 interface TodayHeroProps {
   recentItem: DocumentListItem | undefined
@@ -16,20 +18,21 @@ interface TodayHeroProps {
 export function TodayHero({ recentItem, onContinue }: TodayHeroProps) {
   if (!recentItem) return null
   return (
-    <div
-      className="flex cursor-pointer select-none items-center gap-3 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3 transition-colors hover:bg-primary/10"
+    <Button
+      variant="ghost"
+      className="flex h-auto w-full select-none items-center justify-start gap-3 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3 text-left font-normal hover:bg-primary/10"
       onClick={() => onContinue(recentItem.id)}
     >
       <BookOpen size={15} className="shrink-0 text-primary" />
-      <div className="flex min-w-0 flex-1 flex-col">
+      <span className="flex min-w-0 flex-1 flex-col">
         <span className="lum-eyebrow text-primary">Continue reading</span>
-        <span className="truncate text-sm font-medium text-foreground">{recentItem.title}</span>
-      </div>
+        <span className="truncate text-sm font-medium text-foreground">{humanizeTitle(recentItem.title)}</span>
+      </span>
       {recentItem.reading_progress_pct > 0 && (
         <span className="shrink-0 text-xs text-muted-foreground">
           {Math.round(recentItem.reading_progress_pct * 100)}% read
         </span>
       )}
-    </div>
+    </Button>
   )
 }

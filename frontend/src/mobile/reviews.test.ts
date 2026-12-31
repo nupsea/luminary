@@ -27,6 +27,7 @@ const shelf = (kind: Shelf["kind"], id: string, due: number, fresh: number): She
   due,
   new: fresh,
   mature: 0,
+  held: 0,
 })
 
 /** The study routes as the server answers them: shelves, sessions, due cards, idempotent reviews (#451). */

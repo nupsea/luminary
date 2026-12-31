@@ -202,6 +202,30 @@ async def test_shelves_count_each_collection_and_book_as_due_count_does(test_db)
 
 
 @pytest.mark.asyncio
+async def test_a_shelf_counts_the_cards_waiting_for_their_chapter(test_db):
+    """Held chapter cards are neither due nor new, so a book of only those read "0 due,
+    0 new" beside "4 flashcards" in the library. The shelf says how many are waiting."""
+    from app.models import CollectionMemberModel, CollectionModel
+
+    _, factory, _ = test_db
+    async with factory() as session:
+        session.add_all([_unseen(f"h{i}", state="held") for i in range(3)])
+        session.add(_unseen("fresh"))
+        session.add(CollectionModel(id="c1", name="Systems"))
+        session.add(
+            CollectionMemberModel(
+                id="m1", collection_id="c1", member_id="doc1", member_type="document"
+            )
+        )
+        await session.commit()
+
+    shelves = {(s["kind"], s["id"]): s for s in (await _get("/study/shelves")).json()}
+    pick = ("cards", "due", "new", "held")
+    assert [shelves[("book", "doc1")][k] for k in pick] == [4, 0, 1, 3]
+    assert [shelves[("collection", "c1")][k] for k in pick] == [4, 0, 1, 3]
+
+
+@pytest.mark.asyncio
 async def test_the_day_starts_at_the_users_midnight():
     from app.services.study_queue import local_day_start
 

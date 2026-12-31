@@ -30,7 +30,7 @@ from app.models import (
 )
 from app.repos._helpers import get_or_404
 from app.repos.card_due import mature, review_due, unseen
-from app.types import CARD_ARCHIVED
+from app.types import CARD_ARCHIVED, CARD_HELD
 
 # Gap-detection thresholds. Defined here so the repo is the single
 # source of truth for "what counts as a weak card". `routers/study.py`
@@ -92,12 +92,14 @@ class DueScope:
 
 @dataclass(frozen=True)
 class ShelfCounts:
-    """A shelf's live cards, and how many are due, unseen and mature (`card_due`)."""
+    """A shelf's live cards, and how many are due, unseen and mature (`card_due`), and held
+    until their chapter is practised, which are neither due nor new."""
 
     cards: int = 0
     due: int = 0
     new: int = 0
     mature: int = 0
+    held: int = 0
 
 
 def _shelf_columns(now: datetime):  # type: ignore[no-untyped-def]
@@ -109,6 +111,7 @@ def _shelf_columns(now: datetime):  # type: ignore[no-untyped-def]
         tally(review_due(now)),
         tally(unseen(now)),
         tally(mature()),
+        tally(FlashcardModel.fsrs_state == CARD_HELD),
     )
 
 

@@ -1012,3 +1012,24 @@ async def test_a_keychain_prompt_does_not_stall_the_event_loop(test_db, in_memor
         else:
             await update_llm_settings(session, openai_api_key="sk-new" if action == "save" else "")
     assert loop_ran_during_prompt == [True]
+
+
+@pytest.mark.parametrize(
+    ("tag", "offered"),
+    [
+        # The shapes a current Ollama's /api/tags returns, from the dev host.
+        ({"name": "qwen3.5:4b", "capabilities": ["completion", "vision"]}, True),
+        ({"name": "nomic-embed-text:latest", "capabilities": ["embedding"]}, False),
+        # An older Ollama lists no capabilities: the family decides.
+        ({"name": "nomic-embed-text:latest", "details": {"family": "nomic-bert"}}, False),
+        ({"name": "bge-m3:latest", "details": {"family": "bert", "families": ["bert"]}}, False),
+        ({"name": "qwen2.5:14b", "details": {"family": "qwen2", "families": ["qwen2"]}}, True),
+        # Nothing says otherwise, so it stays.
+        ({"name": "gemma4:latest", "details": {"family": "", "families": None}}, True),
+    ],
+)
+def test_an_embedding_model_is_never_offered_to_write(tag, offered):
+    """nomic-embed-text was listed in the Ask, Study and Practice model pickers."""
+    from app.routers.settings import _generates_text
+
+    assert _generates_text(tag) is offered
