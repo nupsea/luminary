@@ -110,7 +110,7 @@ exit gate cannot pass without; tracking rules are in "Bugs to 1.0" below.
 | | After 0.22.2 | The Ask track and card quality moved from 0.20.0; topic notes and the draft inbox | #66, #173, #322, #330, #440–#443 | 0.20.0's open gates: follow-up retrieval moves on two documents with numbers before and after, and no suggested question gets a general-knowledge answer; Practice-panel cards pass the card-quality gate; no UI colour, size or radius outside the token layer, held by a lint rule. Topic notes: a merge that leaves a source note out of every section is refused, a summary claim no source note supports is flagged, and undoing a merge restores every original |
 | VI. Extras | After mobile phase 1 | Card review on mobile; the capture extension and the watch folder; Anki import and the MCP server, back from 1.1.0 (decided 2026-12-26); Supernote notebooks from a synced folder, last (Plan to 1.0.0) | #349, #367, #456, #457, #458, #459, #544–#548 | An offline review on the phone merges without overwriting FSRS state; three source types round-trip from the browser to a readable document; an imported Anki card keeps its schedule and never counts as grounded until it is bound to a passage; the MCP server answers only over the collections the user picked and has no write tool; a notebook edited on the device updates the same document, a note the user edited is never overwritten by a re-sync, and text Luminary did not take from the source is shown marked |
 | VII. Pedagogy measured | 0.22.0 | **Decided 2026-12-17. 0.22.0 released 2026-12-19, ahead of #454 and #455:** retention at delay with a random on/off arm (#632), the chapter pretest (#634, I-91), attempt-first Ask (#636), the free-recall quiz (#637, I-92). **Open gate:** no feature's retention effect is reported yet; it needs a day's delay and 30 cards per arm. The learner's delayed, unassisted retention becomes the evidence for every study feature; then a chapter pretest, attempt-first Ask and free-recall quiz items, each judged by it (§11, `pedagogy-plan.md`). Multiple-choice quizzes stay Cloud-only. **Next on this rung: the Bloom's ladder (§11, decided 2026-12-26)** | #627, #628, #629, #630 | An A/A split reads no difference and a planted difference is detected; a pretest answer changes no schedule; citations and grounding identical with attempt-first on and off; a free-recall answer that pastes the passage is refused. Each feature's retention effect reported with its sample size, and a no-go allowed. The ladder: every card carries a level derived from its activity type; a section's next level opens only after the level below is retained at delay; its effect is read by a delayed transfer check against a no-ladder arm, a no-go allowed |
-| VIII. Models measured | 0.24.0 | **Moved from 0.23.0 (decided 2026-12-29).** 0.23.0 measured figures (#124: qwen3.5:4b stays) and languages (#444: French loses 12.5 points of HR@5, so a multilingual embedder is measured). The embedder and the reranker need a host with Hugging Face access; their screens are ready (#717). Languages, the embedder, the reranker and figures, decided from measurements (§12) — **conditional** | #377, #445, #446 | Non-English degradation measured on the current stack first; every swap decided from its own numbers on two runs that agree, and a no-go is allowed and moves it to 1.1; at most one re-embed, through 0.17.0's rail |
+| VIII. Models measured | 0.24.0 | **Moved from 0.23.0 (decided 2026-12-29).** 0.23.0 measured figures (#124: qwen3.5:4b stays) and languages (#444: French loses 12.5 points of HR@5, so a multilingual embedder is measured). **0.24.0 released 2026-12-31:** the reranker is decided (#446): bge-reranker-v2-m3 ships as a choice and MiniLM-L-12 stays the default, because on the app's own search it raised HR@5 on 9 of 12 eval sets and lowered none, at 2 to 3 s a search against 0.2 s; I-73's threshold is set per model (#731). The embedder is a setting, and a vector table of another width is refused (#733). English stemming is a no-go: Porter left HR@5 unchanged on all three English books. The default search reads the same on 0.23.0 and 0.24.0 on all 12 sets. **Carried to January 2027:** #445's decision on bge-m3, by `make eval` before and after on a re-embedded copy of the eval library (§12). Languages, the embedder, the reranker and figures, decided from measurements (§12) — **conditional** | #377, #445, #446 | Non-English degradation measured on the current stack first; every swap decided from its own numbers on two runs that agree, and a no-go is allowed and moves it to 1.1; at most one re-embed, through 0.17.0's rail. Met for the reranker; open for the embedder |
 | | 1.0.0-rc → 1.0.0 | The release. **Checkpoint E** | | Zero open `bug` issues; every rung's exit gate green together, on one build; the code-quality targets met |
 | After 1.0 | 1.1.0 | Candidates. One moves onto a 0.x rung only by displacing planned work of equal size | #25, #103, #121, #137, #300, #314, #411, #460 | Each candidate's own done-when |
 
@@ -131,6 +131,22 @@ re-embed cannot be taken back once users have run it (`releasing.md`).
 
 Each batch is planned to about three quarters of its capacity; the quarter left open takes what is
 filed meanwhile. The order is re-checked at every tag.
+
+**Re-checked at 0.24.0 (2026-12-31).** The order below stands. January's first batch takes, in
+this order:
+
+1. #445's embedder decision, first because it is the only re-embed before 1.0, and a re-embed
+   cannot be taken back once users have run it. Rail and setting are built (#733).
+2. The open quarter: #736 (Frankenstein under its retrieval floor), #737 (eval provenance, and the
+   `code` golden that cannot run), #738 (console 404s on opening a document), #725 and #726.
+3. Dependency advisories (#670): orjson, bleach and Pillow have no fixed release yet; transformers'
+   fix needs 5.25, which touches every encoder and so needs `make eval` before and after; KaTeX's
+   needs 0.18, which mermaid and rehype-katex do not yet accept.
+
+A full review of every surface at 1280 and 390 px, light and dark, found what a learner meets
+first and fixed it in 0.24.0 (its Fixed section). It also confirmed what holds: an answer's
+citation opens the cited passage in the reader, and a chapter's held cards are released by
+practising it and scheduled by review.
 
 **Settled first, because everything after builds on it.**
 
@@ -1137,11 +1153,23 @@ sets none either, so the weight and the audit see 7% of the deck. The ladder mak
 **Not on this rung.** The learner model's stage 1 (`learner-model-plan.md`) waits for P1, which
 supplies the measured read it needs and the comparison that would show whether it helps.
 
-### 12. Models measured: languages, the reranker, figures — 0.24.0, conditional
+### 12. Models measured: languages, the reranker, figures — 0.24.0 released; the embedder in January 2027
 
 **Moved from 0.23.0 (decided 2026-12-29).** Figures (#124) and languages (#444) were measured and shipped in
 0.23.0. The embedder (#445) and the reranker (#446) are screened and decided on a host with Hugging
 Face access, with `evals/compare_embedders.py` and `evals/compare_rerankers.py` (RUNBOOK 3c).
+
+**Decided in 0.24.0 (2026-12-31).** Each arm ran retrieval through the app's own search, on a
+library it ingested itself, over the 12 eval sets whose sources are in `DATA/` (`legal`, `play`
+and `study` are not on the dev host).
+
+| Decision | Outcome | Evidence |
+|---|---|---|
+| Reranker (#446) | bge-reranker-v2-m3 as a choice, MiniLM-L-12 stays the default | HR@5 up on 9 of 12 sets and down on none (French Alice 0.650 to 0.800, The Odyssey 0.550 to 0.675, Frankenstein 0.475 to 0.600); 2 to 3 s a search against 0.2 s on the dev host. The screens agreed (two runs over saved candidate lists). The confidence gate's threshold is per model: 0 for MiniLM, -3.0 for bge, whose raw logits sit lower (I-73) |
+| Embedder (#445) | Built as a setting; the swap is decided in January 2027 | bge-m3's dense-only screen gained 10 to 17.5 points of HR@5 and embedded about 12 times slower. A screen of the embedding alone is not the shipped pipeline, so the decision is `make eval` before and after on a re-embedded copy, with ingest time and RAM on a CPU-only host and the four bge-tuned thresholds re-derived |
+| English stemming | No-go | Porter against unicode61 on the shipped search: HR@5 unchanged on Alice (0.775), The Time Machine (0.650) and The Odyssey (0.525); MRR equal or 0.013 lower. Other languages are #725 and #726 |
+
+Frankenstein reads under its HR@5 floor on the default funnel on 0.23.0 and 0.24.0 alike (#736).
 
 **One rung decides every model and index change before 1.0, from measurements.** The component
 review's February re-check (#377, a routine on 2027-02-01) supplies the candidates. Every change that

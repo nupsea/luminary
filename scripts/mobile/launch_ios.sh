@@ -27,13 +27,28 @@ trap 'xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true; xcrun simctl delete
 xcrun simctl boot "$udid"
 xcrun simctl bootstatus "$udid" -b >/dev/null
 
+# When no plain iPhone is offered (iOS 27.2's runtime offered "iPhone Duo"), a screenshot
+# is refused until it names a display; the refusal lists them and the primary is taken.
+display=""
+shot() {
+    if [ -n "$display" ]; then
+        xcrun simctl io "$udid" screenshot --display="$display" "$1" >/dev/null 2>"$out/screenshot.err" && return 0
+    elif xcrun simctl io "$udid" screenshot "$1" >/dev/null 2>"$out/screenshot.err"; then
+        return 0
+    fi
+    display="$("$here/primary_display.sh" "$out/screenshot.err")"
+    [ -n "$display" ] || return 1
+    echo "simulator: screenshots of display $display (primary)" >&2
+    xcrun simctl io "$udid" screenshot --display="$display" "$1" >/dev/null 2>"$out/screenshot.err"
+}
+
 xcrun simctl install "$udid" "$app"
 xcrun simctl launch "$udid" "$bundle"
 # A screenshot can fail while the simulator is still settling; that is a retry, not the
 # end of the check (set -e ended it here once, silently). The last error is kept.
 for _ in $(seq 1 30); do
     sleep 3
-    if ! xcrun simctl io "$udid" screenshot "$out/ios.png" >/dev/null 2>"$out/screenshot.err"; then
+    if ! shot "$out/ios.png"; then
         continue
     fi
     if "$here/screen_check.sh" "$out/ios.png" >/dev/null 2>&1; then break; fi
@@ -47,4 +62,4 @@ fi
 
 xcrun simctl terminate "$udid" "$bundle" || true
 sleep 2
-xcrun simctl io "$udid" screenshot "$out/ios-home.png" >/dev/null 2>&1
+shot "$out/ios-home.png"
