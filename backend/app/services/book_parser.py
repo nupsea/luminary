@@ -186,9 +186,14 @@ _PATTERNS: list[tuple[str, re.Pattern[str], int]] = [
 _RE_DIVIDER = re.compile(r"^[-=*_]{8,}\s*$", re.MULTILINE)
 
 # A named division sits beside the chapters and takes their level. It counts only alongside
-# them: one "Epilogue" line alone is as likely prose as structure.
+# them: one "Epilogue" line alone is as likely prose as structure. A preface or foreword may
+# name its edition or book ("PREFACE TO SECOND EDITION", The Odyssey): without it, both of the
+# Odyssey's prefaces ran into an untitled first section with the title page.
 _RE_NAMED_DIVISION = re.compile(
-    r"^[ \t]*(?:PROLOGUE|EPILOGUE|AFTERWORD)\.?[ \t]*$", re.MULTILINE | re.IGNORECASE
+    r"^[ \t]*(?:PROLOGUE|EPILOGUE|AFTERWORD"
+    r"|(?:PREFACE|FOREWORD)(?:[ \t]+TO[ \t]+(?:THE[ \t]+)?[A-Za-z][A-Za-z \t]{0,40})?)"
+    r"\.?[ \t]*$",
+    re.MULTILINE | re.IGNORECASE,
 )
 
 # Prose is a paragraph of this many words that ends a sentence. It decides whether text before
@@ -211,14 +216,14 @@ _RE_TOC_LINE = re.compile(
 # HERE ENDETH confirmation (Gita)
 _RE_ENDETH = re.compile(r"HERE ENDETH CHAPTER", re.IGNORECASE)
 
-# Metadata signals
+# Headings whose section is dropped, text and all: lists and notices, not the book's prose. A
+# preface and a foreword are the author's prose, so they are kept as sections (named
+# divisions above); summaries filter them separately (`section_summarizer`).
 _METADATA_SIGNALS = frozenset(
     [
         "contents",
         "table of contents",
         "index",
-        "preface",
-        "foreword",
         "acknowledgements",
         "acknowledgments",
         "copyright",
@@ -293,6 +298,15 @@ def _is_subtitle(line: str) -> bool:
     return len(line.split()) <= _SUBTITLE_MAX_WORDS
 
 
+# A footnote number set against a title's closing punctuation: "THE VISIT TO THE DEAD.88" in
+# The Odyssey. Only after punctuation, so "Catch-22", "Vitamin B12" and "Room 101" keep theirs.
+_RE_FOOTNOTE_MARK = re.compile(r"(?<=[.!?’”\"')])\d{1,3}$")
+
+
+def _without_footnote_mark(subtitle: str) -> str:
+    return _RE_FOOTNOTE_MARK.sub("", subtitle)
+
+
 def _clean_heading(heading: str) -> str:
     h = re.sub(r"\s+", " ", heading).strip()
     h = re.sub(r"\.\s*$", "", h).strip()
@@ -359,6 +373,21 @@ def _is_heading_line(text: str, m: re.Match[str], pid: str) -> bool:
     return alone and _is_subtitle(line)
 
 
+_RE_FRONT_DIVISION = re.compile(r"[ \t]*(?:PREFACE|FOREWORD)\b", re.IGNORECASE)
+
+
+def _is_named_division(text: str, m: re.Match[str]) -> bool:
+    """A preface or foreword heading is its own paragraph. A web book's page furniture names
+    them in its navigation ("Prev / Up / Next / Preface / Home", The Art of Unix
+    Programming), which split a chapter at a link."""
+    if not _RE_FRONT_DIVISION.match(m.group(0)):
+        return True
+    before = text[max(0, m.start() - 80) : m.start()]
+    opens = m.start() == 0 or re.search(r"\n[ \t]*\n\Z", before) is not None
+    closes = re.match(r"[ \t]*(?:\n[ \t]*\n|\n?\Z)", text[m.end() :]) is not None
+    return opens and closes
+
+
 def _has_prose(text: str) -> bool:
     return any(
         len(p.split()) >= _PROSE_WORDS and _RE_SENTENCE_END.search(p)
@@ -382,6 +411,10 @@ def _without_contents_runs(text: str, matches: list[dict]) -> list[dict]:
     ]
     entry = [keys[i] in keys[i + 1 :] and not _has_prose(bodies[i]) for i in range(len(matches))]
     entry.append(False)
+    # A named division occurs once in a book, so one that recurs with no prose under it is a
+    # contents entry however short the list: The Odyssey's indented contents matched only its
+    # two prefaces, and the second took the dedication as its body.
+    named_entries = {id(m) for i, m in enumerate(matches) if entry[i] and m["pid"] == "ND"}
     kept: list[dict] = []
     i = 0
     while i < len(matches):
@@ -394,7 +427,7 @@ def _without_contents_runs(text: str, matches: list[dict]) -> list[dict]:
             continue
         kept += matches[i : j + 1]
         i = j + 1
-    return kept
+    return [m for m in kept if id(m) not in named_entries]
 
 
 # Divisions above chapters: "PART I. A VOYAGE TO LILLIPUT".
@@ -638,7 +671,11 @@ class BookParser:
             if len(found) >= _MIN_CHAPTERS and not is_stanza_run(text, found):
                 all_matches += [_match(m, pid, level) for m in found]
         if all_matches:
-            all_matches += [_match(m, "ND", None) for m in _RE_NAMED_DIVISION.finditer(text)]
+            all_matches += [
+                _match(m, "ND", None)
+                for m in _RE_NAMED_DIVISION.finditer(text)
+                if _is_named_division(text, m)
+            ]
         else:
             all_matches = [_match(m, "HR", 1) for m in _RE_DIVIDER.finditer(text)]
             if len(all_matches) < _MIN_CHAPTERS:
@@ -692,6 +729,7 @@ class BookParser:
                     break
             # A divider is where the source breaks its text, not a title it gave it (I-30).
             heading = "" if m["pid"] == "HR" else _clean_heading(m["raw_heading"])
+            subtitle = _without_footnote_mark(subtitle)
             if subtitle and subtitle.upper() != subtitle:
                 heading = f"{heading} — {subtitle}"
             elif subtitle:

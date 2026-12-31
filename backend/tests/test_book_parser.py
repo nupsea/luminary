@@ -673,6 +673,64 @@ def test_an_epilogue_beside_chapters_is_its_own_section(tmp_path):
     assert "Afterwards" not in sections[1].text
 
 
+def test_a_preface_is_a_section_that_keeps_its_text_and_its_contents_entry_is_not(tmp_path):
+    """The Odyssey: an indented contents named both prefaces, its books unmatched, so the
+    second preface's entry took the dedication as its body, and the prefaces themselves ran
+    into an untitled first section. A section headed "Preface" was dropped with its text."""
+    text = (
+        "Contents\n\n PREFACE TO FIRST EDITION\n PREFACE TO SECOND EDITION\n BOOK I.\n BOOK II.\n\n"
+        "TO A FRIEND, WITH THANKS.\n\n"
+        f"PREFACE TO FIRST EDITION\n\nThe first preface. {_PROSE}\n\n"
+        f"PREFACE TO SECOND EDITION\n\nThe second preface. {_PROSE}\n\n"
+        f"BOOK I\n\nBook one opens. {_PROSE}\n\n"
+        f"BOOK II\n\nBook two opens. {_PROSE}\n\n"
+        f"PREFACE\n\nA plain preface. {_PROSE}\n"
+    )
+    sections = _parse_text(tmp_path, text)
+
+    assert [s.heading for s in sections] == [
+        "PREFACE TO FIRST EDITION",
+        "PREFACE TO SECOND EDITION",
+        "BOOK I",
+        "BOOK II",
+        "PREFACE",
+    ]
+    assert sections[0].text.startswith("The first preface.")
+    assert sections[-1].text.startswith("A plain preface.")
+    assert not any("TO A FRIEND" in s.text for s in sections[1:])
+
+
+def test_a_preface_named_in_page_navigation_does_not_split_a_chapter(tmp_path):
+    """The Art of Unix Programming's web pages carry "Prev / Up / Next / Preface / Home"."""
+    text = "".join(
+        f"CHAPTER {n}.\n\nChapter {n} opens. {_PROSE}\nPrev\nUp\nNext\nPreface\nHome\n"
+        f"After the links. {_PROSE}\n\n"
+        for n in ("I", "II")
+    )
+    sections = _parse_text(tmp_path, text)
+
+    assert [s.heading for s in sections] == ["CHAPTER I", "CHAPTER II"]
+    assert all("After the links" in s.text for s in sections)
+
+
+@pytest.mark.parametrize(
+    ("subtitle", "heading"),
+    [
+        ("THE VISIT TO THE DEAD.88", "BOOK XI THE VISIT TO THE DEAD."),  # The Odyssey
+        ("Who Stole the Tarts?3", "BOOK XI — Who Stole the Tarts?"),
+        # A number that belongs to the title stays.
+        ("Catch-22", "BOOK XI — Catch-22"),
+        ("Room 101", "BOOK XI — Room 101"),
+    ],
+)
+def test_a_footnote_mark_is_not_part_of_a_heading(tmp_path, subtitle, heading):
+    text = "".join(
+        f"BOOK {n}\n\n{subtitle if n == 'XI' else 'A TITLE'}\n\nIt opens. {_PROSE}\n\n"
+        for n in ("X", "XI")
+    )
+    assert _parse_text(tmp_path, text)[1].heading == heading
+
+
 def test_numbered_papers_are_sections_and_prose_lines_are_not(tmp_path):
     """The Federalist Papers parsed to 8 sections headed by prose (#333): "I FLATTER myself"
     read as a roman numeral, a wrapped "Louis\\nXIV." as a heading, numbered paragraphs as
