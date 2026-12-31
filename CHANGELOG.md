@@ -6,10 +6,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-31
+
+The year's last release decides the models from measurements: a more accurate answer-ranking model, as a choice, and the embedder made a setting so January can decide the multilingual one on the real pipeline. A full review of the app fixed what a learner meets first: search lists passages, notes and cards in turn, a book has one name everywhere, Study's shelves fit a phone and say when cards wait for their chapter, a book's prefaces are sections of their own, and model pickers offer only models that write. The default search is unchanged: twelve eval sets read the same HR@5 and MRR on 0.23.0 and 0.24.0, each on a library it ingested itself.
+
 ### Added
-- **An accurate answer-ranking model, as a choice.** Settings > Answer ranking offers bge-reranker-v2-m3 beside the default MiniLM-L-12. On the eval books it puts the answering passage in the top five more often (HR@5 Alice 0.775 to 0.825, French Alice 0.625 to 0.850, The Time Machine 0.625 to 0.750, The Odyssey 0.575 to 0.625), and each search waits about 4 s for it instead of 0.4 s, so the default stays. It is a 2.2 GB download, used only once it is on disk (#446).
+- **An accurate answer-ranking model, as a choice.** Settings > Answer ranking offers bge-reranker-v2-m3 beside the default MiniLM-L-12. Through the app's own search it puts the answering passage in the top five more often on nine of twelve eval sets and less often on none, and the other three were already at 1.0 (HR@5 Alice 0.775 to 0.825, French Alice 0.650 to 0.800, The Time Machine 0.650 to 0.750, Frankenstein 0.475 to 0.600, The Odyssey 0.550 to 0.675, Dive into Deep Learning 0.900 to 0.920). Each search waits 2 to 3 s for it instead of about 0.2 s on the Mac it was measured on, and longer on a slower one, so the default stays. It is a 2.2 GB download, used only once it is on disk (#446).
 
 ### Changed
+- **The embedder is a setting (`EMBEDDER`, default `bge-small`), so a multilingual one can be measured.** Nothing changes for a library unless it is set. A vector table of another width is now refused with a message naming the re-embed, where before the note table would have been dropped (#445).
 - **The iPhone build uses Xcode 27 and the iOS 27 SDK**, on GitHub's `xcode-27` runner. From April 2027 App Store Connect refuses an upload built with an older SDK; the app already targets iOS 15. The Intel runner stays as a choice when the Apple-silicon pool is short, with Xcode 26 (#666).
 - **`make luminary` and `scripts/dev-logs.sh` start Phoenix beside the backend**, with its log lines marked `[PHOENIX]`. A backend with `PHOENIX_ENABLED=true` and no Phoenix running logs once that spans are dropped and how to start it. Traces stay in `<data dir>/phoenix`; Phoenix 23 upgrades a 13.3 trace store in place on first start. `PHOENIX_GRPC_PORT` is now read by `scripts/phoenix.sh` from the environment, not from the backend's settings.
 
