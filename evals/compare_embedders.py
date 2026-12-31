@@ -91,16 +91,68 @@ def _bge_m3(models: Path, device: str) -> tuple[Encode, Encode]:
     return encode, encode  # bge-m3 takes no query instruction
 
 
-MODELS = {"bge-small": _bge_small, "bge-m3": _bge_m3}
+def _prompted(
+    repo: str, query_prompt: str, passage_prompt: str | None, config_kwargs: dict | None = None
+) -> Callable[[Path, str], tuple[Encode, Encode]]:
+    """A model whose sentence-transformers config carries its pooling and named prompts.
+
+    The prompt names are the model card's: a query and a passage are not embedded alike.
+    """
+
+    def load(models: Path, device: str) -> tuple[Encode, Encode]:
+        import torch  # noqa: PLC0415
+        from sentence_transformers import SentenceTransformer  # noqa: PLC0415
+
+        from app.services.model_prefetch import repo_slug  # noqa: PLC0415
+
+        if device == "auto":
+            device = "mps" if torch.backends.mps.is_available() else "cpu"
+        model = SentenceTransformer(
+            repo,
+            cache_folder=str(models / repo_slug(repo)),
+            device=device,
+            local_files_only=True,
+            config_kwargs=config_kwargs,
+        )
+        model.max_seq_length = 1024
+
+        def encode(texts: list[str], prompt: str | None):
+            return model.encode(texts, batch_size=16, normalize_embeddings=True, prompt_name=prompt)
+
+        return (lambda ts: encode(ts, passage_prompt)), (lambda qs: encode(qs, query_prompt))
+
+    return load
 
 
-def run(library: Path, model: str, goldens: list[str], models: Path, device: str) -> dict:
+MODELS = {
+    "bge-small": _bge_small,
+    "bge-m3": _bge_m3,
+    "qwen3-embedding-0.6b": _prompted("Qwen/Qwen3-Embedding-0.6B", "query", None),
+    # Text only: the vision and audio encoders are left unloaded, as the card describes.
+    "embeddinggemma-2": _prompted(
+        "google/embeddinggemma-2",
+        "QuestionAnswering",
+        "Document",
+        {"vision_config": None, "audio_config": None},
+    ),
+}
+
+
+def passage_text(text: str, entities_text: str | None, header: str | None, heading: bool) -> str:
+    """A chunk as ingestion embeds it; with `heading`, its stored breadcrumb first (#445)."""
+    body = text + ("\n" + entities_text if entities_text else "")
+    return f"{header}\n{body}" if heading and header else body
+
+
+def run(
+    library: Path, model: str, goldens: list[str], models: Path, device: str, heading: bool
+) -> dict:
     import numpy as np  # noqa: PLC0415
 
     con = sqlite3.connect(f"file:{library / 'luminary.db'}?mode=ro", uri=True)
     docs = {title: doc_id for doc_id, title in con.execute("SELECT id, title FROM documents")}
     passages, queries = MODELS[model](models, device)
-    report: dict = {"model": model, "device": device, "datasets": {}}
+    report: dict = {"model": model, "device": device, "heading": heading, "datasets": {}}
     for name in goldens:
         path = GOLDEN_DIR / f"{name}.jsonl"
         rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
@@ -108,13 +160,14 @@ def run(library: Path, model: str, goldens: list[str], models: Path, device: str
         if title not in docs:
             sys.exit(f"{name}: no document titled {title!r} in {library}; ingest it first")
         chunks = con.execute(
-            "SELECT text, entities_text FROM chunks WHERE document_id = ? ORDER BY chunk_index",
+            "SELECT text, entities_text, context_header FROM chunks"
+            " WHERE document_id = ? ORDER BY chunk_index",
             (docs[title],),
         ).fetchall()
         started = time.monotonic()
-        vectors = passages([t + ("\n" + e if e else "") for t, e in chunks])
+        vectors = passages([passage_text(t, e, h, heading) for t, e, h in chunks])
         seconds = time.monotonic() - started
-        normed = [_norm(t) for t, _ in chunks]
+        normed = [_norm(t) for t, _, _ in chunks]
         asked = queries([r["question"] for r in rows])
         ranks = [
             first_hit(np.argsort(-(vectors @ q)), normed, _extract_hint_norms(r))
@@ -128,8 +181,9 @@ def run(library: Path, model: str, goldens: list[str], models: Path, device: str
             "passage_seconds": round(seconds, 1),
             "ranks": ranks,
         }
+        arm = model + ("+heading" if heading else "")
         print(
-            f"{model:9} {name:18} HR@5={found['hr5']:.3f} MRR@5={found['mrr5']:.3f} "
+            f"{arm:9} {name:18} HR@5={found['hr5']:.3f} MRR@5={found['mrr5']:.3f} "
             f"R@20={found['recall20']:.3f} R@50={found['recall50']:.3f} "
             f"({len(chunks)} chunks embedded in {seconds:.1f}s)"
         )
@@ -145,10 +199,13 @@ def main() -> None:
         "--models-dir", type=Path, help="where the models are (default: the library's models/)"
     )
     parser.add_argument("--device", choices=["auto", "cpu", "mps"], default="cpu")
+    parser.add_argument(
+        "--heading", action="store_true", help="embed each chunk with its context_header first"
+    )
     parser.add_argument("--out", type=Path, help="write the report, ranks included, as JSON")
     args = parser.parse_args()
     models = args.models_dir or args.library / "models"
-    report = run(args.library, args.model, args.goldens, models, args.device)
+    report = run(args.library, args.model, args.goldens, models, args.device, args.heading)
     if args.out:
         args.out.write_text(json.dumps(report, indent=1))
 
