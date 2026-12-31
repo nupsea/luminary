@@ -246,8 +246,10 @@ if (!routed) {
 }
 
 // -- 5. setSearchParams(replace, state) preserves state ----------------------
-// The library strips ?doc/?section_id/?page after opening a document. The state
-// must ride through that replace, or the back affordance dies on deep links.
+// The library consumes ?section_id/?page after opening a document and mirrors the
+// open document into ?doc= (Learning.tsx, "Mirror the open document into the URL"),
+// both with replace. The state must ride through that replace, or the back
+// affordance dies on deep links.
 await page.goto(`${APP}/`, { waitUntil: "networkidle" })
 await settle(1800)
 const progressCard = await page.evaluate(() => {
@@ -264,7 +266,11 @@ if (!progressCard) {
   await settle(1800)
   const cleaned = here()
   const label = await backLabel()
-  check("?doc= is stripped by setSearchParams(replace: true)", cleaned.startsWith("/library") && !cleaned.includes("doc="), `clicked "${progressCard}" → ${cleaned}`)
+  check(
+    "the opened document is mirrored into ?doc= and nothing else is left",
+    cleaned.startsWith("/library?doc=") && !/[?&](section_id|page)=/.test(cleaned),
+    `clicked "${progressCard}" → ${cleaned}`,
+  )
   check("location.state.from survives the param cleanup", label === "Back to Home", `label="${label}"`)
   await shot("param-cleanup")
   await page.goBack()

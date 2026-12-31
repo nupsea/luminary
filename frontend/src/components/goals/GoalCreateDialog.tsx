@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Button } from "@/components/ui/button"
+import { humanizeTitle } from "@/lib/humanizeTitle"
 import { Input, Select, Textarea } from "@/components/ui/input"
 import { Notice } from "@/components/ui/notice"
 import { GoalField as Field } from "./GoalField"
@@ -225,7 +226,7 @@ export function GoalCreateDialog({ open, onOpenChange }: Props) {
             <Select value={documentId} onChange={(e) => setDocumentId(e.target.value)}>
               <option value="">None</option>
               {(docsQuery.data ?? []).map((d) => (
-                <option key={d.id} value={d.id}>{d.title}</option>
+                <option key={d.id} value={d.id}>{humanizeTitle(d.title)}</option>
               ))}
             </Select>
           </Field>

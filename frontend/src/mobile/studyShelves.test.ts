@@ -19,6 +19,7 @@ const shelf = (kind: Shelf["kind"], id: string, due = 1, fresh = 0): Shelf => ({
   due,
   new: fresh,
   mature: 0,
+  held: 0,
 })
 
 const NONE = { hidden: [], studied: {} }

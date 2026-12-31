@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { ArrowLeft, BookOpen, CheckCircle2, Clock, StickyNote, Target, Sparkles, Loader2 } from "lucide-react"
 import { useBackNavigation } from "@/hooks/useBackNavigation"
+import { humanizeTitle } from "@/lib/humanizeTitle"
 import { Badge, type BadgeVariant } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui/empty-state"
@@ -144,7 +145,7 @@ function KnowledgeGapScanner({ docs }: { docs: DocListItem[] }) {
             <span className="lum-eyebrow">Document</span>
             <Select value={selectedDoc} onChange={(e) => setSelectedDoc(e.target.value)}>
               <option value="">Select a document</option>
-              {docs.map(d => <option key={d.id} value={d.id}>{d.title}</option>)}
+              {docs.map(d => <option key={d.id} value={d.id}>{humanizeTitle(d.title)}</option>)}
             </Select>
           </label>
 

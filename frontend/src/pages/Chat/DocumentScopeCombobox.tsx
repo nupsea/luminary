@@ -4,6 +4,7 @@ import { BookOpen, ChevronDown, Globe, X } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 
 import { IconButton } from "@/components/ui/button"
+import { humanizeTitle } from "@/lib/humanizeTitle"
 import { Skeleton } from "@/components/ui/skeleton"
 import { buildScopeComboboxLabel } from "@/lib/chatSettingsUtils"
 
@@ -107,7 +108,7 @@ export function DocumentScopeCombobox({ docList, selectedDocId, onSelect }: Docu
                   onClick={() => { onSelect(doc.id); setOpen(false) }}
                   className={`block w-full truncate px-3 py-1.5 text-left text-ui transition-colors hover:bg-hover ${doc.id === selectedDocId ? "bg-hover font-medium text-ink-1" : "text-ink-1"}`}
                 >
-                  {doc.title}
+                  {humanizeTitle(doc.title)}
                 </button>
               ))
             )}

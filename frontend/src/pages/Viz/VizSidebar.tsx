@@ -17,6 +17,7 @@ import type Graph from "graphology"
 import { AlertTriangle, BookOpen, Eye, FileText, Filter, Library, Network, Search, StickyNote, X } from "lucide-react"
 
 import { Button, IconButton } from "@/components/ui/button"
+import { humanizeTitle } from "@/lib/humanizeTitle"
 import { Input } from "@/components/ui/input"
 import type { ALL_ENTITY_TYPES } from "@/lib/vizUtils"
 import { NOTE_NODE_COLOR } from "@/lib/noteGraphUtils"
@@ -195,10 +196,10 @@ export function VizSidebar(props: VizSidebarProps) {
               onClick={() => onDocSelect(doc.id)}
               aria-current={selectedDocId === doc.id ? "true" : undefined}
               className={cn(ROW, selectedDocId === doc.id ? ROW_ON : ROW_OFF)}
-              title={doc.title}
+              title={humanizeTitle(doc.title)}
             >
               <FileText size={12} aria-hidden className="shrink-0" />
-              <span className="truncate">{doc.title}</span>
+              <span className="truncate">{humanizeTitle(doc.title)}</span>
             </button>
           ))}
 

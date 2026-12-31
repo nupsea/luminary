@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button, IconButton } from "@/components/ui/button"
 import { Notice } from "@/components/ui/notice"
 import { parseClozeSegments } from "@/lib/clozeUtils"
+import { humanizeTitle } from "@/lib/humanizeTitle"
 
 import { useBack } from "./back"
 import type { CachedCard, CardRating } from "./cache"
@@ -92,7 +93,7 @@ export function StudyHome({
           <ul className="flex flex-col">
             {hidden.map((shelf) => (
               <li key={shelfKey(shelf)} className="flex items-center gap-2 py-1">
-                <span className="min-w-0 flex-1 truncate">{shelf.name}</span>
+                <span className="min-w-0 flex-1 truncate">{humanizeTitle(shelf.name)}</span>
                 <Button size="sm" onClick={() => onHide(shelf, false)}>
                   Show
                 </Button>
@@ -139,13 +140,13 @@ function ShelfList({
               onClick={() => onOpen(shelf)}
               className="h-auto min-h-14 min-w-0 flex-1 flex-col items-start justify-center gap-0.5 whitespace-normal rounded-none px-0 py-2 text-left"
             >
-              <span className="w-full truncate text-body font-semibold text-ink-1">{shelf.name}</span>
+              <span className="w-full truncate text-body font-semibold text-ink-1">{humanizeTitle(shelf.name)}</span>
               <span className="text-caption font-normal text-ink-3">
                 {KIND[shelf.kind]} · {counts(now)}
                 {!now.saved && !synced ? " · not on this phone yet" : ""}
               </span>
             </Button>
-            <IconButton label={`Hide ${shelf.name} on this phone`} {...TOUCH} onClick={() => onHide(shelf, true)}>
+            <IconButton label={`Hide ${humanizeTitle(shelf.name)} on this phone`} {...TOUCH} onClick={() => onHide(shelf, true)}>
               <EyeOff />
             </IconButton>
             {said && (

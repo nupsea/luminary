@@ -7,6 +7,7 @@ import { KIND_ICONS, KIND_LABELS } from "@/components/library/utils"
 import { Button, IconButton } from "@/components/ui/button"
 import { Chip } from "@/components/ui/chip"
 import { Notice } from "@/components/ui/notice"
+import { humanizeTitle } from "@/lib/humanizeTitle"
 import { cn } from "@/lib/utils"
 
 import { useBack } from "./back"
@@ -304,7 +305,7 @@ function DocumentTile({
   // A 44pt target; over a cover, the circle drawn inside it is smaller.
   const starButton = (
     <IconButton
-      label={favorite ? `Remove ${doc.title} from favorites` : `Add ${doc.title} to favorites`}
+      label={favorite ? `Remove ${humanizeTitle(doc.title)} from favorites` : `Add ${humanizeTitle(doc.title)} to favorites`}
       aria-pressed={favorite}
       {...TOUCH}
       onClick={onStar}
@@ -327,7 +328,7 @@ function DocumentTile({
         >
           <Cover doc={doc} kind={kind} url={cover} className="w-12 shrink-0" small />
           <span className="flex min-w-0 flex-col gap-0.5">
-            <span className="line-clamp-2 break-words text-body font-semibold text-ink-1">{doc.title}</span>
+            <span className="line-clamp-2 break-words text-body font-semibold text-ink-1">{humanizeTitle(doc.title)}</span>
             <span className="text-caption text-ink-3">
               {line}
               {status && ` · ${status}`}
@@ -349,7 +350,7 @@ function DocumentTile({
       >
         <Cover doc={doc} kind={kind} url={cover} small={size === "row"} />
         <span className={cn("line-clamp-2 break-words font-semibold text-ink-1", size === "row" ? "text-caption" : "text-ui")}>
-          {doc.title}
+          {humanizeTitle(doc.title)}
         </span>
         {size === "grid" && (
           <span className="truncate text-caption font-normal text-ink-3">{status ?? line}</span>
@@ -392,7 +393,7 @@ function Cover({
         <span className="absolute inset-0 flex flex-col justify-between p-2">
           <span className={cn("block h-1 w-6 rounded-full", tone.fill)} />
           {!small && (
-            <span className="line-clamp-4 text-caption font-semibold leading-snug text-ink-1">{doc.title}</span>
+            <span className="line-clamp-4 text-caption font-semibold leading-snug text-ink-1">{humanizeTitle(doc.title)}</span>
           )}
           <span className="text-eyebrow font-semibold uppercase text-ink-3">{doc.format}</span>
           <Icon aria-hidden className={cn("absolute -bottom-2 -right-2 size-14 opacity-15", tone.text)} />

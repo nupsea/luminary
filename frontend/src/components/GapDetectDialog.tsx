@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/dialog"
 
 import { ApiError, apiGet, apiPost } from "@/lib/apiClient"
+import { humanizeTitle } from "@/lib/humanizeTitle"
 import type { components } from "@/types/api"
 import { LOCAL_MODEL_DOWN } from "@/lib/engineModes"
 
@@ -269,7 +270,7 @@ export function GapDetectDialog({ open, onClose }: GapDetectDialogProps) {
                   >
                     <option value="">-- Select a book --</option>
                     {documents.map((d) => (
-                      <option key={d.id} value={d.id}>{d.title}</option>
+                      <option key={d.id} value={d.id}>{humanizeTitle(d.title)}</option>
                     ))}
                   </select>
                 </div>

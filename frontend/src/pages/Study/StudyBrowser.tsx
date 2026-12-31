@@ -16,6 +16,7 @@ import {
 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { humanizeTitle } from "@/lib/humanizeTitle"
 import { cn } from "@/lib/utils"
 
 import type { DocListItem } from "./types"
@@ -186,7 +187,7 @@ export function StudyBrowser({
               filteredDocs.map((d) => (
                 <MenuRow key={d.id} onClick={() => choose(() => onSelectDoc(d.id))} selected={d.id === activeDocId}>
                   <BookOpen className="text-ink-2" />
-                  <span className="truncate">{d.title}</span>
+                  <span className="truncate">{humanizeTitle(d.title)}</span>
                 </MenuRow>
               ))
             )}

@@ -30,6 +30,7 @@ const shelf = (fields: Partial<Shelf>): Shelf => ({
   due: 3,
   new: 2,
   mature: 0,
+  held: 0,
   ...fields,
 })
 
@@ -122,7 +123,8 @@ describe("phone Study (#458)", () => {
     const html = home({ hidden: [shelf({ name: "test-upload-7" })] })
     expect(html).toContain("Every shelf with cards is hidden.")
     expect(html).toContain("1 shelf hidden on this phone")
-    expect(html).toContain("test-upload-7")
+    // Named as the rest of the app names it, not by its file name.
+    expect(html).toContain("Test Upload 7")
     expect(html).toContain(">Show<")
   })
 

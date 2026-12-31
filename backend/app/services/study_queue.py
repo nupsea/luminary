@@ -124,6 +124,7 @@ def _shelf(shelf_id: str, kind: str, name: str, counts: ShelfCounts) -> ShelfIte
         due=counts.due,
         new=counts.new,
         mature=counts.mature,
+        held=counts.held,
     )
 
 

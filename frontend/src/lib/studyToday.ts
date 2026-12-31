@@ -44,6 +44,12 @@ export function finishLine(done: number, remaining: number): { total: number; pc
   return { total, pct: total === 0 ? 0 : Math.round((100 * done) / total) }
 }
 
+/** Chapter cards wait, neither due nor new, until their chapter is practised ("held"). */
+export function heldText(held: number): string {
+  // Short enough for a phone-width row without truncating.
+  return held === 1 ? "1 card waits for its chapter" : `${held} cards wait for their chapters`
+}
+
 export function maturePct(cards: number, mature: number): number {
   return cards === 0 ? 0 : Math.round((100 * mature) / cards)
 }

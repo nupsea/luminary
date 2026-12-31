@@ -537,7 +537,7 @@ export function DocumentCard({
           )}
           {onDelete && !selectMode && (
             <IconButton
-              label={`Delete ${doc.title}`}
+              label={`Delete ${humanizeTitle(doc.title)}`}
               onClick={(e) => {
                 e.stopPropagation()
                 setConfirmDelete(true)
@@ -751,7 +751,7 @@ export function DocumentCard({
           onClick={(e) => e.stopPropagation()}
         >
           <p className="text-xs text-foreground mb-2">
-            Delete <span className="font-semibold">{doc.title}</span>?
+            Delete <span className="font-semibold">{humanizeTitle(doc.title)}</span>?
             {isProcessing
               ? " The in-flight ingestion will be cancelled."
               : " This cannot be undone. Your notes on it are kept in Notes."}

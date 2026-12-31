@@ -6,6 +6,7 @@ import { Button, IconButton } from "@/components/ui/button"
 import { Notice } from "@/components/ui/notice"
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { detailFromError } from "@/lib/apiClient"
+import { humanizeTitle } from "@/lib/humanizeTitle"
 
 import { useBack } from "./back"
 import type { CachedContent, CachedDocument, ReadingCache, SectionText } from "./cache"
@@ -309,7 +310,7 @@ function Reader({
           <IconButton label="Back to the library" {...TOUCH} onClick={onBack}>
             <ArrowLeft />
           </IconButton>
-          <h2 className="min-w-0 flex-1 truncate text-body font-semibold text-ink-1">{doc.title}</h2>
+          <h2 className="min-w-0 flex-1 truncate text-body font-semibold text-ink-1">{humanizeTitle(doc.title)}</h2>
           <IconButton
             label="Text size and page"
             {...TOUCH}

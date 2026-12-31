@@ -23,6 +23,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react"
 import { redrawImages } from "@/components/notes/liveMarkdown"
 import { Button, IconButton } from "@/components/ui/button"
 import { Notice } from "@/components/ui/notice"
+import { humanizeTitle } from "@/lib/humanizeTitle"
 import { cn } from "@/lib/utils"
 
 import { useBack } from "./back"
@@ -243,10 +244,10 @@ export function NoteEditor({
           {doc &&
             (onOpenDocument ? (
               <Button variant="ghost" size="sm" className="self-start px-0 text-ink-2" onClick={onOpenDocument}>
-                In {doc.title}
+                In {humanizeTitle(doc.title)}
               </Button>
             ) : (
-              <p className="text-caption text-ink-3">In {doc.title}</p>
+              <p className="text-caption text-ink-3">In {humanizeTitle(doc.title)}</p>
             ))}
         </div>
       )}
