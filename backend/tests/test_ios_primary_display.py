@@ -7,15 +7,22 @@ names the display marked exactly "(primary)"; "(primary-1)" is the second screen
 """
 
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "mobile" / "primary_display.sh"
 
-pytestmark = pytest.mark.skipif(
-    not SCRIPT.exists(), reason=f"{SCRIPT} not in this build context (backend-only CI image)"
-)
+pytestmark = [
+    pytest.mark.skipif(
+        not SCRIPT.exists(), reason=f"{SCRIPT} not in this build context (backend-only CI image)"
+    ),
+    # The script runs only in the iOS job, on a macOS runner. On the Windows runner `bash`
+    # exited non-zero with no output on a Windows path (2026-12-31), so there it would
+    # test the runner's bash, not the script. Linux and macOS run it.
+    pytest.mark.skipif(sys.platform == "win32", reason="runs only on the macOS iOS runner"),
+]
 
 # Verbatim from the failed run (52904872656), indentation included.
 TWO_DISPLAYS = """Detected file type from extension: PNG
