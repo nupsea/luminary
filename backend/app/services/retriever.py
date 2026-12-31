@@ -300,7 +300,12 @@ class HybridRetriever:
         k: int,
         exclude: Collection[str] = (),
     ) -> list[ScoredChunk]:
-        """Run one FTS5 MATCH and hydrate ScoredChunks (BM25 order preserved)."""
+        """Run one FTS5 MATCH and hydrate ScoredChunks (BM25 order preserved).
+
+        BM25 is lower-is-better and every ScoredChunk score is higher-is-better, so the
+        score is negated here, once. Raw, a keyword-only search sorted by `_expand_context`
+        came out worst first.
+        """
         repo = RetrievalRepo(session)
         fts_rows = await repo.fts_chunks(fts_query, document_ids, k, exclude)
         if not fts_rows:
@@ -313,7 +318,7 @@ class HybridRetriever:
                 text=row.text,
                 section_heading="",
                 page=0,
-                score=float(row.score),
+                score=-float(row.score),
                 source="keyword",
                 chunk_index=meta_map.get(row.chunk_id, (None, 0))[1],
                 speaker=meta_map.get(row.chunk_id, (None, 0))[0],
