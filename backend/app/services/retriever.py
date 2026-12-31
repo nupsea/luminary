@@ -10,6 +10,7 @@ from app.exceptions import ModelNotDownloaded
 from app.repos.retrieval_repo import RetrievalRepo
 from app.services import embedder as _embedder_module  # indirect: get_embedding_service is patched
 from app.services import query_spellcorrect as _spellcorrect_module
+from app.services import rerank_choice as _rerank_choice
 from app.services import (
     vector_store as _vector_store_module,  # indirect: get_lancedb_service is patched
 )
@@ -35,12 +36,15 @@ RRF_K = 60
 _RERANK_DEPTH_MAX = 200
 
 
-# Logit 0 is the cross-encoder's own relevance boundary. Bracketed on the dev
-# library: "5-string vs 6-string bass guitar?" library-wide scored -0.41 and must
-# read low; the lowest answerable question whose best passage held the answer
-# scored +0.5 (I-73). Ask reads confidence by it; a suggested question is offered
-# only above it (#66).
-RELEVANT_RERANK_LOGIT = 0.0
+def relevant_rerank_logit() -> float:
+    """The logit at which a passage reads as relevant, for the model that scored it (I-73).
+
+    Ask reads confidence by it; a suggested question is offered only above it (#66).
+    The thresholds and the cases that bracket them are in `rerank_choice.RELEVANT_LOGIT`.
+    The reranker that last loaded is the one whose logits a caller holds, and asking
+    it reads no disk.
+    """
+    return _rerank_choice.relevant_logit(_get_reranker().repo_id)
 
 
 def _parse_iso_date(s: str) -> date | None:

@@ -47,10 +47,12 @@ from app.model_registry import (
 )
 from app.paths import engine_source_path
 from app.services import (
+    encoder_install,
     managed_tools,
     model_prefetch,
     network_errors,
     python_extras,
+    rerank_choice,
     storage_errors,
 )
 from app.services.component_download import install_archive_subset
@@ -251,7 +253,7 @@ def _encoder_components() -> tuple[Component, ...]:
     """The encoder models setup no longer fetches on its own (`ModelSpec.on_request`)."""
     out = []
     for key, (label, description, enables) in _ENCODERS.items():
-        spec = model_prefetch.spec_for(key)
+        spec = rerank_choice.component_spec(key) or model_prefetch.spec_for(key)
         if spec is None or not spec.on_request:
             continue
         if key == "ner" and not get_settings().GLINER_ENABLED:
@@ -290,6 +292,8 @@ def get_component(component_id: str) -> Component | None:
         return _component_for_registry_model(component_id[len(_MODEL_ID_PREFIX) :])
     if component_id.startswith(_DICTATION_ID_PREFIX):
         return _dictation_component(component_id[len(_DICTATION_ID_PREFIX) :])
+    if (choice := rerank_choice.from_component_id(component_id)) is not None:
+        return Component(**rerank_choice.component_fields(choice))
     return None
 
 
@@ -480,7 +484,7 @@ def _installed_locally(comp) -> bool:
     if comp.kind == "engine_runner":
         return (engine_lib_dir() / comp.ref).is_dir()
     if comp.kind == "hf_model":
-        spec = model_prefetch.spec_for(comp.id)
+        spec = encoder_install.encoder_spec(comp.id)
         return spec is not None and model_prefetch.is_cached(spec)
     return resolve_tool(comp.ref) is not None
 
@@ -538,6 +542,8 @@ async def component_status() -> list[dict]:
             extra["choices"] = chat_model_choices(installed_models, host.ram_gb)
         if comp.id == "transcription":
             extra["dictation_choices"] = await asyncio.to_thread(_dictation_choices, comp)
+        if comp.id == rerank_choice.COMPONENT_ID:
+            extra["rerank_choices"] = await asyncio.to_thread(rerank_choice.choices)
 
         out.append(
             {
@@ -862,32 +868,6 @@ async def remove_ollama_model(model: str) -> None:
         resp.raise_for_status()
 
 
-async def install_encoder_model(comp: Component) -> AsyncIterator[dict]:
-    """Download an encoder into the cache its loader reads (I-57), reporting bytes."""
-    spec = model_prefetch.spec_for(comp.id)
-    if spec is None:
-        yield {"state": "failed", "detail": f"unknown model: {comp.id}"}
-        return
-    if not await asyncio.to_thread(model_prefetch.hub_reachable):
-        detail = network_errors.unreachable("No internet connection. Connect, then try again.")
-        yield {"state": "failed", "detail": detail}
-        return
-
-    task = asyncio.ensure_future(asyncio.to_thread(model_prefetch.prefetch, [spec]))
-    while not task.done():
-        await asyncio.wait({task}, timeout=1.0)
-        yield {
-            "state": "downloading",
-            "detail": spec.repo_id,
-            "completed_bytes": min(model_prefetch.downloaded_bytes(spec), spec.size_bytes),
-            "total_bytes": spec.size_bytes,
-        }
-    if error := task.result().get(spec.key):
-        yield {"state": "failed", "detail": network_errors.explain(error) or error[:300]}
-        return
-    yield {"state": "ready", "detail": spec.repo_id}
-
-
 async def install_dictation_model(comp: Component) -> AsyncIterator[dict]:
     """Install Speech to text if needed, download this model's weights, then dictate with it.
 
@@ -992,7 +972,7 @@ async def install_component(component_id: str) -> AsyncIterator[dict]:
         return
 
     if comp.kind == "hf_model":
-        async for event in install_encoder_model(comp):
+        async for event in encoder_install.install(comp.id):
             yield event
         return
 
@@ -1029,12 +1009,7 @@ async def remove_component(component_id: str) -> None:
         await remove_ollama_model(comp.ref)
         return
     if comp.kind == "hf_model":
-        spec = model_prefetch.spec_for(comp.id)
-        if spec is not None:
-            # This repo's own entry only: the directory can hold a sibling model and
-            # the tokenizer base it shares.
-            repo_dir = model_prefetch.cache_dir(spec) / f"models--{spec.repo_id.replace('/', '--')}"
-            await asyncio.to_thread(shutil.rmtree, repo_dir, True)
+        await encoder_install.remove(comp.id)
         return
     if comp.kind == "whisper_model":
         await _remove_dictation_model(comp.ref)

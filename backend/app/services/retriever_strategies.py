@@ -14,7 +14,7 @@ from app.database import get_session_factory
 from app.repos.document_repo import DocumentRepo
 from app.repos.retrieval_repo import RetrievalRepo
 from app.services import llm as _llm_module  # indirect: get_llm_service is patched
-from app.services import model_prefetch
+from app.services import model_prefetch, rerank_choice
 from app.services.fts_query import (  # noqa: F401  re-exported for retriever.py
     sanitize_fts_query as _sanitize_fts_query,
 )
@@ -218,21 +218,32 @@ async def _expand_context(
 
 
 class _CrossEncoderReranker:
-    """Lazy singleton wrapping the sentence-transformers CrossEncoder (RERANK_MODEL).
+    """Lazy singleton wrapping the sentence-transformers CrossEncoder.
 
     Direct query/chunk scoring complements RRF: when question phrasing diverges
     from answer phrasing, a cross-encoder still surfaces the chunk holding the
     answer. Runs on CPU (I-16). Any load failure fails soft to the RRF order, so
     a missing model never breaks /search.
+
+    Which model is `rerank_choice.active_spec()`, read on every load: a learner's
+    switch takes effect on the next search, and the previous model is released
+    rather than held beside the new one.
     """
 
     def __init__(self) -> None:
         self._model: Any = None
+        self._repo_id: str | None = None
 
-    def _load(self) -> None:
-        if self._model is not None:
-            return
-        spec = model_prefetch.spec_for("reranker")
+    @property
+    def repo_id(self) -> str | None:
+        """The model loaded now, whose logits searches carry; None before the first."""
+        return self._repo_id
+
+    def _load(self) -> Any:
+        spec = rerank_choice.active_spec()
+        model = self._model
+        if model is not None and self._repo_id == spec.repo_id:
+            return model
         cache_dir = model_prefetch.cache_dir(spec)
         # Cache-only: setup downloads it (model_prefetch). A download from here
         # would run on the search path, once per query while offline.
@@ -240,24 +251,33 @@ class _CrossEncoderReranker:
         # The lock must span the construction itself, not just the None check --
         # see app/services/model_loading.py.
         with MODEL_LOAD_LOCK:
-            if self._model is not None:
-                return
+            if self._model is not None and self._repo_id == spec.repo_id:
+                return self._model
+            import torch  # noqa: PLC0415
             from sentence_transformers import CrossEncoder  # noqa: PLC0415
 
+            self._model = None  # release the old model before the new one loads
             self._model = CrossEncoder(
                 spec.repo_id,
                 cache_folder=str(cache_dir),
                 device="cpu",
                 local_files_only=True,
+                # Raw logits from every model, which RELEVANT_LOGIT is read
+                # against (I-73). MiniLM's config already asks for Identity; a model
+                # whose config names none, as bge-reranker-v2-m3's does not, gets a
+                # Sigmoid, and every score in (0, 1) clears a threshold of 0.
+                activation_fn=torch.nn.Identity(),
             )
+            self._repo_id = spec.repo_id
             logger.info("Loaded cross-encoder reranker %s", spec.repo_id)
+            return self._model
 
     def score(self, query: str, texts: list[str]) -> list[float]:
-        self._load()
+        model = self._load()
         if not texts:
             return []
         pairs = [(query, t) for t in texts]
-        raw = self._model.predict(pairs, batch_size=32, show_progress_bar=False)
+        raw = model.predict(pairs, batch_size=32, show_progress_bar=False)
         return [float(s) for s in raw]
 
 

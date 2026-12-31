@@ -67,6 +67,18 @@ export interface Component {
   choices?: ChatModelChoice[]
   /** Speech to text only: the Whisper models dictation can use. */
   dictation_choices?: DictationModelChoice[]
+  /** Answer ranking only: the rerankers search can use. */
+  rerank_choices?: RerankModelChoice[]
+}
+
+export interface RerankModelChoice {
+  model: "standard" | "accurate"
+  repo_id: string
+  size_bytes: number
+  trade_off: string
+  recommended: boolean
+  selected: boolean
+  installed: boolean
 }
 
 export interface DictationModelChoice {

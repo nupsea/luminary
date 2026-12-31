@@ -23,7 +23,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from app.config import get_settings
-from app.services import settings_service
+from app.services import rerank_choice, settings_service
 from app.services.embedder import MODEL_NAME as EMBEDDING_MODEL
 from app.services.model_router import resolve
 
@@ -155,7 +155,8 @@ def routing_report() -> RoutingReport:
         _fixed(
             "retrieval",
             "Finding the passage",
-            settings.RERANK_MODEL,
+            # The reranker in use, which a learner may have switched from RERANK_MODEL.
+            rerank_choice.active_spec().repo_id,
             "Search runs against the local index; the cross-encoder re-scores what it returns.",
         ),
         _fixed(

@@ -16,7 +16,7 @@ from app.services.llm import LLMUnavailableError, get_llm_service
 from app.services.llm_admission import YieldedToInteractive, run_yielding_to_interactive
 from app.services.prompt_spec import NO_FENCES, PromptSpec, render_for
 from app.services.qa import _excerpt_is_grounded, _normalize_for_match
-from app.services.retriever import RELEVANT_RERANK_LOGIT, get_retriever
+from app.services.retriever import get_retriever, relevant_rerank_logit
 from app.services.settings_service import get_rerank_enabled
 from app.types import ScoredChunk
 
@@ -140,7 +140,7 @@ def _unanswerable(candidate: dict, chunks: list[ScoredChunk]) -> str | None:
     if not any(_excerpt_is_grounded(evidence, _normalize_for_match(c.text)) for c in chunks):
         return "retrieval does not reach its evidence"
     logits = [c.rerank_score for c in chunks if c.rerank_score is not None]
-    if logits and max(logits) < RELEVANT_RERANK_LOGIT:
+    if logits and max(logits) < relevant_rerank_logit():
         return f"nothing retrieved is relevant (best logit {max(logits):.2f})"
     return None
 

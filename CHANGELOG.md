@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **An accurate answer-ranking model, as a choice.** Settings > Answer ranking offers bge-reranker-v2-m3 beside the default MiniLM-L-12. On the eval books it puts the answering passage in the top five more often (HR@5 Alice 0.775 to 0.825, French Alice 0.625 to 0.850, The Time Machine 0.625 to 0.750, The Odyssey 0.575 to 0.625), and each search waits about 4 s for it instead of 0.4 s, so the default stays. It is a 2.2 GB download, used only once it is on disk (#446).
+
 ### Changed
 - **The iPhone build uses Xcode 27 and the iOS 27 SDK**, on GitHub's `xcode-27` runner. From April 2027 App Store Connect refuses an upload built with an older SDK; the app already targets iOS 15. The Intel runner stays as a choice when the Apple-silicon pool is short, with Xcode 26 (#666).
 - **`make luminary` and `scripts/dev-logs.sh` start Phoenix beside the backend**, with its log lines marked `[PHOENIX]`. A backend with `PHOENIX_ENABLED=true` and no Phoenix running logs once that spans are dropped and how to start it. Traces stay in `<data dir>/phoenix`; Phoenix 23 upgrades a 13.3 trace store in place on first start. `PHOENIX_GRPC_PORT` is now read by `scripts/phoenix.sh` from the environment, not from the backend's settings.
