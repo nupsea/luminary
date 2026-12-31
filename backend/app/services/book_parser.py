@@ -5,7 +5,7 @@ Chapter-aware parsing for book-format documents (TXT, PDF, DOCX, MD).
 
 Supports hierarchical section detection (e.g. Parts -> Chapters).
 Discovers patterns across a corpus of diverse books:
-  P1  CHAPTER N. [optional subtitle on next line]
+  P1  CHAPTER / CHAPITRE / CAPÍTULO / KAPITEL N. [optional subtitle on next line]
   P2  Roman numeral alone  +  subtitle on next line
   P3  I. STORY TITLE on one line (Sherlock style)
   P4  Centred roman numeral (leading whitespace ≥4)
@@ -64,14 +64,32 @@ _WORDS_N = (
     r"FOURTEEN|FIFTEEN|SIXTEEN|SEVENTEEN|EIGHTEEN|NINETEEN|TWENTY)"
 )
 
+# Chapter nouns that take the same "NOUN NUMBER" line as English CHAPTER. Longer
+# forms come before CHAP so CHAPITRE is not consumed as CHAP + leftover letters.
+_CHAPTER_NOUN = r"(?:CHAPTER|CHAPITRE|CAP[IÍ]TULO|KAPITEL|CAPITOLO|HOOFDSTUK|ROZDZIAŁ|CHAP\.?)"
+
+# French chapter ordinals, including unaccented Gutenberg spellings. PREMIER is
+# not an English number word, so "CHAPITRE PREMIER." would otherwise be missed.
+_FR_ORDINALS = (
+    r"(?:PREMIÈRE|PREMIERE|PREMIER|SECONDE|SECOND|DEUXIÈME|DEUXIEME|"
+    r"TROISIÈME|TROISIEME|QUATRIÈME|QUATRIEME|CINQUIÈME|CINQUIEME|"
+    r"SIXIÈME|SIXIEME|SEPTIÈME|SEPTIEME|HUITIÈME|HUITIEME|NEUVIÈME|NEUVIEME|"
+    r"DIXIÈME|DIXIEME|ONZIÈME|ONZIEME|DOUZIÈME|DOUZIEME|TREIZIÈME|TREIZIEME|"
+    r"QUATORZIÈME|QUATORZIEME|QUINZIÈME|QUINZIEME|SEIZIÈME|SEIZIEME|"
+    r"DIX-SEPTIÈME|DIX-SEPTIEME|DIX-HUITIÈME|DIX-HUITIEME|"
+    r"DIX-NEUVIÈME|DIX-NEUVIEME|VINGTIÈME|VINGTIEME)"
+)
+
+_CHAPTER_NUM = rf"(?:{_ROMAN}|\d+|{_WORDS_N}|{_FR_ORDINALS})"
+
 # Pattern families (compiled) with default hierarchy levels.
 # level=1 is the highest (Story/Part), level=2 is sub-chapter.
 _PATTERNS: list[tuple[str, re.Pattern[str], int]] = [
-    # P1: CHAPTER N. [dot optional] – most explicit
+    # P1: CHAPTER N. [dot optional] – most explicit; same line shape in other languages
     (
         "P1",
         re.compile(
-            rf"^[ \t]*(?:CHAPTER|CHAP\.?)\s+({_ROMAN}|\d+|{_WORDS_N})[\.:]?\s*$",
+            rf"^[ \t]*{_CHAPTER_NOUN}\s+({_CHAPTER_NUM})[\.:]?\s*$",
             re.MULTILINE | re.IGNORECASE,
         ),
         1,
@@ -314,8 +332,8 @@ def _clean_heading(heading: str) -> str:
 
 
 _RE_BASE_HEADING = re.compile(
-    r"((?:chapter|chap\.?|part|book|section|volume"
-    r"|adventure)\s+(?:\w+))",
+    r"((?:chapter|chapitre|cap[ií]tulo|kapitel|capitolo|hoofdstuk|rozdział|"
+    r"chap\.?|part|book|section|volume|adventure)\s+(?:[\w-]+))",
     re.IGNORECASE,
 )
 

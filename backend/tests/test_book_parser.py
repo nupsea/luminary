@@ -99,6 +99,63 @@ class TestP1AliceChapters:
             )
 
 
+class TestP1FrenchChapters:
+    def test_alice_fr_detects_twelve_chapitre_headings(self):
+        path = _book("alice_fr.txt")
+        result = bp.parse(path, "txt")
+        assert result is not None, "BookParser returned None for French Alice"
+        headings = [s.heading for s in result.sections if s.heading]
+        chapitre = [h for h in headings if h.upper().startswith("CHAPITRE")]
+        assert len(chapitre) == 12, f"Expected 12 CHAPITRE headings, got {chapitre}"
+        assert any("PREMIER" in h.upper() for h in chapitre)
+        assert any(h.upper().startswith("CHAPITRE XII") for h in chapitre)
+
+    def test_french_ordinal_and_roman_headings_split_a_synthetic_book(self, tmp_path):
+        sample = textwrap.dedent("""\
+            CHAPITRE PREMIER.
+
+            Alice commençait à s'ennuyer de rester là à ne rien faire, et le
+            livre de sa sœur n'avait ni images ni dialogues pour la retenir.
+
+            CHAPITRE II.
+
+            Le second chapitre commence ici avec assez de prose française pour
+            former un corps de chapitre lisible et distinct du premier.
+
+            CHAPITRE III.
+
+            Le troisième chapitre continue avec encore plus de phrases pour que
+            le parseur ne fusionne pas les sections faute de contenu.
+        """)
+        f = tmp_path / "french_chapters.txt"
+        f.write_text(sample)
+        result = bp.parse(f, "txt")
+        assert result is not None
+        assert [s.heading.split(" — ")[0] for s in result.sections] == [
+            "CHAPITRE PREMIER",
+            "CHAPITRE II",
+            "CHAPITRE III",
+        ]
+
+    def test_english_chapter_headings_still_split(self, tmp_path):
+        sample = textwrap.dedent("""\
+            CHAPTER I.
+
+            The first English chapter has enough prose to stand as a section
+            body on its own, without borrowing the next heading.
+
+            CHAPTER II.
+
+            The second English chapter continues with a separate paragraph so
+            the two headings remain two sections after the French nouns landed.
+        """)
+        f = tmp_path / "english_chapters.txt"
+        f.write_text(sample)
+        result = bp.parse(f, "txt")
+        assert result is not None
+        assert [s.heading for s in result.sections] == ["CHAPTER I", "CHAPTER II"]
+
+
 # Pattern P2 — Roman numeral + subtitle on next line (Time Machine)
 
 
