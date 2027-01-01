@@ -15,6 +15,7 @@ from collections import deque
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
+from enum import StrEnum
 
 from app.exceptions import Forbidden, InvalidInput, TooManyRequests
 from app.library import current_library
@@ -134,22 +135,36 @@ async def pair(repo: DeviceRepo, code: str, name: str, client: str) -> tuple[Dev
     return device, token
 
 
-async def resolve_token(repo: DeviceRepo, token: str) -> Principal | None:
-    """The principal a bearer token stands for, or None if it is unknown or revoked."""
-    return await _admit(repo, await repo.by_token_hash(hash_secret(token)))
+class TokenRefusal(StrEnum):
+    """Why a bearer token admits nothing. A phone deletes its copy of the library only for
+    `REVOKED`: an unknown token is also what another Luminary, or this one after its library
+    was replaced, answers a phone that is still paired with the right one."""
+
+    REVOKED = "device_revoked"
+    UNKNOWN = "device_unknown"
+
+
+async def resolve_token(repo: DeviceRepo, token: str) -> Principal | TokenRefusal:
+    """The principal a bearer token stands for, or why it stands for none."""
+    device = await repo.by_token_hash(hash_secret(token))
+    if device is None:
+        return TokenRefusal.UNKNOWN
+    if device.revoked_at is not None:
+        return TokenRefusal.REVOKED
+    return await _admit(repo, device)
 
 
 async def resolve_link(repo: DeviceRepo, device_id: str) -> Principal | None:
     """The principal a verified media link stands for: its device, reading only."""
-    principal = await _admit(repo, await repo.get(device_id))
-    if principal is None:
+    device = await repo.get(device_id)
+    if device is None or device.revoked_at is not None:
         return None
+    principal = await _admit(repo, device)
     return replace(principal, scopes=principal.scopes & {"read"}, via_link=True)
 
 
-async def _admit(repo: DeviceRepo, device: DeviceModel | None) -> Principal | None:
-    if device is None or device.revoked_at is not None:
-        return None
+async def _admit(repo: DeviceRepo, device: DeviceModel) -> Principal:
+    """The principal of a device still paired, its last sighting noted."""
     now = datetime.now(UTC)
     seen = device.last_seen_at
     if seen is not None and seen.tzinfo is None:

@@ -23,9 +23,22 @@ import {
   withHidden,
   withStudied,
 } from "./studyShelves"
-import { isOlderServer, isRevoked, isUnreachable, saveCovers, saveNoteImages, setFavorite, syncLibrary } from "./sync"
+import {
+  isOlderServer,
+  isRevoked,
+  isUnknownHere,
+  isUnreachable,
+  saveCovers,
+  saveNoteImages,
+  setFavorite,
+  syncLibrary,
+} from "./sync"
 
-export type SyncState = "syncing" | "synced" | "offline" | "revoked" | { error: string }
+/**
+ * `unknown`: the server at the paired address does not know this phone's token (another
+ * Luminary answers there, or its library was replaced). Unlike `revoked`, the saved copy stays.
+ */
+export type SyncState = "syncing" | "synced" | "offline" | "revoked" | "unknown" | { error: string }
 
 /** How often an open app asks for the desktop's changes: one small `GET /changes`. */
 export const RESYNC_MS = 30_000
@@ -105,6 +118,27 @@ export function usePhoneLibrary(server: string) {
     [refresh],
   )
 
+  /**
+   * A refusal of this phone's token, handled: a revoke deletes the copy, a server that does not
+   * know the token leaves it. Either way the phone stops asking until it is paired again.
+   * False for any other error.
+   */
+  const refused = useCallback(
+    async (c: ReadingCache, err: unknown): Promise<boolean> => {
+      if (isRevoked(err)) {
+        await revoked(c)
+        return true
+      }
+      if (isUnknownHere(err)) {
+        isRevokedNow.current = true
+        setSync("unknown")
+        return true
+      }
+      return false
+    },
+    [revoked],
+  )
+
   // One sync at a time: two drains of one outbox would send the same write side by side.
   const runSync = useCallback(
     (c: ReadingCache) => {
@@ -119,10 +153,12 @@ export function usePhoneLibrary(server: string) {
           const told = [...sent.notices, ...reviewed.notices]
           if (told.length > 0) setNotices((n) => [...new Set([...n, ...told])])
           await syncLibrary(c, server)
+          // A Retry that found the right server again at the address resumes the routine syncs.
+          isRevokedNow.current = false
           setSync("synced")
           synced = true
         } catch (err) {
-          if (isRevoked(err)) return revoked(c)
+          if (await refused(c, err)) return
           setSync(isUnreachable(err) ? "offline" : { error: detailFromError(err, "Sync failed.").message })
         } finally {
           queued.current--
@@ -135,7 +171,7 @@ export function usePhoneLibrary(server: string) {
             await saveStudy(c, server, (all) => arrangeShelves(all, choicesNow.current, starred).shown)
             cardsAt.current = Date.now()
           } catch (err) {
-            if (isRevoked(err)) return revoked(c)
+            if (await refused(c, err)) return
             if (isUnreachable(err)) setSync("offline")
             // Otherwise the cards saved before stay, to review offline.
           }
@@ -147,7 +183,7 @@ export function usePhoneLibrary(server: string) {
         try {
           if ((await saveNoteImages(c, server)).changed) setNoteImages((n) => n + 1)
         } catch (err) {
-          if (isRevoked(err)) return revoked(c)
+          if (await refused(c, err)) return
           // Some may have been saved before it stopped.
           setNoteImages((n) => n + 1)
           if (isUnreachable(err)) return setSync("offline")
@@ -156,14 +192,14 @@ export function usePhoneLibrary(server: string) {
         try {
           if (await saveCovers(c, await c.documents())) setCovers((n) => n + 1)
         } catch (err) {
-          if (isRevoked(err)) return revoked(c)
+          if (await refused(c, err)) return
           if (isUnreachable(err)) setSync("offline")
           setCovers((n) => n + 1)
         }
       })
       return running.current
     },
-    [server, refresh, revoked],
+    [server, refresh, refused],
   )
 
   useEffect(() => {
@@ -197,15 +233,19 @@ export function usePhoneLibrary(server: string) {
   const onSaved = useCallback(() => {
     if (cache) void refresh(cache)
   }, [cache, refresh])
-  const onRevoked = useCallback(() => {
-    if (cache) void revoked(cache)
-  }, [cache, revoked])
+  /** A refusal met while reading; true when it was one, so the reader shows the saved copy. */
+  const onRefused = useCallback(
+    async (err: unknown): Promise<boolean> => (cache ? refused(cache, err) : false),
+    [cache, refused],
+  )
+  // Nothing is sent while the server refuses this phone: it would only be refused again.
+  const paired = sync !== "revoked" && sync !== "unknown"
 
   async function write(w: NoteWrite) {
     if (!cache) return
     await queueWrite(cache, server, w)
     await refresh(cache)
-    if (sync !== "revoked") void runSync(cache)
+    if (paired) void runSync(cache)
   }
 
   /** Keep a review on the phone, then send it if the server can be reached. */
@@ -213,7 +253,7 @@ export function usePhoneLibrary(server: string) {
     if (!cache) return
     await queueReview(cache, server, cardId, rating)
     setReviews(await cache.reviews())
-    if (sync !== "revoked") void runSync(cache)
+    if (paired) void runSync(cache)
   }
 
   function choose(next: StudyChoices) {
@@ -225,7 +265,7 @@ export function usePhoneLibrary(server: string) {
   /** A sitting opens or closes; closing sends what is left and ends its session. */
   function sitting(open: boolean) {
     inSitting.current = open
-    if (!open && cache && sync !== "revoked") void runSync(cache)
+    if (!open && cache && paired) void runSync(cache)
   }
 
   /** Leave a shelf out of the phone's list, or bring it back; kept on this phone only. */
@@ -244,10 +284,7 @@ export function usePhoneLibrary(server: string) {
       try {
         await saveShelf(cache, shelf)
       } catch (err) {
-        if (isRevoked(err)) {
-          await revoked(cache)
-          return { notice: "This phone is no longer paired." }
-        }
+        if (await refused(cache, err)) return { notice: "This phone is no longer paired with this server." }
         if (isUnreachable(err)) {
           return { notice: "This shelf's cards are not on the phone yet. Connect once to save them." }
         }
@@ -272,10 +309,7 @@ export function usePhoneLibrary(server: string) {
     try {
       await setFavorite(cache, doc, favorite)
     } catch (err) {
-      if (isRevoked(err)) {
-        await revoked(cache)
-        return null
-      }
+      if (await refused(cache, err)) return null
       if (isUnreachable(err)) return "Offline: a favorite is kept on your computer, so starring needs a connection."
       if (isOlderServer(err)) return "Update Luminary on your computer to star documents from this phone."
       return detailFromError(err, "The favorite could not be saved.").message
@@ -314,7 +348,7 @@ export function usePhoneLibrary(server: string) {
     clearNotices: () => setNotices([]),
     retry: cache ? () => void runSync(cache) : undefined,
     onSaved,
-    onRevoked,
+    onRefused,
     write,
     discardHeld,
   }

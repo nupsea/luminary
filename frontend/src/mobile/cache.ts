@@ -207,6 +207,17 @@ function imagesOf(documentId: string): IDBKeyRange {
   return IDBKeyRange.bound([documentId], [documentId, []])
 }
 
+/**
+ * Ask that this store be kept when the phone runs short of space. Without it WebKit may evict
+ * the saved library as "best effort" data. Granted or not, it changes nothing else, so it is
+ * never waited on, and a webview without the API is left as it was.
+ */
+function askToPersist(): void {
+  const storage = typeof navigator === "undefined" ? undefined : navigator.storage
+  if (typeof storage?.persist !== "function") return
+  void storage.persist().catch(() => false)
+}
+
 function settle<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result)
@@ -236,6 +247,7 @@ export class ReadingCache {
    * unable to read anything it saved.
    */
   static async open(): Promise<ReadingCache> {
+    askToPersist()
     try {
       return await ReadingCache.openAt(VERSION)
     } catch (err) {

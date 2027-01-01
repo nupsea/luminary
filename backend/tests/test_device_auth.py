@@ -107,6 +107,22 @@ async def test_a_device_cannot_manage_devices(client):
 async def test_an_unknown_or_malformed_token_is_refused_even_from_the_app(client, authorization):
     resp = await client.get("/tags", headers={"Origin": OWN, "Authorization": authorization})
     assert resp.status_code == 401
+    assert resp.json()["code"] == "device_unknown"
+
+
+async def test_a_revoked_token_is_told_apart_from_an_unknown_one(client):
+    # The phone deletes its copy of the library only for a revoke; another Luminary at the
+    # same address answers a still-paired phone with an unknown token.
+    device_id, token = await _pair(client)
+    bearer = {**EVIL, "Authorization": f"Bearer {token}"}
+    assert (await client.delete(f"/devices/{device_id}")).status_code == 204
+
+    revoked = await client.get("/notes", headers=bearer)
+    unknown = await client.get("/notes", headers={**EVIL, "Authorization": "Bearer lum_other"})
+
+    assert (revoked.status_code, revoked.json()["code"]) == (401, "device_revoked")
+    assert (unknown.status_code, unknown.json()["code"]) == (401, "device_unknown")
+    assert revoked.headers["www-authenticate"] == unknown.headers["www-authenticate"] == "Bearer"
 
 
 async def test_only_the_tokens_hash_is_stored(client, memory_db):

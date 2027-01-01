@@ -1,7 +1,7 @@
 import { IDBFactory, IDBKeyRange } from "fake-indexeddb"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { configureTransport } from "@/lib/apiClient"
+import { configureTransport, NoAnswerError } from "@/lib/apiClient"
 import type { DocumentFigure } from "@/lib/sectionFigures"
 
 import { ReadingCache, type SectionText } from "./cache"
@@ -10,6 +10,7 @@ import {
   CONTENT_PAGE,
   isOlderServer,
   isRevoked,
+  isUnknownHere,
   isUnreachable,
   MISS_RETRY_MS,
   type NoteFields,
@@ -38,6 +39,10 @@ class FakeServer {
   log: { seq: number; id: string; op: "upsert" | "delete" }[] = []
   epoch = "e1"
   revoked = false
+  /** A 401 naming why, as the server has since refusals carried a `code`. */
+  refusal: "device_revoked" | "device_unknown" | null = null
+  /** A computer asleep on the tailnet: the request is neither answered nor refused. */
+  silent = false
   offline = false
   inlineLimit = 1000
   files = new Map<string, { type: string; body: string }>()
@@ -75,6 +80,8 @@ class FakeServer {
     const path = url.pathname.replace(/^\/api/, "")
     this.requests.push({ path, ifNoneMatch })
     if (this.revoked) return json({ detail: "revoked" }, 401)
+    if (this.refusal) return json({ detail: "refused", code: this.refusal }, 401)
+    if (this.silent) return new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))))
     const q = url.searchParams
     if (path === "/changes") return json(this.changes(q))
     if (path === "/notes") return json(this.notes)
@@ -253,6 +260,57 @@ describe("syncLibrary", () => {
     await syncLibrary(cache, other)
     expect(await ids()).toEqual(["9"])
     expect(await cache.savedIds()).toEqual(new Set())
+  })
+
+  it("keeps every saved text when the same library is reached at a new address", async () => {
+    // A re-pair at another https port or a renamed machine once cleared the phone whole.
+    server.put(book("1"))
+    server.put(book("2"))
+    await syncLibrary(cache, ORIGIN)
+    await saveDocumentText(cache, "1")
+    await cache.putPlace("1", { sectionId: "1-s0", fraction: 0.5 })
+
+    const moved = "https://mac.tail1234.ts.net:8443"
+    configureTransport({ baseUrl: `${moved}/api`, fetch: server.fetch })
+    await syncLibrary(cache, moved)
+
+    expect(await ids()).toEqual(["1", "2"])
+    expect([...(await cache.savedIds())]).toEqual(["1"])
+    expect(await cache.place("1")).toEqual({ sectionId: "1-s0", fraction: 0.5 })
+    expect((await cache.cursor())?.server).toBe(moved)
+  })
+
+  it("tells a revoke from a server that does not know the phone", async () => {
+    server.refusal = "device_revoked"
+    expect(isRevoked(await syncLibrary(cache, ORIGIN).catch((e: unknown) => e))).toBe(true)
+
+    server.refusal = "device_unknown"
+    const unknown = await syncLibrary(cache, ORIGIN).catch((e: unknown) => e)
+    expect(isUnknownHere(unknown)).toBe(true)
+    expect(isRevoked(unknown)).toBe(false)
+    expect(isUnreachable(unknown)).toBe(false)
+  })
+
+  it("takes a 401 with no code, from a server before codes, as a revoke", async () => {
+    server.revoked = true
+    const legacy = await syncLibrary(cache, ORIGIN).catch((e: unknown) => e)
+    expect(isRevoked(legacy)).toBe(true)
+    expect(isUnknownHere(legacy)).toBe(false)
+  })
+
+  it("gives up on a server that never answers, as on one out of reach", async () => {
+    vi.useFakeTimers()
+    try {
+      server.silent = true
+      configureTransport({ baseUrl: `${ORIGIN}/api`, fetch: server.fetch, answerWithinMs: 20_000 })
+      const pending = syncLibrary(cache, ORIGIN).catch((e: unknown) => e)
+      await vi.advanceTimersByTimeAsync(20_000)
+      const err = await pending
+      expect(err).toBeInstanceOf(NoAnswerError)
+      expect(isUnreachable(err)).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("names a revoked pairing and an unreachable server apart", async () => {

@@ -56,7 +56,7 @@ from app.library import use_library
 from app.repos.device_repo import DeviceRepo
 from app.runtime.api_alias import API_ALIAS
 from app.runtime.library_work import serve_library
-from app.services.devices import resolve_link, resolve_token
+from app.services.devices import TokenRefusal, resolve_link, resolve_token
 from app.services.libraries import active_library
 from app.services.media_links import verified_device
 from app.types import DEFAULT_LIBRARY, LOCAL_PRINCIPAL, DeviceScope, Principal
@@ -73,7 +73,16 @@ PHONE_APP_ORIGINS = frozenset(
 )
 
 _UNPAIRED = "This origin is not paired with Luminary. Pair it under Settings > Devices."
-_NOT_ADMITTED = "This device is not paired, or its pairing was revoked."
+# Each refusal of a token names its reason in `code`, which the phone acts on (`TokenRefusal`).
+_TOKEN_REFUSED = {
+    TokenRefusal.REVOKED: (
+        "This device's pairing was revoked. Pair it again under Settings > Devices."
+    ),
+    TokenRefusal.UNKNOWN: (
+        "This server has no pairing for this device: it may be another Luminary, or its "
+        "library was replaced. Pair it again under Settings > Devices."
+    ),
+}
 _REMOTE = "Requests from another machine need a paired device's token."
 _LOCAL_ONLY = "Only Luminary on this computer can do this; a paired device cannot."
 _LINK_REFUSED = "This media link has expired, or its device was revoked. Ask for a new one."
@@ -288,8 +297,10 @@ class RequestAuthMiddleware:
         """The device a token or a media link stands for, or why it is refused; None if neither."""
         authorization = headers.get("authorization")
         if authorization is not None:
-            principal = await self._device(authorization)
-            return (principal, None) if principal is not None else (None, _NOT_ADMITTED)
+            admitted = await self._device(authorization)
+            if isinstance(admitted, TokenRefusal):
+                return None, admitted
+            return admitted, None
         sig = QueryParams(scope.get("query_string", b"")).get("sig")
         if sig is not None:
             principal = await self._linked(sig, scope["path"])
@@ -306,10 +317,10 @@ class RequestAuthMiddleware:
         return not self.api_prefix or path.startswith(self.api_prefix + "/") or path == SCHEMA_PATH
 
     @staticmethod
-    async def _device(authorization: str) -> Principal | None:
+    async def _device(authorization: str) -> Principal | TokenRefusal:
         scheme, _, token = authorization.partition(" ")
         if scheme.lower() != "bearer" or not token.strip():
-            return None
+            return TokenRefusal.UNKNOWN
         with use_library(DEFAULT_LIBRARY):
             async with get_session_factory()() as session:
                 return await resolve_token(DeviceRepo(session), token.strip())
@@ -325,12 +336,15 @@ class RequestAuthMiddleware:
 
     @staticmethod
     async def _refuse(
-        scope: Scope, receive: Receive, send: Send, detail: str, status: int = 401
+        scope: Scope, receive: Receive, send: Send, refusal: str, status: int = 401
     ) -> None:
         if scope["type"] == "websocket":
             await send({"type": "websocket.close", "code": 1008})
             return
         # A token cannot cure a 403, so only a 401 invites one.
         headers = {"WWW-Authenticate": "Bearer"} if status == 401 else {}
-        response = JSONResponse({"detail": detail}, status_code=status, headers=headers)
+        body: dict[str, str] = {"detail": refusal}
+        if isinstance(refusal, TokenRefusal):
+            body = {"detail": _TOKEN_REFUSED[refusal], "code": refusal.value}
+        response = JSONResponse(body, status_code=status, headers=headers)
         await response(scope, receive, send)

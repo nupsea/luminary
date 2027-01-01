@@ -145,13 +145,15 @@ async function current<T>(named: Named, read: (id: string) => Promise<T | null>)
  * Bring the phone's library list and notes up to the server's change feed (#450). A first sync
  * or a `resync` (another library, a restore, pruned tombstones) lists both whole; after that
  * only what the feed names is read.
+ *
+ * A cursor from another address is not cleared first: the same library is often reached at a
+ * new one (a renamed machine, another https port), and its documents keep their ids, so the
+ * whole listing keeps every saved text it still names and drops only the rest. Clearing here
+ * lost every saved document on each re-pair.
  */
 export async function syncLibrary(cache: ReadingCache, server: string): Promise<void> {
   let cursor = await cache.cursor()
-  if (cursor && cursor.server !== server) {
-    await cache.clear()
-    cursor = null
-  }
+  if (cursor && cursor.server !== server) cursor = null
   let epoch = cursor?.epoch
   let since = cursor?.next ?? 0
   let whole = cursor === null
@@ -373,6 +375,32 @@ export function isUnreachable(err: unknown): boolean {
   return err instanceof TypeError
 }
 
+/** Why the server refused this phone's token: the `code` of its 401, or null for none given. */
+function refusalCode(err: ApiError): string | null {
+  try {
+    const code = (JSON.parse(err.body) as { code?: unknown }).code
+    return typeof code === "string" ? code : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The server revoked this phone's pairing: what it copied from the library must go. A server
+ * from before refusals carried a code cannot tell a revoke from another refusal, so its 401
+ * is taken as one, as it always was: a revoked phone never keeps the library.
+ */
 export function isRevoked(err: unknown): boolean {
-  return err instanceof ApiError && err.status === 401
+  if (!(err instanceof ApiError) || err.status !== 401) return false
+  const code = refusalCode(err)
+  return code === null || code === "device_revoked"
+}
+
+/**
+ * The server at the paired address does not know this phone's token: another Luminary answers
+ * there, or this one's library was replaced. The phone is not revoked, so it keeps its copy and
+ * stops asking until it is paired again.
+ */
+export function isUnknownHere(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 401 && refusalCode(err) === "device_unknown"
 }

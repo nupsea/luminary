@@ -182,6 +182,15 @@ jobs:
       - name: Check formatting
         working-directory: src-tauri-mobile
         run: cargo fmt --check
+      # Gradle signs a debug build with ~/.android/debug.keystore and makes a new one when there
+      # is none, so every runner signed with its own key and a newer APK installed only after
+      # the old app was removed, taking every document the phone had saved with it. One key,
+      # kept as a secret (scripts/mobile/android_debug_keystore.sh), lets a build update in place.
+      # A run without the secret (a fork's PR) still builds, with the runner's own key.
+      - name: Sign debug builds with the project's debug key
+        env:
+          ANDROID_DEBUG_KEYSTORE: ${{ secrets.ANDROID_DEBUG_KEYSTORE }}
+        run: bash scripts/mobile/android_debug_keystore.sh install
       # Through `npm run tauri` (src-tauri-mobile/package.json): the generated Gradle project
       # calls the CLI back the way it was started, from this crate's folder.
       # arm64 for phones, x86_64 so the emulator below runs the same APK a phone installs.
@@ -224,8 +233,8 @@ jobs:
           path: launch-evidence
           retention-days: 14
       # For trying the phone app (docs/phone-testing.md): `make phone-apk` fetches master's.
-      # Debug-signed with this runner's own key, so a newer one installs only after the old
-      # one is removed. Releases ship a release-signed APK instead.
+      # Debug-signed with the project's debug key, so a newer one installs over the old one
+      # and keeps what the phone saved. Releases ship a release-signed APK instead.
       - name: Keep the APK
         uses: actions/upload-artifact@v4
         with:

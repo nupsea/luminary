@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **The phone keeps the documents it saved unless it is revoked.** Any 401, including one from another Luminary at the paired address, deleted everything; re-pairing at a new address, or forgetting a server, did too. The server now says whether a token was revoked or is unknown, and only a revoke deletes (I-93). Forget this server offers to keep the documents.
+- **An Android test build installs over the last one.** Each CI runner signed with its own debug key, so every update meant removing the app and what it saved; CI now signs with one key kept as a secret.
+- **A server that never answers shows the phone as offline within 20 seconds**, instead of holding back every sync and unsent note.
+- **`make phone-server` serves this checkout's library by default**, the one `make dev` and `make luminary` (with or without `TAILSCALE=1`) use, so the phone and the browser read one database. `LIBRARY=scratch` serves the throwaway one.
+
 ## [0.24.0] - 2026-12-31
 
 The year's last release decides the models from measurements: a more accurate answer-ranking model, as a choice, and the embedder made a setting so January can decide the multilingual one on the real pipeline. A full review of the app fixed what a learner meets first: search lists passages, notes and cards in turn, a book has one name everywhere, Study's shelves fit a phone and say when cards wait for their chapter, a book's prefaces are sections of their own, and model pickers offer only models that write. The default search is unchanged: twelve eval sets read the same HR@5 and MRR on 0.23.0 and 0.24.0, each on a library it ingested itself.

@@ -6,10 +6,14 @@
 #   scripts/phone_test_server.sh apk [device]   # fetch master's Android build; send it by Taildrop
 #
 # LIBRARY picks the library it serves:
-#   (unset)  a scratch library of its own (.luminary/phone-test)
-#   dev      this checkout's library (.luminary), the one `make dev` uses
+#   (unset)  this checkout's library (.luminary): the one `make dev` and `make luminary` use,
+#            with or without TAILSCALE=1, so the phone and the browser read one database
+#   dev      the same, by name
+#   scratch  a throwaway library of its own (.luminary/phone-test), for trying pairing
 #   desktop  the desktop app's library (macOS: ~/Library/Application Support/sh.luminary.app)
 #   <path>   any library folder
+# A phone that moves between two libraries keeps only the documents the one it syncs with
+# lists, so serving it a different library than the browser uses costs its saved copies.
 # A real library is refused while another Luminary has it open: two servers on one library
 # corrupt its indexes. Runs the production build (API under /api), the way the desktop app
 # serves it. `make dev` reaches a phone too (it answers /api as an alias); this is for the
@@ -24,13 +28,15 @@ PID_FILE="$RUN/server.pid"
 LOG="$RUN/server.log"
 LOCAL="http://127.0.0.1:$PORT"
 
+SCRATCH="$REPO/.luminary/phone-test"
+
 library_dir() {
     case "${LIBRARY:-}" in
-        "") echo "$REPO/.luminary/phone-test" ;;
-        dev) echo "$REPO/.luminary" ;;
+        "" | dev) echo "$REPO/.luminary" ;;
+        scratch) echo "$SCRATCH" ;;
         desktop) echo "$HOME/Library/Application Support/sh.luminary.app" ;;
         /*) echo "$LIBRARY" ;;
-        *) echo "error: LIBRARY is dev, desktop or an absolute path, not '$LIBRARY'" >&2; return 1 ;;
+        *) echo "error: LIBRARY is dev, scratch, desktop or an absolute path, not '$LIBRARY'" >&2; return 1 ;;
     esac
 }
 
@@ -75,10 +81,13 @@ start() {
     if lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then
         die "port $PORT is in use; set LUMINARY_PHONE_PORT"
     fi
-    if [ -n "${LIBRARY:-}" ]; then
-        [ -f "$data/luminary.db" ] || die "no library at $data (no luminary.db there)"
-        check_library_free "$data"
-    fi
+    # This checkout's library is made on first start, as `make dev` makes it; a named other
+    # one must already be a library, so a typo never starts an empty one.
+    case "${LIBRARY:-}" in
+        "" | dev | scratch) ;;
+        *) [ -f "$data/luminary.db" ] || die "no library at $data (no luminary.db there)" ;;
+    esac
+    [ "$data" = "$SCRATCH" ] || check_library_free "$data"
     mkdir -p "$RUN" "$data"
 
     if [ "${SKIP_BUILD:-0}" != 1 ]; then
@@ -100,7 +109,7 @@ start() {
     # The scratch library needs no model, and offline keeps its first start from fetching one.
     # A real library uses the models it has, as it does under `make dev`.
     local offline=0
-    [ -z "${LIBRARY:-}" ] && offline=1
+    [ "$data" = "$SCRATCH" ] && offline=1
     (cd "$REPO/backend" && DATA_DIR="$data" LUMINARY_MODE=public \
         HF_HUB_OFFLINE="${HF_HUB_OFFLINE:-$offline}" TRANSFORMERS_OFFLINE="${TRANSFORMERS_OFFLINE:-$offline}" \
         nohup uv run --no-sync uvicorn app.main:app --port "$PORT" >"$LOG" 2>&1 &
@@ -160,7 +169,7 @@ stop() {
     local data
     data="$(cat "$RUN/library" 2>/dev/null || true)"
     rm -f "$RUN/library"
-    if [ "$data" = "$REPO/.luminary/phone-test" ]; then
+    if [ "$data" = "$SCRATCH" ]; then
         echo "The scratch library stays in $data; delete that folder to start over."
     elif [ -n "$data" ]; then
         echo "Reach from your phone stays on in $data; turn it off in Settings > Devices if you like."

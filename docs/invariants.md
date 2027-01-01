@@ -486,6 +486,18 @@ declaring `media_link()`, never to a write or to more links. `tests/test_media_l
 set of routes that take a link and fires on a wrong path, an expired, forged or revoked link,
 a non-media route, and plain HTTP.
 
+**I-93. A phone deletes its copy of the library only when the server says it was revoked.**
+The server answered every bad token with one 401 and the phone deleted everything it had saved on
+any 401, so another Luminary at the paired address (another library or checkout behind the same
+ts.net name) wiped a still-paired phone. A cursor from another address also cleared the store,
+so re-pairing the same library at a new port cost every saved document. `RequestAuthMiddleware`
+now names each refusal in `code`: `device_revoked` for a row with `revoked_at`, `device_unknown`
+otherwise. The phone clears only on `device_revoked`, or on a 401 with no code (a server from
+before codes, so a revoked phone never keeps the library), and lists the library whole on an
+address change, keeping every saved text the listing still names. `tests/test_device_auth.py`
+fires on the two codes; `frontend/src/mobile/sync.test.ts` on the codes, the codeless 401, and a
+saved text surviving a new address.
+
 ## Cross-platform
 
 **I-54. `os.kill` is not a liveness probe on Windows: every signal but a console event terminates the target.**
