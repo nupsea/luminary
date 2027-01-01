@@ -20,6 +20,7 @@ import {
   saveNoteImages,
   sectionsOf,
   setFavorite,
+  SYNC_FETCHES,
   syncLibrary,
 } from "./sync"
 
@@ -221,6 +222,21 @@ describe("syncLibrary", () => {
     expect(server.requests.map((r) => r.path)).toEqual(["/changes", "/documents/3"])
   })
 
+  it("reads every document the feed names, gone ones as deletes", async () => {
+    for (const id of ["1", "2", "3", "4", "5", "6"]) server.put(book(id))
+    await syncLibrary(cache, ORIGIN)
+    for (const id of ["1", "2", "3", "4", "5"]) server.put({ ...book(id), title: `New ${id}` })
+    server.put(book("7"))
+    // Named by the feed, then gone before it is read: the read's 404 is a delete.
+    server.docs.delete("2")
+
+    await syncLibrary(cache, ORIGIN)
+
+    const docs = await cache.documents()
+    expect(docs.map((d) => d.id).sort()).toEqual(["1", "3", "4", "5", "6", "7"])
+    expect(docs.filter((d) => d.title.startsWith("New")).map((d) => d.id).sort()).toEqual(["1", "3", "4", "5"])
+  })
+
   it("drops a deleted document and the text saved for it", async () => {
     server.put(book("1"))
     server.put(book("2"))
@@ -335,6 +351,55 @@ describe("saveDocumentText", () => {
     const sections = sectionsOf(saved)
     expect(sections).toHaveLength(CONTENT_PAGE + 3)
     expect(sections.every((s) => s.content === long && !s.truncated)).toBe(true)
+  })
+
+  it("asks for a long book's windows side by side and keeps its sections in order", async () => {
+    const doc = book("1", CONTENT_PAGE * 3 + 5)
+    doc.sections.forEach((s, i) => (s.text = `Section ${i}.`))
+    server.put(doc)
+    let inFlight = 0
+    let most = 0
+    configureTransport({
+      baseUrl: `${ORIGIN}/api`,
+      fetch: async (input, init) => {
+        inFlight++
+        most = Math.max(most, inFlight)
+        await new Promise((r) => setTimeout(r, 1))
+        try {
+          return await server.fetch(input, init)
+        } finally {
+          inFlight--
+        }
+      },
+    })
+
+    const saved = sectionsOf(await saveDocumentText(cache, "1"))
+
+    expect(saved.map((s) => s.content)).toEqual(doc.sections.map((s) => s.text))
+    expect(most).toBeGreaterThan(1)
+    expect(most).toBeLessThanOrEqual(SYNC_FETCHES + 1) // the windows, and the figure list beside them
+  })
+
+  it("reads a book again whole when its windows disagree on its length", async () => {
+    // Re-imported between two windows: a copy made of both would mix two versions.
+    server.put(book("1", CONTENT_PAGE + 1, "Old."))
+    let windows = 0
+    configureTransport({
+      baseUrl: `${ORIGIN}/api`,
+      fetch: async (input, init) => {
+        if (new URL(String(input)).pathname.endsWith("/content") && ++windows === 1) {
+          const res = await server.fetch(input, init)
+          server.docs.set("1", book("1", CONTENT_PAGE + 2, "New."))
+          return res
+        }
+        return server.fetch(input, init)
+      },
+    })
+
+    const saved = sectionsOf(await saveDocumentText(cache, "1"))
+
+    expect(saved).toHaveLength(CONTENT_PAGE + 2)
+    expect(saved.every((s) => s.content === "New.")).toBe(true)
   })
 
   it("reads again offline from what it saved", async () => {

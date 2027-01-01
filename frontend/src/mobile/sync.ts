@@ -130,14 +130,34 @@ class Named {
   }
 }
 
+/**
+ * Requests the phone has in flight at once for one job. Over Tailscale each request costs a
+ * round trip of tens to hundreds of milliseconds, so one at a time made a sync after a day of
+ * edits, or a long book's first save, wait on each in turn. Four keeps the one-worker server
+ * answering the desktop meanwhile; images and covers use the same width.
+ */
+export const SYNC_FETCHES = 4
+
+/** `run` over every item, at most `width` at once; results in the items' order. */
+async function inParallel<T, R>(items: readonly T[], width: number, run: (item: T) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length)
+  let next = 0
+  async function worker() {
+    for (let i = next++; i < items.length; i = next++) out[i] = await run(items[i])
+  }
+  await Promise.all(Array.from({ length: Math.min(width, items.length) }, worker))
+  return out
+}
+
 /** Read each id the feed upserted; one gone since is a delete. */
 async function current<T>(named: Named, read: (id: string) => Promise<T | null>): Promise<T[]> {
+  const ids = [...named.upserts]
+  const answers = await inParallel(ids, SYNC_FETCHES, read)
   const found: T[] = []
-  for (const id of named.upserts) {
-    const item = await read(id)
+  answers.forEach((item, i) => {
     if (item) found.push(item)
-    else named.deletes.add(id)
-  }
+    else named.deletes.add(ids[i])
+  })
   return found
 }
 
@@ -201,8 +221,7 @@ async function fetchPage(documentId: string, offset: number, cached?: ContentPag
   if (res.status === 304 && cached) return cached
   if (!res.ok) throw new ApiError(res.status, res.statusText, await res.text().catch(() => ""))
   const window = (await res.json()) as ContentWindow
-  const items: SectionText[] = []
-  for (const item of window.items) items.push(await wholeSection(documentId, item))
+  const items = await inParallel(window.items, SYNC_FETCHES, (item) => wholeSection(documentId, item))
   return { offset, etag: res.headers.get("ETag"), total: window.total, items }
 }
 
@@ -210,17 +229,31 @@ async function fetchPage(documentId: string, offset: number, cached?: ContentPag
  * A document's text from the server, saved for reading offline. Each window the phone already
  * holds is asked for by its ETag, so an unchanged document costs one 304 per window. A long
  * section the window shortened is fetched whole: the saved copy is never the shortened one.
+ * The first window says how many there are; the rest, and the figures, are asked for side by
+ * side. Windows that disagree on the count were read across a re-import, and are read again.
  */
 export async function saveDocumentText(cache: ReadingCache, documentId: string): Promise<CachedContent> {
   const before = await cache.content(documentId)
-  const pages: ContentPage[] = []
-  for (let offset = 0; offset === 0 || offset < pages[pages.length - 1].total; offset += CONTENT_PAGE) {
-    pages.push(await fetchPage(documentId, offset, before?.pages.find((p) => p.offset === offset)))
-  }
-  const figures = await figuresNow(documentId, before?.figures)
+  const held = (offset: number) => before?.pages.find((p) => p.offset === offset)
+  const [pages, figures] = await Promise.all([
+    allWindows(documentId, held).then(async (read) =>
+      read.every((p) => p.total === read[0].total) ? read : allWindows(documentId, () => undefined),
+    ),
+    figuresNow(documentId, before?.figures),
+  ])
   const content = { documentId, pages, figures, savedAt: new Date().toISOString() }
   await cache.putContent(content)
   return content
+}
+
+async function allWindows(
+  documentId: string,
+  held: (offset: number) => ContentPage | undefined,
+): Promise<ContentPage[]> {
+  const first = await fetchPage(documentId, 0, held(0))
+  const offsets: number[] = []
+  for (let offset = CONTENT_PAGE; offset < first.total; offset += CONTENT_PAGE) offsets.push(offset)
+  return [first, ...(await inParallel(offsets, SYNC_FETCHES, (o) => fetchPage(documentId, o, held(o))))]
 }
 
 /**
