@@ -231,6 +231,7 @@ class NoteRepo:
         favorite: bool | None,
         page: int,
         page_size: int | None,
+        ids: Sequence[str] = (),
     ) -> list[NoteModel]:
         """Unarchived notes, most recently updated first, under every filter given."""
         stmt = (
@@ -238,6 +239,8 @@ class NoteRepo:
             .where(NoteModel.archived.is_(False))
             .order_by(NoteModel.updated_at.desc())
         )
+        if ids:
+            stmt = stmt.where(NoteModel.id.in_(ids))
         if document_id:
             # The legacy document_id column, or the note_sources pivot.
             stmt = stmt.where(

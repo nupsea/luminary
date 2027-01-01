@@ -44,6 +44,22 @@ def test_list_notes(client):
     assert f"note_b_{suffix}" in contents
 
 
+def test_list_notes_by_ids_returns_only_those_still_listed(client):
+    """The phone reads the notes the change feed named in one request: a deleted one is not
+    listed, which it reads as gone."""
+    kept = client.post("/notes", json={"content": "kept", "tags": []}).json()["id"]
+    other = client.post("/notes", json={"content": "not asked for", "tags": []}).json()["id"]
+    gone = client.post("/notes", json={"content": "deleted", "tags": []}).json()["id"]
+    client.delete(f"/notes/{gone}")
+
+    resp = client.get("/notes", params={"ids": f"{kept},{gone}"})
+    assert resp.status_code == 200
+    assert [n["id"] for n in resp.json()] == [kept]
+    assert other not in {n["id"] for n in resp.json()}
+    too_many = client.get("/notes", params={"ids": ",".join(f"n{i}" for i in range(101))})
+    assert too_many.status_code == 422
+
+
 def test_update_note(client):
     """PATCH /notes/{id} updates content correctly."""
     create = client.post("/notes", json={"content": "original content", "tags": []})

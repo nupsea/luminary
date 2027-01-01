@@ -13,9 +13,11 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
+from app.library import current_library
 from app.repos.change_log_repo import ChangeLogRepo
 from app.runtime.request_auth import device_scope
 from app.services.change_feed import read_changes
+from app.services.libraries import read_profile
 
 router = APIRouter(prefix="/changes", tags=["changes"])
 
@@ -34,6 +36,10 @@ class ChangesResponse(BaseModel):
     next: int
     more: bool
     resync: bool
+    # The space this feed is of: a paired device reads the one it paired into, whichever the
+    # app on the computer has open, so the phone says which it is.
+    library: str
+    library_name: str | None
 
 
 @router.get("", response_model=ChangesResponse, dependencies=[device_scope("read")])
@@ -43,10 +49,13 @@ async def list_changes(
     limit: int = Query(500, ge=1, le=1000),
     session: AsyncSession = Depends(get_db),
 ) -> ChangesResponse:
-    """Changes after `since` in this library, oldest first. With `resync`, the client drops
-    its cache: the page restarts from 0 and lists every live note and document."""
+    """Changes after `since` in this library, oldest first. With `resync`, the client lists
+    the library again: the page restarts from 0 and lists every live note and document."""
     page = await read_changes(ChangeLogRepo(session), epoch, since, limit)
+    profile = await read_profile()
     return ChangesResponse(
+        library=current_library(),
+        library_name=profile["name"],
         epoch=page.epoch,
         changes=[
             Change(seq=c.seq, entity=c.entity, entity_id=c.entity_id, op=c.op, at=c.at)

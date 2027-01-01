@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db, get_session_factory
+from app.exceptions import InvalidInput
 from app.models import (
     NoteModel,
 )
@@ -136,6 +137,9 @@ def _schedule_auto_tag(note_id: str, content: str) -> None:
 
 
 router = APIRouter(prefix="/notes", tags=["notes"], route_class=IdempotentRoute)
+
+# The phone reads the notes the change feed named in one request, up to this many.
+MAX_LISTED_IDS = 100
 
 # Back-compat re-exports for tests and routers/tags.py that import these
 # private aliases from this module.
@@ -318,6 +322,10 @@ async def list_notes(
     tag: str | None = Query(default=None),
     collection_id: str | None = Query(default=None),
     favorite: bool | None = Query(default=None, description="Filter by favorite status"),
+    ids: str | None = Query(
+        default=None,
+        description=f"Comma-separated note ids, at most {MAX_LISTED_IDS}: only these",
+    ),
     page: int = Query(default=1, ge=1),
     page_size: int | None = Query(
         default=None,
@@ -332,6 +340,9 @@ async def list_notes(
     session: AsyncSession = Depends(get_db),
 ) -> list[NoteResponse]:
     """List notes with optional filters."""
+    wanted = list(dict.fromkeys(v.strip() for v in (ids or "").split(",") if v.strip()))
+    if len(wanted) > MAX_LISTED_IDS:
+        raise InvalidInput(f"At most {MAX_LISTED_IDS} ids at once.")
     repo = NoteRepo(session)
     notes = await repo.listed(
         document_id=document_id,
@@ -341,6 +352,7 @@ async def list_notes(
         favorite=favorite,
         page=page,
         page_size=page_size,
+        ids=wanted,
     )
     coll_map: dict[str, list[CollectionRef]] = {}
     src_map: dict[str, list[str]] = {}

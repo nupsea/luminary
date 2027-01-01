@@ -256,6 +256,26 @@ async def test_list_documents_pagination(test_db):
     assert len(data2["items"]) == 1  # 5 docs, page 3 of size 2 → 1 item
 
 
+async def test_list_documents_by_ids_returns_only_those_that_exist(test_db):
+    """The phone reads what the change feed named in one request: one it named that is gone
+    is simply not listed, which the phone reads as a delete."""
+    _, factory, _ = test_db
+    docs = [_make_doc(title=f"Doc {i}") for i in range(3)]
+    async with factory() as session:
+        session.add_all(docs)
+        await session.commit()
+
+    wanted = f"{docs[0].id},{docs[2].id},gone,{docs[0].id}"
+    over = ",".join(f"d{i}" for i in range(101))
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.get("/documents", params={"ids": wanted, "page_size": 100})
+        too_many = await client.get("/documents", params={"ids": over})
+    data = resp.json()
+    assert {item["id"] for item in data["items"]} == {docs[0].id, docs[2].id}
+    assert data["total"] == 2
+    assert too_many.status_code == 422
+
+
 # PATCH /documents/{id} endpoint tests
 
 
