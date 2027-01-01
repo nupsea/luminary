@@ -8,14 +8,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.24.1] - 2027-01-02
 
-The phone keeps what it saved. An update, a re-pair at another address or another Luminary answering at the paired one no longer deletes the documents on the phone; only a revoke does. Syncing over Tailscale makes up to four requests at once where it made one. On the computer only a refused phone's answer changes; there is no database migration.
+The phone keeps what it saved, and saves what you keep. An update, a re-pair at another address or another Luminary answering at the paired one no longer deletes the documents on the phone; only a revoke does. Favorites and recently opened documents are saved without being opened, another space's copies wait for the phone's return, and a sync reads a day of changes in a few requests. There is no database migration.
+
+### Added
+- **Keep on this phone: favorites and the Recently opened row**, text and images, saved after a sync without being opened, and asked for again only when the computer changes them. Both are on by default, in the phone's footer.
+- **The phone holds another space's saved documents** when paired with a different one, and has them back, at their place, on pairing again; the footer counts them and deletes them on request. The footer names the space it reads, and says how much the phone stores and whether the phone may clear it when short of space.
 
 ### Changed
-- **The phone reads a sync's changes and a book's windows side by side**, up to four requests at once where each waited on a Tailscale round trip. A book re-imported while it was being saved is read again, so a saved copy never mixes two versions.
+- **A sync reads the documents and notes the feed names a hundred to a request** (`GET /documents?ids=`, `GET /notes?ids=`), where each cost a Tailscale round trip; a book's windows and long sections are read four at a time. A server older than 0.24.1 is read as before.
+- **A book re-imported while it was being saved is read again**, caught by the import each window names (`revision`) even when its section count is unchanged.
+- **The phone syncs when its network returns**, not only every 30 seconds.
 - **The phone app carries the release's version.** It said 0.1.0 in every build; `scripts/version.sh` now sets it with the rest.
 
 ### Fixed
-- **The phone keeps the documents it saved unless it is revoked.** Any 401, including one from another Luminary at the paired address, deleted everything; re-pairing at a new address, or forgetting a server, did too. The server now says whether a token was revoked or is unknown, and only a revoke deletes (I-93). Forget this server offers to keep the documents.
+- **The phone keeps the documents it saved unless it is revoked.** Any 401, including one from another Luminary at the paired address, deleted everything; re-pairing at a new address, or forgetting a server, did too. The server now says whether a token was revoked or is unknown, and only a revoke deletes (I-93). Forget this server offers to keep the documents. A save still running when the revoke arrives cannot write the text back.
 - **An Android test build installs over the last one.** Each CI runner signed with its own debug key, so every update meant removing the app and what it saved; CI now signs with one key kept as a secret.
 - **A server that never answers shows the phone as offline within 20 seconds**, instead of holding back every sync and unsent note.
 - **`make phone-server` serves this checkout's library by default**, the one `make dev` and `make luminary` (with or without `TAILSCALE=1`) use, so the phone and the browser read one database. `LIBRARY=scratch` serves the throwaway one.

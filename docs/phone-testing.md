@@ -99,10 +99,18 @@ the server and its `tailscale serve`.
 **One library for the browser and the phone.** `make dev`, `make luminary` (with or without
 `TAILSCALE=1`) and `make phone-server` all serve this checkout's `.luminary`, so the phone reads
 the library the browser shows. The phone keeps its saved documents when the address changes
-(443 to 8443, a renamed machine) and the library is the same. Pointed at another library, it
-keeps only the documents that one lists. A Luminary at the address that does not know the
-phone's token (another app, or a library replaced) leaves the phone's copy alone and offers
-**Pair again**; only a revoke deletes it.
+(443 to 8443, a renamed machine) and the library is the same. Pointed at another library or
+space, it lists only that one's documents and holds the first one's saved copies out of sight;
+they read again once it pairs back, and the footer offers to delete them. A Luminary at the
+address that does not know the phone's token (another app, or a library replaced) leaves the
+phone's copy alone and offers **Pair again**; only a revoke deletes it. The footer names the
+space when it is not the default one.
+
+**Keep on this phone** (the footer) saves favorites and the Recently opened row after each sync,
+text and images, without their being opened; both are on by default. A kept document is asked
+for again only when the change feed names it, or once per app start. Turning a choice off
+deletes nothing. The phone syncs while the app is open: on opening, on returning to it, when its
+network comes back and every 30 seconds. It does nothing while the app is closed.
 
 **The server address** is that computer's Tailscale name, `https://<machine>.<tailnet>.ts.net`;
 Settings > Devices shows it under **Server address** beside the QR code, and scanning fills it
@@ -130,7 +138,7 @@ app, with the step that fixes each.
 | 10 | Type a code more than 5 minutes old | Pairing fails with a message |
 | 11 | Fresh install, **Scan the code**, deny the camera | "Luminary needs the camera to scan the code. You can type it instead." |
 | 12 | Phone: open a long document, then go back | It reads section by section; the list now marks it "on this phone" |
-| 13 | Airplane mode on; reopen the phone app | "Offline. Documents you opened before still read."; the saved document opens; one never opened cannot be tapped |
+| 13 | Airplane mode on; reopen the phone app | "Offline. Documents saved on this phone still read."; the saved document opens; one never opened nor kept cannot be tapped |
 | 14 | Airplane mode off; Mac: add a document; phone: switch to another app and back | The new document appears without re-pairing |
 | 15 | Mac: write a note on a document; phone: switch to another app and back, then **Notes** | The note is listed under its document's title |
 | 16 | Phone: open that note, then **In <document>** | The document opens at the note's section |
@@ -172,6 +180,12 @@ app, with the step that fixes each.
 | 52 | Open two documents; install a newer build over this one (Android: `make phone-apk`, no uninstall; iPhone: the TestFlight update); airplane mode on, reopen | Still paired; both documents read, and the list marks them "on this phone" |
 | 53 | Open a document; stop that server and serve the same library at the other address (`make luminary TAILSCALE=1` on 8443, or `make phone-server` on 443); phone: **Forget this server** > **Forget, keep documents**, then pair from the new address | The document is still "on this phone" after the first sync, and opens where you left it |
 | 54 | Leave the phone paired; serve a different Luminary at its address (`make phone-server LIBRARY=scratch`); switch to the phone | "The Luminary at this address does not know this phone"; saved documents still open; **Retry** after restoring the first server syncs again |
-| 55 | Put the Mac to sleep with Tailscale on; open the phone app | Within about 20 seconds: "Offline. Documents you opened before still read." |
+| 55 | Put the Mac to sleep with Tailscale on; open the phone app | Within about 20 seconds: "Offline. Documents saved on this phone still read." |
+| 56 | On the computer, star a document the phone never opened; switch to the phone and wait for "Saving 1 of 1 to keep on this phone..." to go; airplane mode on, open it | It opens with its images; the footer counts it among the documents on this phone |
+| 57 | Footer: untick **Favorites**; star another document on the computer; sync | The new favorite is not saved; the one saved before stays |
+| 58 | Airplane mode off and on quickly while the library is open | A sync runs as the network returns, without waiting 30 seconds |
+| 59 | On the computer, create a space, import one document and pair the phone into it (**Forget, keep documents** first) | Only that space's document is listed; the footer names the space and says the first library's documents stay here |
+| 60 | Forget (keep documents) and pair back into the first library | Its saved documents are "on this phone" at once, at the place you left them; the held line is gone |
+| 61 | Footer: **Delete them** > **Delete all N** while paired with the second space | The held line goes, and the count of documents on this phone drops |
 
 Report each row's result, the text of any unexpected error, and the phone model and OS version.

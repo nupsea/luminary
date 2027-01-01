@@ -1,5 +1,15 @@
 import { ArrowLeft, ListTree, SquarePen, Type } from "lucide-react"
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import {
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 
 import { sectionTitle } from "@/components/reader/sectionTitle"
 import { Button, IconButton } from "@/components/ui/button"
@@ -13,7 +23,9 @@ import type { CachedContent, CachedDocument, ReadingCache, SectionText } from ".
 import { takeDraft } from "./draft"
 import { useHeldImages } from "./heldImages"
 import { LibraryShelf } from "./LibraryShelf"
+import { READABLE } from "./keep"
 import { type Attachment, HeldNotes, NotesList } from "./Notes"
+import { OnThisPhone } from "./OnThisPhone"
 import { heldElsewhere, type PhoneNote } from "./outbox"
 import { type Place, placeOnScreen } from "./place"
 import { type Goto, SectionFlow } from "./SectionFlow"
@@ -29,21 +41,19 @@ const REVOKED =
   "This phone's pairing was revoked, and the documents it saved are gone. Notes not yet sent stay here. Forget it, then pair again."
 const UNKNOWN =
   "The Luminary at this address does not know this phone. Documents saved here still read. Pair again with the right one to keep them in step."
-const OFFLINE = "Offline. Documents you opened before still read."
+const OFFLINE = "Offline. Documents saved on this phone still read."
 
 // The editor is CodeMirror, about a third of the phone's script; it loads when a note opens, so
 // the app's start does not parse it.
 const NoteEditor = lazy(() => import("./NoteEditor").then((m) => ({ default: m.NoteEditor })))
-
-/** Stages whose sections exist; anything earlier has nothing to read yet. */
-const READABLE = new Set(["complete", "enriching"])
 
 type Tab = "documents" | "notes" | "study"
 type Editing = { note: PhoneNote | null; attach: Attachment | null; restored?: { title: string; content: string } }
 
 /**
  * The paired phone's library (#454) and notes (#455): the lists follow the server's change feed,
- * a document's text is saved the first time it is opened, and notes are written to an outbox
+ * a document's text is saved the first time it is opened, or after a sync when it is a favorite
+ * or recently opened and the user keeps those (keep.ts), and notes are written to an outbox
  * that is sent whenever the server can be reached.
  */
 export function Library({ pairing, onForget }: { pairing: Pairing; onForget: () => Promise<void> }) {
@@ -125,6 +135,11 @@ export function Library({ pairing, onForget }: { pairing: Pairing; onForget: () 
     <section className="flex flex-col gap-3">
       {/* Pairing again keeps the saved documents: the next sync keeps every one it still lists. */}
       <SyncLine state={sync} onRetry={lib.retry} onPairAgain={() => void forget("keep")} />
+      {sync === "synced" && lib.keeping && (
+        <p className="text-caption text-ink-3">
+          Saving {lib.keeping.done + 1} of {lib.keeping.total} to keep on this phone...
+        </p>
+      )}
       {lib.notices.length > 0 && (
         <Notice
           tone="info"
@@ -178,7 +193,14 @@ export function Library({ pairing, onForget }: { pairing: Pairing; onForget: () 
           onStar={lib.star}
         />
       )}
-      <ServerFooter pairing={pairing} unsent={unsent} onForget={forget} />
+      <ServerFooter
+        pairing={pairing}
+        space={lib.library.name ?? (lib.library.id && lib.library.id !== "default" ? lib.library.id : null)}
+        unsent={unsent}
+        onForget={forget}
+      >
+        <OnThisPhone keep={lib.keep} onKeep={lib.chooseKeep} saved={saved.size} held={lib.held} onDropHeld={lib.dropHeld} />
+      </ServerFooter>
     </section>
   )
 }
@@ -457,12 +479,17 @@ function Contents({
 
 function ServerFooter({
   pairing,
+  space,
   unsent,
   onForget,
+  children,
 }: {
   pairing: Pairing
+  /** The space the phone reads, when the server names one other than its default. */
+  space: string | null
   unsent: number
   onForget: (documents: "keep" | "delete") => Promise<void>
+  children?: ReactNode
 }) {
   const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState<string>()
@@ -477,9 +504,15 @@ function ServerFooter({
   }
 
   return (
-    <footer className="mt-4 flex flex-col gap-2 text-caption text-ink-3">
+    <footer className="mt-4 flex flex-col gap-3 border-t border-hairline pt-4 text-caption text-ink-3">
+      {children}
       <p>
         Paired with <span className="font-mono">{host}</span>
+        {space && (
+          <>
+            , space <span className="text-ink-1">{space}</span>
+          </>
+        )}
       </p>
       {!confirming ? (
         <Button size="sm" className="self-start" onClick={() => setConfirming(true)}>

@@ -4,8 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { configureTransport, NoAnswerError } from "@/lib/apiClient"
 import type { DocumentFigure } from "@/lib/sectionFigures"
 
-import { ReadingCache, type SectionText } from "./cache"
+import { HELD_FOR_MS, ReadingCache, type SectionText } from "./cache"
 import { NOTE_IMAGES } from "./images"
+import { type KeepChoices, keepOnPhone, keptDocuments } from "./keep"
 import {
   CONTENT_PAGE,
   isOlderServer,
@@ -37,7 +38,7 @@ interface Doc {
 /** The few routes the phone reads, over an in-memory library with a change log. */
 class FakeServer {
   docs = new Map<string, Doc>()
-  log: { seq: number; id: string; op: "upsert" | "delete" }[] = []
+  log: { seq: number; id: string; op: "upsert" | "delete"; entity: "document" | "note" }[] = []
   epoch = "e1"
   revoked = false
   /** A 401 naming why, as the server has since refusals carried a `code`. */
@@ -56,6 +57,12 @@ class FakeServer {
   noCover = new Set<string>()
   /** A server from before the favorite route: the framework's own 404. */
   routeless = false
+  /** A server before 0.24.1: no `ids` filter, no space in the feed, no import on a window. */
+  older = false
+  /** Documents whose text the server fails to send: a 500. */
+  broken = new Set<string>()
+  library = "default"
+  libraryName: string | null = null
 
   put(doc: Doc) {
     this.docs.set(doc.id, doc)
@@ -67,11 +74,16 @@ class FakeServer {
     this.record(id, "delete")
   }
 
+  /** A note written on the computer: the feed names it; `notes` holds what it is now. */
+  logNote(id: string, op: "upsert" | "delete") {
+    this.record(id, op, "note")
+  }
+
   private seq = 0
 
-  private record(id: string, op: "upsert" | "delete") {
+  private record(id: string, op: "upsert" | "delete", entity: "document" | "note" = "document") {
     this.log = this.log.filter((c) => c.id !== id)
-    this.log.push({ seq: ++this.seq, id, op })
+    this.log.push({ seq: ++this.seq, id, op, entity })
   }
 
   fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -85,7 +97,10 @@ class FakeServer {
     if (this.silent) return new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))))
     const q = url.searchParams
     if (path === "/changes") return json(this.changes(q))
-    if (path === "/notes") return json(this.notes)
+    if (path === "/notes") {
+      const asked = !this.older && q.get("ids")?.split(",")
+      return json(asked ? this.notes.filter((n) => asked.includes(n.id)) : this.notes)
+    }
     const star = path.match(/^\/documents\/([^/]+)\/favorite$/)
     if (star && this.routeless) return json({ detail: "Not Found" }, 404)
     if (star && init?.method === "PUT") {
@@ -105,7 +120,8 @@ class FakeServer {
       return json({ items: all.slice((page - 1) * size, page * size), total: all.length, page, page_size: size })
     }
     if (path === "/documents") {
-      const items = [...this.docs.values()].map(docFields)
+      const asked = !this.older && q.get("ids")?.split(",")
+      const items = [...this.docs.values()].filter((d) => !asked || asked.includes(d.id)).map(docFields)
       return json({ items, total: items.length, page: 1, page_size: 100 })
     }
     const doc = path.match(/^\/documents\/([^/]+)$/)
@@ -117,10 +133,12 @@ class FakeServer {
     }
     const window = path.match(/^\/sections\/([^/]+)\/content$/)
     if (window) {
+      if (this.broken.has(window[1])) return json({ detail: "boom" }, 500)
       const all = this.docs.get(window[1])!.sections
       const offset = Number(q.get("offset"))
       const items = all.slice(offset, offset + Number(q.get("limit"))).map((s) => this.item(s, true))
-      const body = JSON.stringify({ items, total: all.length, offset, limit: Number(q.get("limit")) })
+      const revision = this.older ? undefined : String(hash(all.map((s) => s.id).join("\n")))
+      const body = JSON.stringify({ items, total: all.length, offset, limit: Number(q.get("limit")), revision })
       const etag = `"${body.length}-${hash(body)}"`
       if (ifNoneMatch === etag) return new Response(null, { status: 304 })
       return new Response(body, { status: 200, headers: { ETag: etag, "Content-Type": "application/json" } })
@@ -139,10 +157,11 @@ class FakeServer {
     const page = after.slice(0, limit)
     return {
       epoch: this.epoch,
-      changes: page.map((c) => ({ seq: c.seq, entity: "document", entity_id: c.id, op: c.op, at: "2026-12-11T00:00:00Z" })),
+      changes: page.map((c) => ({ seq: c.seq, entity: c.entity, entity_id: c.id, op: c.op, at: "2026-12-11T00:00:00Z" })),
       next: page.at(-1)?.seq ?? from,
       more: after.length > limit,
       resync,
+      ...(this.older ? {} : { library: this.library, library_name: this.libraryName }),
     }
   }
 
@@ -184,6 +203,19 @@ function docFields(doc: Doc) {
   }
 }
 
+function note(id: string, content = "Note."): NoteFields {
+  return {
+    id,
+    document_id: null,
+    section_id: null,
+    title: null,
+    content,
+    rev: 1,
+    created_at: "2026-12-27T00:00:00Z",
+    updated_at: "2026-12-27T00:00:00Z",
+  }
+}
+
 function book(id: string, sections = 1, text = "Text."): Doc {
   return { id, title: `Book ${id}`, sections: Array.from({ length: sections }, (_, i) => ({ id: `${id}-s${i}`, text })) }
 }
@@ -219,7 +251,53 @@ describe("syncLibrary", () => {
     server.requests = []
     await syncLibrary(cache, ORIGIN)
     expect(await ids()).toEqual(["1", "2", "3"])
-    expect(server.requests.map((r) => r.path)).toEqual(["/changes", "/documents/3"])
+    expect(server.requests.map((r) => r.path)).toEqual(["/changes", "/documents"])
+  })
+
+  it("reads a day of changes a hundred to a request, where it made one each", async () => {
+    for (let i = 1; i <= 150; i++) server.put(book(String(i)))
+    await syncLibrary(cache, ORIGIN)
+    for (let i = 1; i <= 150; i++) server.put({ ...book(String(i)), title: `New ${i}` })
+    server.remove("7")
+    server.requests = []
+    const synced = await syncLibrary(cache, ORIGIN)
+    expect(server.requests.map((r) => r.path)).toEqual(["/changes", "/documents", "/documents"])
+    expect((await cache.documents()).length).toBe(149)
+    expect((await cache.documents()).every((d) => d.title.startsWith("New"))).toBe(true)
+    expect(synced).toEqual({ whole: false, changed: new Set((await cache.documents()).map((d) => d.id)) })
+  })
+
+  it("reads each id alone from a server that ignores the filter, and trusts one whose whole list it asked for", async () => {
+    server.older = true
+    server.put(book("1"))
+    server.put(book("2"))
+    await syncLibrary(cache, ORIGIN)
+    server.put({ ...book("2"), title: "New 2" })
+    server.requests = []
+    await syncLibrary(cache, ORIGIN)
+    // Its first page names 1, which was not asked for: the filter was dropped.
+    expect(server.requests.map((r) => r.path)).toEqual(["/changes", "/documents", "/documents/2"])
+    expect((await cache.documents()).find((d) => d.id === "2")?.title).toBe("New 2")
+
+    server.remove("1")
+    server.put({ ...book("2"), title: "Newer 2" })
+    server.requests = []
+    await syncLibrary(cache, ORIGIN)
+    // Its whole list is the one document asked for: nothing needs asking again.
+    expect(server.requests.map((r) => r.path)).toEqual(["/changes", "/documents"])
+    expect(await ids()).toEqual(["2"])
+  })
+
+  it("reads the notes the feed names in one request", async () => {
+    server.notes = [note("n1"), note("n2")]
+    await syncLibrary(cache, ORIGIN)
+    server.notes = [{ ...note("n1"), content: "Edited." }]
+    server.logNote("n1", "upsert")
+    server.logNote("n2", "upsert")
+    server.requests = []
+    await syncLibrary(cache, ORIGIN)
+    expect(server.requests.map((r) => r.path)).toEqual(["/changes", "/notes"])
+    expect((await cache.notes()).map((n) => [n.id, n.content])).toEqual([["n1", "Edited."]])
   })
 
   it("reads every document the feed names, gone ones as deletes", async () => {
@@ -275,6 +353,85 @@ describe("syncLibrary", () => {
     configureTransport({ baseUrl: `${other}/api`, fetch: server.fetch })
     await syncLibrary(cache, other)
     expect(await ids()).toEqual(["9"])
+    expect(await cache.savedIds()).toEqual(new Set())
+  })
+
+  it("holds another space's saved documents out of sight, and has them back on return", async () => {
+    server.put(book("1"))
+    server.put(book("2"))
+    await syncLibrary(cache, ORIGIN)
+    await saveDocumentText(cache, "1")
+    await cache.putPlace("1", { sectionId: "1-s0", fraction: 0.5 })
+    const home = { docs: new Map(server.docs), log: [...server.log] }
+
+    // The phone paired into another space on the same computer: its own database and list.
+    server.library = "work"
+    server.epoch = "e-work"
+    server.docs.clear()
+    server.log = []
+    server.put(book("9"))
+    await syncLibrary(cache, ORIGIN)
+    expect(await ids()).toEqual(["9"])
+    expect((await cache.heldDocuments()).map((h) => [h.doc.id, h.epoch])).toEqual([["1", "e1"]])
+    expect(await cache.content("1")).not.toBeNull()
+
+    // Back in the first space, which deleted nothing: the copy reads where it was left.
+    server.library = "default"
+    server.epoch = "e1"
+    server.docs = home.docs
+    server.log = home.log
+    await syncLibrary(cache, ORIGIN)
+    expect(await ids()).toEqual(["1", "2"])
+    expect(await cache.heldDocuments()).toEqual([])
+    expect(await cache.content("1")).not.toBeNull()
+    expect(await cache.place("1")).toEqual({ sectionId: "1-s0", fraction: 0.5 })
+  })
+
+  it("deletes a held copy its own library no longer lists, or all of them when asked", async () => {
+    server.put(book("1"))
+    server.put(book("2"))
+    await syncLibrary(cache, ORIGIN)
+    await saveDocumentText(cache, "1")
+    await saveDocumentText(cache, "2")
+
+    server.library = "work"
+    server.epoch = "e-work"
+    server.docs.clear()
+    server.log = []
+    server.put(book("9"))
+    await syncLibrary(cache, ORIGIN)
+    await saveDocumentText(cache, "9")
+    expect((await cache.heldDocuments()).map((h) => h.doc.id).sort()).toEqual(["1", "2"])
+
+    // The first space deleted document 1 while the phone read the other.
+    server.library = "default"
+    server.epoch = "e1"
+    server.docs.clear()
+    server.log = []
+    server.put(book("2"))
+    await syncLibrary(cache, ORIGIN)
+    expect([...(await cache.savedIds())].sort()).toEqual(["2", "9"])
+    expect((await cache.heldDocuments()).map((h) => h.doc.id)).toEqual(["9"])
+
+    await cache.dropHeld()
+    expect([...(await cache.savedIds())]).toEqual(["2"])
+    expect(await cache.heldDocuments()).toEqual([])
+  })
+
+  it("lets a held copy go after half a year", async () => {
+    server.put(book("1"))
+    await syncLibrary(cache, ORIGIN)
+    await saveDocumentText(cache, "1")
+    server.library = "work"
+    server.epoch = "e-work"
+    server.docs.clear()
+    server.log = []
+    await syncLibrary(cache, ORIGIN)
+    expect(await cache.heldDocuments()).toHaveLength(1)
+
+    const later = Date.now() + HELD_FOR_MS + 1
+    await cache.replaceAll([], [], { server: ORIGIN, epoch: "e-work", next: 0, library: "work" }, later)
+    expect(await cache.heldDocuments()).toEqual([])
     expect(await cache.savedIds()).toEqual(new Set())
   })
 
@@ -400,6 +557,44 @@ describe("saveDocumentText", () => {
 
     expect(saved).toHaveLength(CONTENT_PAGE + 2)
     expect(saved.every((s) => s.content === "New.")).toBe(true)
+  })
+
+  it("reads a book again whole when it was re-imported between windows at the same length", async () => {
+    // Every import makes new section ids: the server names the import, so a book that kept its
+    // section count is caught too, which the count alone let through.
+    server.put(book("1", CONTENT_PAGE + 1, "Old."))
+    let windows = 0
+    configureTransport({
+      baseUrl: `${ORIGIN}/api`,
+      fetch: async (input, init) => {
+        if (new URL(String(input)).pathname.endsWith("/content") && ++windows === 1) {
+          const res = await server.fetch(input, init)
+          const again = book("1", CONTENT_PAGE + 1, "New.")
+          again.sections = again.sections.map((s) => ({ ...s, id: `${s.id}-again` }))
+          server.docs.set("1", again)
+          return res
+        }
+        return server.fetch(input, init)
+      },
+    })
+
+    const saved = sectionsOf(await saveDocumentText(cache, "1"))
+
+    expect(saved).toHaveLength(CONTENT_PAGE + 1)
+    expect(saved.every((s) => s.content === "New.")).toBe(true)
+    expect(windows).toBe(4)
+  })
+
+  it("writes nothing the server sent once sealed by a revoke", async () => {
+    server.put(book("1"))
+    await syncLibrary(cache, ORIGIN)
+    const content = await saveDocumentText(cache, "1")
+    cache.seal()
+    await cache.clear()
+    await cache.putContent(content)
+    await syncLibrary(cache, ORIGIN).catch(() => {})
+    expect(await cache.savedIds()).toEqual(new Set())
+    expect(await cache.documents()).toEqual([])
   })
 
   it("reads again offline from what it saved", async () => {
@@ -578,19 +773,6 @@ describe("saveNoteImages", () => {
   const PASTED = "/images/local/notes/pasted.png"
   const SKETCH = "/images/local/notes/sketch.svg"
 
-  function note(id: string, content: string): NoteFields {
-    return {
-      id,
-      document_id: null,
-      section_id: null,
-      title: null,
-      content,
-      rev: 1,
-      created_at: "2026-12-27T00:00:00Z",
-      updated_at: "2026-12-27T00:00:00Z",
-    }
-  }
-
   const held = async () => [...(await cache.imagePaths(NOTE_IMAGES))].sort()
 
   beforeEach(() => {
@@ -694,6 +876,69 @@ describe("saveNoteImages", () => {
     await syncLibrary(cache, ORIGIN)
     server.revoked = true
     await expect(saveNoteImages(cache, ORIGIN)).rejects.toSatisfy(isRevoked)
+  })
+})
+
+describe("keepOnPhone", () => {
+  const ALL: KeepChoices = { favorites: true, recent: true }
+  const contentRequests = () => server.requests.filter((r) => r.path.endsWith("/content")).length
+
+  async function keepAfterSync(choices = ALL) {
+    const synced = await syncLibrary(cache, ORIGIN)
+    const kept = keptDocuments(await cache.documents(), await cache.openedTimes(), choices)
+    return keepOnPhone(cache, kept, synced)
+  }
+
+  it("saves a favorite starred on the computer without it being opened here, images too", async () => {
+    server.put({ ...book("1", 1, "![Figure](__LUMINARY_IMG__/1/fig.png)"), favorite: true })
+    server.put(book("2"))
+    server.files.set("/images/local/1/fig.png", { type: "image/png", body: "png" })
+    await keepAfterSync()
+    expect([...(await cache.savedIds())]).toEqual(["1"])
+    expect((await cache.images("1")).map((i) => i.path)).toEqual(["/images/local/1/fig.png"])
+  })
+
+  it("keeps the recently opened row current, and neither when both are turned off", async () => {
+    server.put(book("1"))
+    server.put(book("2"))
+    await syncLibrary(cache, ORIGIN)
+    await cache.markOpened("2")
+    await keepAfterSync({ favorites: true, recent: false })
+    expect(await cache.savedIds()).toEqual(new Set())
+    await keepAfterSync()
+    expect([...(await cache.savedIds())]).toEqual(["2"])
+  })
+
+  it("asks again only for a kept document the feed names, once it was checked this session", async () => {
+    server.put({ ...book("1"), favorite: true })
+    server.put({ ...book("2"), favorite: true })
+    await keepAfterSync()
+    server.requests = []
+    await keepAfterSync()
+    expect(contentRequests()).toBe(0)
+
+    server.put({ ...book("2", 1, "Re-imported."), favorite: true })
+    server.requests = []
+    await keepAfterSync()
+    expect(server.requests.filter((r) => r.path.endsWith("/content")).map((r) => r.path)).toEqual(["/sections/2/content"])
+    expect(sectionsOf((await cache.content("2"))!)[0].content).toBe("Re-imported.")
+  })
+
+  it("leaves a document still importing, and one the server cannot send, for later", async () => {
+    server.put({ ...book("1"), favorite: true, stage: "parsing" })
+    server.put({ ...book("2"), favorite: true })
+    server.put({ ...book("3"), favorite: true })
+    server.broken.add("2")
+    await keepAfterSync()
+    expect([...(await cache.savedIds())]).toEqual(["3"])
+  })
+
+  it("stops at a lost connection and passes it up", async () => {
+    server.put({ ...book("1"), favorite: true })
+    const synced = await syncLibrary(cache, ORIGIN)
+    const kept = keptDocuments(await cache.documents(), await cache.openedTimes(), ALL)
+    server.offline = true
+    await expect(keepOnPhone(cache, kept, synced)).rejects.toSatisfy(isUnreachable)
   })
 })
 

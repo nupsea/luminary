@@ -1,7 +1,7 @@
 import { ApiError, apiFetch, apiGet, apiPut } from "@/lib/apiClient"
 import { type DocumentFigure, fetchDocumentFigures, figurePath } from "@/lib/sectionFigures"
 
-import type { CachedContent, CachedDocument, CachedNote, ContentPage, ReadingCache, SectionText } from "./cache"
+import type { CachedContent, CachedDocument, CachedNote, ContentPage, Cursor, ReadingCache, SectionText } from "./cache"
 import { imagePathsIn, NOTE_IMAGES } from "./images"
 
 interface Change {
@@ -16,6 +16,9 @@ interface ChangesPage {
   next: number
   more: boolean
   resync: boolean
+  /** The space the feed is of; absent from a server before 0.24.1. */
+  library?: string
+  library_name?: string | null
 }
 
 interface DocumentFields {
@@ -50,6 +53,8 @@ export interface NoteFields {
 interface ContentWindow {
   items: SectionText[]
   total: number
+  /** Which import the window is of; absent from a server before 0.24.1. */
+  revision?: string
 }
 
 const FEED_PAGE = 1000
@@ -94,9 +99,9 @@ async function allDocuments(): Promise<CachedDocument[]> {
 }
 
 /** The document as it stands, or null when it went between the feed and this read. */
-async function documentNow(id: string): Promise<CachedDocument | null> {
+async function documentNow(id: string): Promise<DocumentFields | null> {
   try {
-    return toCached(await apiGet<DocumentFields>(`/documents/${encodeURIComponent(id)}`))
+    return await apiGet<DocumentFields>(`/documents/${encodeURIComponent(id)}`)
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) return null
     throw err
@@ -104,9 +109,9 @@ async function documentNow(id: string): Promise<CachedDocument | null> {
 }
 
 /** The note as it stands, or null when it went between the feed and this read. */
-async function noteNow(id: string): Promise<CachedNote | null> {
+async function noteNow(id: string): Promise<NoteFields | null> {
   try {
-    return toCachedNote(await apiGet<NoteFields>(`/notes/${encodeURIComponent(id)}`))
+    return await apiGet<NoteFields>(`/notes/${encodeURIComponent(id)}`)
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) return null
     throw err
@@ -149,16 +154,65 @@ async function inParallel<T, R>(items: readonly T[], width: number, run: (item: 
   return out
 }
 
-/** Read each id the feed upserted; one gone since is a delete. */
-async function current<T>(named: Named, read: (id: string) => Promise<T | null>): Promise<T[]> {
+/** Ids a list request may name at once: the server's own maximum, one page. */
+const IDS_PER_LIST = 100
+
+/**
+ * The rows a list request returned for `asked`, or null when the server ignored the filter: one
+ * from before 0.24.1 drops the unknown `ids` and answers with its first page instead. Its answer
+ * is still taken when it names nothing unasked and is the whole list, for then every asked id
+ * it leaves out is gone.
+ */
+function honoured<T extends { id: string }>(asked: string[], rows: T[], total: number): T[] | null {
+  const wanted = new Set(asked)
+  return rows.length === total && rows.every((row) => wanted.has(row.id)) ? rows : null
+}
+
+function inOrder<T extends { id: string }>(ids: string[], rows: T[]): (T | null)[] {
+  const byId = new Map(rows.map((row) => [row.id, row]))
+  return ids.map((id) => byId.get(id) ?? null)
+}
+
+async function documentsNamed(ids: string[]): Promise<(DocumentFields | null)[]> {
+  const list = await apiGet<DocumentList>("/documents", { ids: ids.join(","), page_size: IDS_PER_LIST })
+  const rows = honoured(ids, list.items, list.total)
+  return rows ? inOrder(ids, rows) : inParallel(ids, SYNC_FETCHES, documentNow)
+}
+
+async function notesNamed(ids: string[]): Promise<(NoteFields | null)[]> {
+  const list = await apiGet<NoteFields[]>("/notes", { ids: ids.join(",") })
+  const rows = honoured(ids, list, list.length)
+  return rows ? inOrder(ids, rows) : inParallel(ids, SYNC_FETCHES, noteNow)
+}
+
+/**
+ * Read each id the feed upserted, a list request per hundred; one gone since is a delete. Each
+ * id used to cost a request of its own, so a day of edits on the computer waited on a round
+ * trip per row.
+ */
+async function current<F, T>(
+  named: Named,
+  readMany: (ids: string[]) => Promise<(F | null)[]>,
+  convert: (row: F) => T,
+): Promise<T[]> {
   const ids = [...named.upserts]
-  const answers = await inParallel(ids, SYNC_FETCHES, read)
+  const batches: string[][] = []
+  for (let i = 0; i < ids.length; i += IDS_PER_LIST) batches.push(ids.slice(i, i + IDS_PER_LIST))
+  const answers = (await inParallel(batches, SYNC_FETCHES, readMany)).flat()
   const found: T[] = []
-  answers.forEach((item, i) => {
-    if (item) found.push(item)
+  answers.forEach((row, i) => {
+    if (row) found.push(convert(row))
     else named.deletes.add(ids[i])
   })
   return found
+}
+
+/** What a sync found: which documents it named, so what the phone keeps follows them. */
+export interface Synced {
+  /** The library was listed whole: any document may have changed while the phone was away. */
+  whole: boolean
+  /** Documents the feed named as changed, when not whole. */
+  changed: Set<string>
 }
 
 /**
@@ -171,12 +225,13 @@ async function current<T>(named: Named, read: (id: string) => Promise<T | null>)
  * whole listing keeps every saved text it still names and drops only the rest. Clearing here
  * lost every saved document on each re-pair.
  */
-export async function syncLibrary(cache: ReadingCache, server: string): Promise<void> {
+export async function syncLibrary(cache: ReadingCache, server: string): Promise<Synced> {
   let cursor = await cache.cursor()
   if (cursor && cursor.server !== server) cursor = null
   let epoch = cursor?.epoch
   let since = cursor?.next ?? 0
   let whole = cursor === null
+  let library: Pick<Cursor, "library" | "libraryName"> = {}
   const docs = new Named()
   const notes = new Named()
   for (;;) {
@@ -189,22 +244,25 @@ export async function syncLibrary(cache: ReadingCache, server: string): Promise<
     for (const change of page.changes) (change.entity === "note" ? notes : docs).add(change)
     epoch = page.epoch
     since = page.next
+    if (page.library !== undefined) library = { library: page.library, libraryName: page.library_name ?? null }
     if (!page.more) break
   }
-  const next = { server, epoch, next: since }
+  const next: Cursor = { server, epoch: epoch!, next: since, ...library }
   if (whole) {
     const allNotes = await apiGet<NoteFields[]>("/notes")
     await cache.replaceAll(await allDocuments(), allNotes.map(toCachedNote), next)
-    return
+    return { whole: true, changed: new Set() }
   }
-  const delta = {
-    documents: await current(docs, documentNow),
-    notes: await current(notes, noteNow),
-  }
+  const [documents, changedNotes] = await Promise.all([
+    current(docs, documentsNamed, toCached),
+    current(notes, notesNamed, toCachedNote),
+  ])
+  const changed = new Set(documents.map((d) => d.id))
   await cache.applyChanges(
-    { ...delta, documentDeletes: docs.deletes, noteDeletes: notes.deletes },
+    { documents, notes: changedNotes, documentDeletes: docs.deletes, noteDeletes: notes.deletes },
     next,
   )
+  return { whole: false, changed }
 }
 
 async function wholeSection(documentId: string, item: SectionText): Promise<SectionText> {
@@ -222,7 +280,20 @@ async function fetchPage(documentId: string, offset: number, cached?: ContentPag
   if (!res.ok) throw new ApiError(res.status, res.statusText, await res.text().catch(() => ""))
   const window = (await res.json()) as ContentWindow
   const items = await inParallel(window.items, SYNC_FETCHES, (item) => wholeSection(documentId, item))
-  return { offset, etag: res.headers.get("ETag"), total: window.total, items }
+  return { offset, etag: res.headers.get("ETag"), total: window.total, revision: window.revision, items }
+}
+
+/**
+ * Whether windows read one by one are of one import. Each names its import where the server
+ * does; a server before 0.24.1 names none, and then only the section count can tell. A window
+ * saved before the server named imports, beside one that names its import, cannot be compared,
+ * so it is read again.
+ */
+function oneImport(pages: ContentPage[]): boolean {
+  if (!pages.every((p) => p.total === pages[0].total)) return false
+  const named = pages.filter((p) => p.revision)
+  if (named.length === 0) return true
+  return named.length === pages.length && named.every((p) => p.revision === named[0].revision)
 }
 
 /**
@@ -230,14 +301,14 @@ async function fetchPage(documentId: string, offset: number, cached?: ContentPag
  * holds is asked for by its ETag, so an unchanged document costs one 304 per window. A long
  * section the window shortened is fetched whole: the saved copy is never the shortened one.
  * The first window says how many there are; the rest, and the figures, are asked for side by
- * side. Windows that disagree on the count were read across a re-import, and are read again.
+ * side. Windows of different imports were read across a re-import, and are read again, once.
  */
 export async function saveDocumentText(cache: ReadingCache, documentId: string): Promise<CachedContent> {
   const before = await cache.content(documentId)
   const held = (offset: number) => before?.pages.find((p) => p.offset === offset)
   const [pages, figures] = await Promise.all([
     allWindows(documentId, held).then(async (read) =>
-      read.every((p) => p.total === read[0].total) ? read : allWindows(documentId, () => undefined),
+      oneImport(read) ? read : allWindows(documentId, () => undefined),
     ),
     figuresNow(documentId, before?.figures),
   ])

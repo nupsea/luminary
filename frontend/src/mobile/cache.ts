@@ -46,6 +46,8 @@ export interface ContentPage {
   offset: number
   etag: string | null
   total: number
+  /** The import the window is of (sections' ids hashed); absent where the server did not say. */
+  revision?: string
   items: SectionText[]
 }
 
@@ -166,8 +168,37 @@ export interface FeedDelta {
 /** Where the change feed left off, and for which server: another server's cursor means nothing. */
 export interface Cursor {
   server: string
+  /** The library's database: every library has its own, and a restored one a new one. */
   epoch: string
   next: number
+  /** The space the feed is of, as the server named it; absent from a server before 0.24.1. */
+  library?: string
+  libraryName?: string | null
+}
+
+/**
+ * A saved document of a library the phone no longer syncs with, kept with its text, images and
+ * place rather than deleted, so pairing with that library again reads it at once. `epoch` is the
+ * library's: its next whole listing deletes the ones it no longer has.
+ */
+export interface HeldDocument {
+  epoch: string
+  doc: CachedDocument
+  heldAt: string
+}
+
+/** How long a copy of another library is held before it is deleted; as long as tombstones live. */
+export const HELD_FOR_MS = 180 * 24 * 60 * 60_000
+
+/**
+ * Whether a whole listing under *next* is of another library than the one the phone held under
+ * *before*. Another database (epoch) alone is not: a library restored on its computer gets a new
+ * one, and what the restore left out is gone. Another database reached at another address or
+ * under another space is: the copies it does not list belong to the library left, not to it.
+ */
+function leavesLibrary(before: Cursor | null, next: Cursor): boolean {
+  if (!before || before.epoch === next.epoch) return false
+  return before.server !== next.server || before.library !== next.library
 }
 
 const DB_NAME = "luminary-reading"
@@ -197,6 +228,9 @@ const placeKey = (documentId: string) => `place:${documentId}`
 /** When this phone last opened a document, for the library's Recently opened row. */
 const OPENED = "opened:"
 const openedKey = (documentId: string) => `${OPENED}${documentId}`
+const HELD = "held:"
+const heldKey = (documentId: string) => `${HELD}${documentId}`
+const HELD_RANGE = () => IDBKeyRange.bound(HELD, `${HELD}\uffff`)
 /** The study session a server is filing this phone's reviews under, until it is ended. */
 const reviewSessionKey = (server: string) => `review-session:${server}`
 /** The Study shelves as the server last listed them. */
@@ -235,9 +269,20 @@ function committed(tx: IDBTransaction): Promise<void> {
 
 export class ReadingCache {
   private readonly db: IDBDatabase
+  private sealed = false
 
   private constructor(db: IDBDatabase) {
     this.db = db
+  }
+
+  /**
+   * Refuse every later write of what the server sent, for as long as this store is open. A
+   * revoke deletes the copy while a save may still be running (the reader's, or the pass that
+   * keeps favorites): sealed first, nothing it fetched before the revoke lands after the delete.
+   * Pairing again opens the store anew.
+   */
+  seal(): void {
+    this.sealed = true
   }
 
   /**
@@ -311,6 +356,7 @@ export class ReadingCache {
 
   /** One document as the server last sent it, changed here: a star set before the feed says so. */
   async putDocument(doc: CachedDocument): Promise<void> {
+    if (this.sealed) return
     const tx = this.db.transaction(DOCUMENTS, "readwrite")
     tx.objectStore(DOCUMENTS).put(doc)
     await committed(tx)
@@ -331,6 +377,7 @@ export class ReadingCache {
   }
 
   async putCover(cover: CachedCover): Promise<void> {
+    if (this.sealed) return
     const tx = this.db.transaction(COVERS, "readwrite")
     tx.objectStore(COVERS).put(cover)
     await committed(tx)
@@ -363,6 +410,7 @@ export class ReadingCache {
   }
 
   async putContent(content: CachedContent): Promise<void> {
+    if (this.sealed) return
     const tx = this.db.transaction(CONTENT, "readwrite")
     tx.objectStore(CONTENT).put(content)
     await committed(tx)
@@ -395,6 +443,7 @@ export class ReadingCache {
   }
 
   async putImage(image: CachedImage): Promise<void> {
+    if (this.sealed) return
     const tx = this.db.transaction(IMAGES, "readwrite")
     tx.objectStore(IMAGES).put(image)
     await committed(tx)
@@ -408,6 +457,7 @@ export class ReadingCache {
 
   /** A feed delta and its cursor in one transaction, so a crash never skips or replays half. */
   async applyChanges(delta: FeedDelta, cursor: Cursor): Promise<void> {
+    if (this.sealed) return
     const tx = this.db.transaction(SYNCED, "readwrite")
     for (const doc of delta.documents) tx.objectStore(DOCUMENTS).put(doc)
     for (const id of delta.documentDeletes) {
@@ -424,25 +474,71 @@ export class ReadingCache {
     await committed(tx)
   }
 
-  /** The whole library from scratch; text and images stay only for documents still in it. */
-  async replaceAll(docs: CachedDocument[], notes: CachedNote[], cursor: Cursor): Promise<void> {
+  /**
+   * The whole library from scratch. A saved document it still lists keeps its text and images,
+   * by id. One it does not list is deleted when it was this library's: it went while the phone
+   * was away. One of the library the phone is leaving (the cursor before names another) is held
+   * instead, and a held one that this library lists again is back as it was. A held copy goes
+   * when its own library no longer lists it, or after HELD_FOR_MS.
+   */
+  async replaceAll(docs: CachedDocument[], notes: CachedNote[], cursor: Cursor, now = Date.now()): Promise<void> {
+    if (this.sealed) return
     const keep = new Set(docs.map((d) => d.id))
+    const before = await this.cursor()
     const saved = await this.savedIds()
-    const listed = (await settle(this.db.transaction(DOCUMENTS, "readonly").objectStore(DOCUMENTS).getAllKeys())) as string[]
+    const held = await this.heldDocuments()
+    const heldIds = new Set(held.map((h) => h.doc.id))
+    const listed = (await settle(this.db.transaction(DOCUMENTS, "readonly").objectStore(DOCUMENTS).getAll())) as CachedDocument[]
+    const leaving = leavesLibrary(before, cursor) ? before!.epoch : null
+
     const tx = this.db.transaction(SYNCED, "readwrite")
-    tx.objectStore(DOCUMENTS).clear()
-    for (const doc of docs) tx.objectStore(DOCUMENTS).put(doc)
-    for (const id of new Set([...saved, ...listed])) {
-      if (keep.has(id)) continue
+    const meta = tx.objectStore(META)
+    const drop = (id: string) => {
       tx.objectStore(CONTENT).delete(id)
       tx.objectStore(IMAGES).delete(imagesOf(id))
       tx.objectStore(COVERS).delete(id)
-      tx.objectStore(META).delete(placeKey(id))
-      tx.objectStore(META).delete(openedKey(id))
+      meta.delete(placeKey(id))
+      meta.delete(openedKey(id))
+      meta.delete(heldKey(id))
+    }
+    tx.objectStore(DOCUMENTS).clear()
+    for (const doc of docs) tx.objectStore(DOCUMENTS).put(doc)
+    const listedIds = new Set(listed.map((d) => d.id))
+    for (const doc of listed) {
+      if (keep.has(doc.id)) continue
+      if (leaving && saved.has(doc.id)) {
+        meta.put({ epoch: leaving, doc, heldAt: new Date(now).toISOString() } satisfies HeldDocument, heldKey(doc.id))
+      } else drop(doc.id)
+    }
+    for (const id of saved) if (!keep.has(id) && !listedIds.has(id) && !heldIds.has(id)) drop(id)
+    for (const h of held) {
+      if (keep.has(h.doc.id)) meta.delete(heldKey(h.doc.id))
+      else if (h.epoch === cursor.epoch || now - Date.parse(h.heldAt) > HELD_FOR_MS) drop(h.doc.id)
     }
     tx.objectStore(NOTES).clear()
     for (const note of notes) tx.objectStore(NOTES).put(note)
-    tx.objectStore(META).put(cursor, CURSOR_KEY)
+    meta.put(cursor, CURSOR_KEY)
+    await committed(tx)
+  }
+
+  /** Saved documents of libraries the phone does not sync with now. */
+  async heldDocuments(): Promise<HeldDocument[]> {
+    const tx = this.db.transaction(META, "readonly")
+    return (await settle(tx.objectStore(META).getAll(HELD_RANGE()))) as HeldDocument[]
+  }
+
+  /** Delete every held copy of another library: the user freeing the phone's space. */
+  async dropHeld(): Promise<void> {
+    const held = await this.heldDocuments()
+    const tx = this.db.transaction([CONTENT, IMAGES, COVERS, META], "readwrite")
+    for (const { doc } of held) {
+      tx.objectStore(CONTENT).delete(doc.id)
+      tx.objectStore(IMAGES).delete(imagesOf(doc.id))
+      tx.objectStore(COVERS).delete(doc.id)
+      tx.objectStore(META).delete(placeKey(doc.id))
+      tx.objectStore(META).delete(openedKey(doc.id))
+      tx.objectStore(META).delete(heldKey(doc.id))
+    }
     await committed(tx)
   }
 
@@ -480,6 +576,7 @@ export class ReadingCache {
   }
 
   async putStudyShelves<T>(saved: SavedShelves<T>): Promise<void> {
+    if (this.sealed) return
     const tx = this.db.transaction(META, "readwrite")
     tx.objectStore(META).put(saved, SHELVES_KEY)
     await committed(tx)
@@ -505,6 +602,7 @@ export class ReadingCache {
    * write: a card a review removes meanwhile is only removed again.
    */
   async keepShelves(shelves: { saved: ShelfCards; cards: CachedCard[] }[], others: "keep" | "drop"): Promise<void> {
+    if (this.sealed) return
     const read = this.db.transaction([SHELF_CARDS, CARDS], "readonly")
     const before = (await settle(read.objectStore(SHELF_CARDS).getAll())) as ShelfCards[]
     const cardIds = (await settle(read.objectStore(CARDS).getAllKeys())) as string[]
