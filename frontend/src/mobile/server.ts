@@ -67,7 +67,7 @@ interface PairResponse {
  * leaves a request hanging, and one hung sync holds back every later one and the unsent notes.
  * A window of 200 sections on a busy server answers in a few seconds; 20 leaves it room.
  */
-export const ANSWER_WITHIN_MS = 20_000
+const ANSWER_WITHIN_MS = 20_000
 
 /** Trade a one-time code for this phone's token; nothing is sent but the code and the name. */
 export async function pairWith(server: Server, code: string, name: string): Promise<Pairing> {

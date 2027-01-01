@@ -14,6 +14,7 @@
 #   6. that token is refused a route only the app may call (#532)
 #   7. the device is listed, then revoked
 #   8. the revoked token is refused
+#   9. the refusal says `device_revoked`, and a token never issued says `device_unknown`
 #
 # Leaves one revoked device named "smoke-S255" in the list.
 set -euo pipefail
@@ -69,5 +70,12 @@ check "the device is revoked" "204" "$HTTP"
 
 HTTP=$(curl -s -o /dev/null -w "%{http_code}" -H "$EVIL" -H "Authorization: Bearer $TOKEN" "$BASE/notes")
 check "a revoked token is refused" "401" "$HTTP"
+
+# The phone deletes what it saved only for this code (I-93).
+REFUSED=$(curl -s -H "$EVIL" -H "Authorization: Bearer $TOKEN" "$BASE/notes" | json_field code)
+check "a revoked token is refused as revoked" "device_revoked" "$REFUSED"
+
+REFUSED=$(curl -s -H "$EVIL" -H "Authorization: Bearer lum_never-paired" "$BASE/notes" | json_field code)
+check "a token this server never issued is refused as unknown" "device_unknown" "$REFUSED"
 
 exit $FAIL
