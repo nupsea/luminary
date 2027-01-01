@@ -29,11 +29,20 @@ UV_LOCK="$REPO_ROOT/backend/uv.lock"
 CARGO_LOCK="$REPO_ROOT/src-tauri/Cargo.lock"
 # The README's download buttons link each release file by its versioned name.
 README="$REPO_ROOT/README.md"
+# The phone's shell. Left out, every phone build said 0.1.0 whatever it carried, so a tester
+# could not tell which release was installed. Android's versionCode comes from it
+# (major * 1000000 + minor * 1000 + patch) and must never go down, which a shared number
+# keeps; iOS build numbers are the TestFlight run's own.
+MOBILE_CONF="$REPO_ROOT/src-tauri-mobile/tauri.conf.json"
+MOBILE_CARGO="$REPO_ROOT/src-tauri-mobile/Cargo.toml"
+MOBILE_LOCK="$REPO_ROOT/src-tauri-mobile/Cargo.lock"
 
 if [ "$#" -eq 0 ]; then
-    python3 - "$PYPROJECT" "$PKG" "$PKG_LOCK" "$TAURI_CONF" "$CARGO" "$UV_LOCK" "$CARGO_LOCK" "$README" <<'PY'
+    python3 - "$PYPROJECT" "$PKG" "$PKG_LOCK" "$TAURI_CONF" "$CARGO" "$UV_LOCK" "$CARGO_LOCK" "$README" \
+        "$MOBILE_CONF" "$MOBILE_CARGO" "$MOBILE_LOCK" <<'PY'
 import re, sys
-pyproject, pkg, pkg_lock, tauri_conf, cargo, uv_lock, cargo_lock, readme = sys.argv[1:9]
+(pyproject, pkg, pkg_lock, tauri_conf, cargo, uv_lock, cargo_lock, readme,
+ mobile_conf, mobile_cargo, mobile_lock) = sys.argv[1:12]
 
 
 def show(label, path, pattern):
@@ -55,6 +64,9 @@ show("pkg-lock:", pkg_lock, r'"version"\s*:\s*"([^"]+)"')
 show("uv.lock:", uv_lock, lock_pattern("luminary-backend"))
 show("Cargo.lock:", cargo_lock, lock_pattern("luminary-desktop"))
 show("README:", readme, r'releases/download/v([^/]+)/')
+show("phone:", mobile_conf, r'"version"\s*:\s*"([^"]+)"')
+show("phone-cargo:", mobile_cargo, r'(?m)^version\s*=\s*"([^"]+)"')
+show("phone-lock:", mobile_lock, lock_pattern("luminary-mobile"))
 PY
     exit 0
 fi
@@ -65,9 +77,11 @@ if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+.].*)?$ ]]; then
     exit 1
 fi
 
-python3 - "$PYPROJECT" "$PKG" "$PKG_LOCK" "$TAURI_CONF" "$CARGO" "$UV_LOCK" "$CARGO_LOCK" "$README" "$VERSION" <<'PY'
+python3 - "$PYPROJECT" "$PKG" "$PKG_LOCK" "$TAURI_CONF" "$CARGO" "$UV_LOCK" "$CARGO_LOCK" "$README" \
+    "$MOBILE_CONF" "$MOBILE_CARGO" "$MOBILE_LOCK" "$VERSION" <<'PY'
 import re, sys
-pyproject, pkg, pkg_lock, tauri_conf, cargo, uv_lock, cargo_lock, readme, version = sys.argv[1:10]
+(pyproject, pkg, pkg_lock, tauri_conf, cargo, uv_lock, cargo_lock, readme,
+ mobile_conf, mobile_cargo, mobile_lock, version) = sys.argv[1:13]
 
 
 def bump(path, pattern, label):
@@ -127,9 +141,14 @@ text, n = re.subn(
 )
 assert n > 0, "no download links found in README.md"
 open(readme, "w").write(text)
+
+bump(mobile_conf, r'("version"\s*:\s*")[^"]+(")', "src-tauri-mobile/tauri.conf.json")
+bump(mobile_cargo, r'(?m)^(version\s*=\s*")[^"]+(")', "src-tauri-mobile/Cargo.toml")
+bump(mobile_lock, lock_pattern("luminary-mobile"), "src-tauri-mobile/Cargo.lock")
 PY
 
 echo "Set version to $VERSION"
 echo "  backend/pyproject.toml, frontend/package.json, frontend/package-lock.json,"
 echo "  src-tauri/tauri.conf.json, src-tauri/Cargo.toml,"
-echo "  backend/uv.lock, src-tauri/Cargo.lock, README.md download links"
+echo "  backend/uv.lock, src-tauri/Cargo.lock, README.md download links,"
+echo "  src-tauri-mobile/tauri.conf.json, src-tauri-mobile/Cargo.toml, src-tauri-mobile/Cargo.lock"

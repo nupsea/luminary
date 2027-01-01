@@ -6,6 +6,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.1] - 2027-01-02
+
+The phone keeps what it saved. An update, a re-pair at another address or another Luminary answering at the paired one no longer deletes the documents on the phone; only a revoke does. Syncing over Tailscale makes up to four requests at once where it made one. On the computer only a refused phone's answer changes; there is no database migration.
+
+### Changed
+- **The phone reads a sync's changes and a book's windows side by side**, up to four requests at once where each waited on a Tailscale round trip. A book re-imported while it was being saved is read again, so a saved copy never mixes two versions.
+- **The phone app carries the release's version.** It said 0.1.0 in every build; `scripts/version.sh` now sets it with the rest.
+
 ### Fixed
 - **The phone keeps the documents it saved unless it is revoked.** Any 401, including one from another Luminary at the paired address, deleted everything; re-pairing at a new address, or forgetting a server, did too. The server now says whether a token was revoked or is unknown, and only a revoke deletes (I-93). Forget this server offers to keep the documents.
 - **An Android test build installs over the last one.** Each CI runner signed with its own debug key, so every update meant removing the app and what it saved; CI now signs with one key kept as a secret.
