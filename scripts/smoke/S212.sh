@@ -39,6 +39,8 @@ AUDIT_OUT=$(mktemp)
 trap 'rm -f "${AUDIT_OUT}"' EXIT
 
 cd "${EVALS_DIR}"
+# Inherited, it makes `uv run` install the evals lock over the backend's environment.
+unset UV_PROJECT_ENVIRONMENT
 
 for ds in book_time_machine book_alice odyssey; do
   if uv run python audit_golden.py --dataset "${ds}" --backend-url "${BASE}" --quiet > "${AUDIT_OUT}" 2>&1; then

@@ -9,7 +9,7 @@ from httpx import ASGITransport, AsyncClient
 from app.main import app
 from app.models import ChunkModel, SectionModel
 from app.services import article_extractor
-from app.services.ingestion_jobs import IngestionJobRegistry
+from app.services.ingestion_jobs import get_ingestion_jobs
 from app.services.network_errors import explain_page_status
 from app.workflows.ingestion_nodes.parse import parse_node
 from tests.factories import make_chunk, make_document, make_section
@@ -81,10 +81,7 @@ async def test_a_confirmed_reimport_reads_as_running_at_once(test_db, monkeypatc
         session.add(make_document(id=doc_id, format="txt", stage="complete", file_path=str(raw)))
         await session.commit()
 
-    def launch(_registry, _doc_id, work):
-        work.close()
-
-    monkeypatch.setattr(IngestionJobRegistry, "launch", launch)
+    monkeypatch.setattr(get_ingestion_jobs(), "launch", lambda _doc_id, work: work.close())
     async with _client() as client:
         response = await client.post(f"/documents/{doc_id}/reparse", json={"confirm": True})
         assert response.status_code == 200, response.text
