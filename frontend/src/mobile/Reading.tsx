@@ -1,5 +1,15 @@
 import { ArrowLeft, ListTree, SquarePen, Type } from "lucide-react"
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import {
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 
 import { sectionTitle } from "@/components/reader/sectionTitle"
 import { Button, IconButton } from "@/components/ui/button"
@@ -13,13 +23,15 @@ import type { CachedContent, CachedDocument, ReadingCache, SectionText } from ".
 import { takeDraft } from "./draft"
 import { useHeldImages } from "./heldImages"
 import { LibraryShelf } from "./LibraryShelf"
+import { READABLE } from "./keep"
 import { type Attachment, HeldNotes, NotesList } from "./Notes"
+import { OnThisPhone } from "./OnThisPhone"
 import { heldElsewhere, type PhoneNote } from "./outbox"
 import { type Place, placeOnScreen } from "./place"
 import { type Goto, SectionFlow } from "./SectionFlow"
 import type { Pairing } from "./server"
 import { StudyHome } from "./Study"
-import { isRevoked, isUnreachable, saveDocumentImages, saveDocumentText, sectionsOf } from "./sync"
+import { isRevoked, isUnknownHere, isUnreachable, saveDocumentImages, saveDocumentText, sectionsOf } from "./sync"
 import { TOUCH } from "./touch"
 import { TypeSettings } from "./TypeSettings"
 import { type SyncState, usePhoneLibrary } from "./usePhoneLibrary"
@@ -27,21 +39,21 @@ import { useStudyTab } from "./useStudyTab"
 
 const REVOKED =
   "This phone's pairing was revoked, and the documents it saved are gone. Notes not yet sent stay here. Forget it, then pair again."
-const OFFLINE = "Offline. Documents you opened before still read."
+const UNKNOWN =
+  "The Luminary at this address does not know this phone. Documents saved here still read. Pair again with the right one to keep them in step."
+const OFFLINE = "Offline. Documents saved on this phone still read."
 
 // The editor is CodeMirror, about a third of the phone's script; it loads when a note opens, so
 // the app's start does not parse it.
 const NoteEditor = lazy(() => import("./NoteEditor").then((m) => ({ default: m.NoteEditor })))
-
-/** Stages whose sections exist; anything earlier has nothing to read yet. */
-const READABLE = new Set(["complete", "enriching"])
 
 type Tab = "documents" | "notes" | "study"
 type Editing = { note: PhoneNote | null; attach: Attachment | null; restored?: { title: string; content: string } }
 
 /**
  * The paired phone's library (#454) and notes (#455): the lists follow the server's change feed,
- * a document's text is saved the first time it is opened, and notes are written to an outbox
+ * a document's text is saved the first time it is opened, or after a sync when it is a favorite
+ * or recently opened and the user keeps those (keep.ts), and notes are written to an outbox
  * that is sent whenever the server can be reached.
  */
 export function Library({ pairing, onForget }: { pairing: Pairing; onForget: () => Promise<void> }) {
@@ -55,10 +67,15 @@ export function Library({ pairing, onForget }: { pairing: Pairing; onForget: () 
   })
   const docsById = useMemo(() => new Map(docs.map((d) => [d.id, d])), [docs])
   const study = useStudyTab(lib, pairing.server, docs)
-  const canOpen = (doc: CachedDocument) => saved.has(doc.id) || (READABLE.has(doc.stage) && sync !== "offline")
+  const canOpen = (doc: CachedDocument) =>
+    saved.has(doc.id) || (READABLE.has(doc.stage) && sync !== "offline" && sync !== "unknown")
 
-  async function forget() {
-    if (cache) await cache.clear()
+  /**
+   * Forget the pairing; the saved documents go only when asked. Kept, they read until the phone
+   * pairs again, and a sync with the same library keeps every one it still lists.
+   */
+  async function forget(documents: "keep" | "delete") {
+    if (cache && documents === "delete") await cache.clear()
     await onForget()
   }
 
@@ -104,7 +121,7 @@ export function Library({ pairing, onForget }: { pairing: Pairing; onForget: () 
         notes={notes.filter((n) => n.documentId === reading.doc.id)}
         onBack={() => setReading(null)}
         onSaved={lib.onSaved}
-        onRevoked={lib.onRevoked}
+        onRefused={lib.onRefused}
         onNote={(note, attach) => setEditing({ note, attach })}
       />
     )
@@ -116,7 +133,13 @@ export function Library({ pairing, onForget }: { pairing: Pairing; onForget: () 
   const reviewsUnsent = lib.reviews.filter((r) => r.server === pairing.server).length
   return (
     <section className="flex flex-col gap-3">
-      <SyncLine state={sync} onRetry={lib.retry} />
+      {/* Pairing again keeps the saved documents: the next sync keeps every one it still lists. */}
+      <SyncLine state={sync} onRetry={lib.retry} onPairAgain={() => void forget("keep")} />
+      {sync === "synced" && lib.keeping && (
+        <p className="text-caption text-ink-3">
+          Saving {lib.keeping.done + 1} of {lib.keeping.total} to keep on this phone...
+        </p>
+      )}
       {lib.notices.length > 0 && (
         <Notice
           tone="info"
@@ -170,15 +193,51 @@ export function Library({ pairing, onForget }: { pairing: Pairing; onForget: () 
           onStar={lib.star}
         />
       )}
-      <ServerFooter pairing={pairing} unsent={unsent} onForget={forget} />
+      <ServerFooter
+        pairing={pairing}
+        space={lib.library.name ?? (lib.library.id && lib.library.id !== "default" ? lib.library.id : null)}
+        unsent={unsent}
+        onForget={forget}
+      >
+        <OnThisPhone keep={lib.keep} onKeep={lib.chooseKeep} saved={saved.size} held={lib.held} onDropHeld={lib.dropHeld} />
+      </ServerFooter>
     </section>
   )
 }
 
-function SyncLine({ state, onRetry }: { state: SyncState; onRetry?: () => void }) {
+function SyncLine({
+  state,
+  onRetry,
+  onPairAgain,
+}: {
+  state: SyncState
+  onRetry?: () => void
+  onPairAgain: () => void
+}) {
   if (state === "synced") return null
   if (state === "syncing") return <p className="text-caption text-ink-3">Syncing...</p>
   if (state === "revoked") return <Notice tone="negative">{REVOKED}</Notice>
+  if (state === "unknown") {
+    return (
+      <Notice
+        tone="caution"
+        action={
+          <span className="flex gap-2">
+            {onRetry && (
+              <Button size="sm" onClick={onRetry}>
+                Retry
+              </Button>
+            )}
+            <Button size="sm" onClick={onPairAgain}>
+              Pair again
+            </Button>
+          </span>
+        }
+      >
+        {UNKNOWN}
+      </Notice>
+    )
+  }
   const message = state === "offline" ? OFFLINE : state.error
   return (
     <Notice
@@ -208,7 +267,7 @@ function Reader({
   notes,
   onBack,
   onSaved,
-  onRevoked,
+  onRefused,
   onNote,
 }: {
   cache: ReadingCache
@@ -217,7 +276,8 @@ function Reader({
   notes: PhoneNote[]
   onBack: () => void
   onSaved: () => void
-  onRevoked: () => void
+  /** A refusal of the phone's token, handed to the library: true when it was one. */
+  onRefused: (err: unknown) => Promise<boolean>
   onNote: (note: PhoneNote | null, attach: Attachment | null) => void
 }) {
   const textRef = useRef<HTMLDivElement>(null)
@@ -251,10 +311,14 @@ function Reader({
         onSaved()
       } catch (err) {
         if (!live) return
-        if (isRevoked(err)) return onRevoked()
+        // A revoke takes the copy with it and closes the reader; an unknown token leaves both.
+        if (isRevoked(err)) return void onRefused(err)
+        if (isUnknownHere(err)) void onRefused(err)
         const why = isUnreachable(err)
           ? "Offline"
-          : detailFromError(err, "The server could not send this document.").message
+          : isUnknownHere(err)
+            ? "This server does not know this phone"
+            : detailFromError(err, "The server could not send this document.").message
         if (held) setState({ kind: "ready", content: held, note: `${why}: showing the copy saved on this phone.` })
         else setState({ kind: "missing", message: `${why}. Open it once while connected to save it here.` })
         return
@@ -265,9 +329,10 @@ function Reader({
         if (missing > 0) note = `${missing} image${missing === 1 ? "" : "s"} could not be saved.`
       } catch (err) {
         if (isRevoked(err)) {
-          if (live) onRevoked()
+          if (live) void onRefused(err)
           return
         }
+        if (isUnknownHere(err)) void onRefused(err)
         note = "Some images could not be saved. Open it again while connected."
       }
       if (!live) return
@@ -277,7 +342,7 @@ function Reader({
     return () => {
       live = false
     }
-  }, [cache, doc.id, at, onSaved, onRevoked])
+  }, [cache, doc.id, at, onSaved, onRefused])
 
   useBack(onBack)
 
@@ -414,29 +479,40 @@ function Contents({
 
 function ServerFooter({
   pairing,
+  space,
   unsent,
   onForget,
+  children,
 }: {
   pairing: Pairing
+  /** The space the phone reads, when the server names one other than its default. */
+  space: string | null
   unsent: number
-  onForget: () => Promise<void>
+  onForget: (documents: "keep" | "delete") => Promise<void>
+  children?: ReactNode
 }) {
   const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState<string>()
   const host = new URL(pairing.server).host
 
-  async function forget() {
+  async function forget(documents: "keep" | "delete") {
     try {
-      await onForget()
+      await onForget(documents)
     } catch (err) {
       setError(`This phone could not forget the server: ${String(err)}`)
     }
   }
 
   return (
-    <footer className="mt-4 flex flex-col gap-2 text-caption text-ink-3">
+    <footer className="mt-4 flex flex-col gap-3 border-t border-hairline pt-4 text-caption text-ink-3">
+      {children}
       <p>
         Paired with <span className="font-mono">{host}</span>
+        {space && (
+          <>
+            , space <span className="text-ink-1">{space}</span>
+          </>
+        )}
       </p>
       {!confirming ? (
         <Button size="sm" className="self-start" onClick={() => setConfirming(true)}>
@@ -445,8 +521,9 @@ function ServerFooter({
       ) : (
         <div className="flex flex-col gap-2 rounded-md border border-hairline p-3 text-ui text-ink-1">
           <p>
-            This phone forgets its token and every document it saved. Your computer still lists it
-            until you revoke it in Settings &gt; Devices.
+            This phone forgets its token. Your computer still lists it until you revoke it in
+            Settings &gt; Devices. Documents kept here still read, and stay in step once you pair
+            with the same library again.
           </p>
           {unsent > 0 && (
             <p>
@@ -454,12 +531,15 @@ function ServerFooter({
               if you pair with this server again.
             </p>
           )}
-          <div className="flex gap-2">
-            <Button variant="danger" size="sm" onClick={() => void forget()}>
-              Forget
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => void forget("keep")}>
+              Forget, keep documents
+            </Button>
+            <Button variant="danger" size="sm" onClick={() => void forget("delete")}>
+              Forget and delete documents
             </Button>
             <Button size="sm" onClick={() => setConfirming(false)}>
-              Keep
+              Cancel
             </Button>
           </div>
         </div>

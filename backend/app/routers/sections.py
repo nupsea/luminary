@@ -1,3 +1,4 @@
+import hashlib
 import logging
 import re
 from typing import Literal
@@ -74,6 +75,15 @@ class SectionContentPage(BaseModel):
     total: int
     offset: int
     limit: int
+    # The document's sections as a whole, so a client reading several windows can tell they
+    # came from one import: every import makes new section ids, so a re-import changes it
+    # even when the section count stays the same.
+    revision: str = ""
+
+
+def _revision(sections: list[SectionModel]) -> str:
+    ids = "\n".join(s.id for s in sections)
+    return hashlib.sha256(ids.encode()).hexdigest()[:16]
 
 
 class SectionResponse(BaseModel):
@@ -216,6 +226,7 @@ async def get_section_content(
                 request, SectionContentPage(items=[], total=0, offset=offset, limit=limit)
             )
         total = len(sections)
+        revision = _revision(sections)
         sections = sections[offset : offset + limit]
         # This window's chunks and the ones no section claims, never the whole table.
         chunks_by_section = await repo.chunk_texts_by_section(
@@ -262,7 +273,10 @@ async def get_section_content(
             item.content = item.content[:_INLINE_CONTENT_LIMIT]
 
     return cached_json(
-        request, SectionContentPage(items=result, total=total, offset=offset, limit=limit)
+        request,
+        SectionContentPage(
+            items=result, total=total, offset=offset, limit=limit, revision=revision
+        ),
     )
 
 

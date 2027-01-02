@@ -376,6 +376,65 @@ async def test_environment_reports_resolved_models_and_corpus(test_db):
 
 
 @pytest.mark.asyncio
+async def test_environment_names_the_commit_the_backend_runs_from(test_db):
+    """The backend's own checkout, not the harness's (#737): they differ in every A/B."""
+    import shutil
+    import subprocess
+
+    from app.services.eval_environment import BACKEND_DIR
+
+    git = shutil.which("git")
+    if git is None:
+        pytest.skip("no git on this host")
+    expected = subprocess.run(  # noqa: S603 -- fixed argv
+        [git, "describe", "--tags", "--always", "--dirty"],
+        cwd=BACKEND_DIR,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        data = (await client.get("/evals/environment")).json()
+
+    assert data["backend_commit"] == expected
+
+
+def test_a_backend_outside_its_checkout_reports_no_commit(tmp_path, monkeypatch):
+    """A packaged app has no checkout; one inside another repository must not claim its commit."""
+    import subprocess
+
+    from app.services import eval_environment
+
+    monkeypatch.setattr(eval_environment, "BACKEND_DIR", tmp_path)
+    assert eval_environment.backend_commit() is None
+
+    other = tmp_path / "repo"
+    (other / "app").mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(other)], check=True)  # noqa: S603, S607
+    # A commit, so `describe` would answer there if the checkout were not checked.
+    subprocess.run(  # noqa: S603, S607
+        [
+            "git",
+            "-C",
+            str(other),
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "x",
+        ],
+        check=True,
+    )
+    monkeypatch.setattr(eval_environment, "BACKEND_DIR", other / "app")
+    assert eval_environment.backend_commit() is None
+
+
+@pytest.mark.asyncio
 async def test_environment_counts_the_corpus_it_measures(test_db):
     """The fingerprint tracks the library, so a run in a changed corpus is visible as changed."""
     async with db_module.get_session_factory()() as session:

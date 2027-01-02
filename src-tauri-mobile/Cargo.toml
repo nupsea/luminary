@@ -3,7 +3,7 @@
 # of. Apache-2.0, and it bundles no backend, so nothing AGPL ships in it (#534).
 [package]
 name = "luminary-mobile"
-version = "0.1.0"
+version = "0.24.1"
 description = "Luminary on a phone"
 edition = "2021"
 # keyring-core's platform stores need 1.88.

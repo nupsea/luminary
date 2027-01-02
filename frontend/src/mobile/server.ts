@@ -62,9 +62,16 @@ interface PairResponse {
   token: string
 }
 
+/**
+ * How long the phone waits for a server to start answering. A sleeping computer on the tailnet
+ * leaves a request hanging, and one hung sync holds back every later one and the unsent notes.
+ * A window of 200 sections on a busy server answers in a few seconds; 20 leaves it room.
+ */
+const ANSWER_WITHIN_MS = 20_000
+
 /** Trade a one-time code for this phone's token; nothing is sent but the code and the name. */
 export async function pairWith(server: Server, code: string, name: string): Promise<Pairing> {
-  configureTransport({ baseUrl: server.apiBase })
+  configureTransport({ baseUrl: server.apiBase, answerWithinMs: ANSWER_WITHIN_MS })
   const paired = await apiPost<PairResponse>("/devices/pair", { code: code.trim(), name: name.trim() })
   return { server: server.origin, token: paired.token, deviceId: paired.device_id }
 }
@@ -74,5 +81,6 @@ export function serveFrom(pairing: Pairing): void {
   configureTransport({
     baseUrl: `${pairing.server}/api`,
     headers: () => ({ Authorization: `Bearer ${pairing.token}` }),
+    answerWithinMs: ANSWER_WITHIN_MS,
   })
 }

@@ -20,7 +20,7 @@ TMPFILE="$SMOKE_TMPDIR/s192_1.json"
 STATUS=$(curl -s -o "$TMPFILE" -w "%{http_code}" "$BASE/collections/by-document/smoke-nonexistent-doc")
 rm -f "$TMPFILE"
 if [ "$STATUS" = "404" ]; then
-  echo "  PASS: 404 for missing auto-collection"
+  echo "  PASS: 404 for a missing document"
 else
   echo "  FAIL: expected 404, got $STATUS"
   FAIL=1

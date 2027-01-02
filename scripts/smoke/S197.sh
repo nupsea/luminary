@@ -39,12 +39,16 @@ fi
 
 # Only clean up a collection this run created; an auto-collection the library
 # already had is the user's.
-PRE_EXISTING=$(curl -s -o /dev/null -w "%{http_code}" "${BASE}/collections/by-document/${DOC_ID}")
+# A document in no collection answers null (#738).
+collection_of() {
+  curl -s "${BASE}/collections/by-document/$1" \
+    | python3 -c "import json,sys; print((json.load(sys.stdin) or {}).get('id',''))" 2>/dev/null || echo ""
+}
+PRE_EXISTING=$(collection_of "$DOC_ID")
 cleanup() {
   rm -rf "$SMOKE_TMPDIR"
-  if [ "$PRE_EXISTING" = "404" ]; then
-    CID=$(curl -s "${BASE}/collections/by-document/${DOC_ID}" \
-      | python3 -c "import json,sys; print(json.load(sys.stdin).get('id',''))" 2>/dev/null || echo "")
+  if [ -z "$PRE_EXISTING" ]; then
+    CID=$(collection_of "$DOC_ID")
     [ -n "$CID" ] && curl -s -o /dev/null -X DELETE "${BASE}/collections/${CID}" || true
   fi
 }

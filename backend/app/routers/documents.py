@@ -18,7 +18,7 @@ from fastapi.responses import FileResponse, Response
 
 from app.config import Settings, get_settings
 from app.database import get_session_factory
-from app.exceptions import NotFound
+from app.exceptions import InvalidInput, NotFound
 from app.models import (
     DocumentModel,
     LearningObjectiveModel,
@@ -151,6 +151,10 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
+# One page's worth: a client asking for more ids than a page holds could not tell the rest from
+# documents that are gone.
+MAX_LISTED_IDS = 100
+
 # Mirrors the CASE in the enrichment aggregate below; keep the two in step.
 # `pending` and `running` collapse to one reported state because the reader acts
 # on them identically -- work is outstanding.
@@ -256,6 +260,10 @@ async def list_documents(
         default=None, description="Restrict to documents in this collection"
     ),
     favorite: bool | None = Query(default=None, description="Filter by favorite status"),
+    ids: str | None = Query(
+        default=None,
+        description=f"Comma-separated document ids, at most {MAX_LISTED_IDS}: only these",
+    ),
     sort: DocumentSort = Query(default="newest"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
@@ -267,6 +275,7 @@ async def list_documents(
         tag=tag,
         collection_id=collection_id,
         favorite=favorite,
+        ids=_listed_ids(ids),
     )
     async with get_session_factory()() as session:
         total, rows = await DocumentListRepo(session).page(filters, sort, page, page_size)
@@ -280,6 +289,13 @@ async def list_documents(
 
 def _csv(value: str | None) -> list[str]:
     return [v.strip() for v in (value or "").split(",") if v.strip()]
+
+
+def _listed_ids(value: str | None) -> list[str]:
+    ids = list(dict.fromkeys(_csv(value)))
+    if len(ids) > MAX_LISTED_IDS:
+        raise InvalidInput(f"At most {MAX_LISTED_IDS} ids at once.")
+    return ids
 
 
 def _list_item(row: DocumentListRow, collections: list[tuple]) -> DocumentListItem:
@@ -1959,23 +1975,21 @@ async def save_reading_position(
 
 @router.get(
     "/{document_id}/position",
-    response_model=ReadingPositionResponse,
+    response_model=ReadingPositionResponse | None,
     dependencies=[device_scope("read")],
 )
-async def get_reading_position(document_id: str) -> ReadingPositionResponse:
-    """Return the last saved reading position for a document.
+async def get_reading_position(document_id: str) -> ReadingPositionResponse | None:
+    """Return the last saved reading position for a document, or null before its first save.
 
-    Returns 404 if the document does not exist or has no saved position yet.
+    A document never opened is an answer, not an error (#738); 404 is for a document that
+    does not exist.
     """
     async with get_session_factory()() as session:
         await get_or_404(session, DocumentModel, document_id, name="Document")
 
         row = await DocumentRepo(session).reading_position(document_id)
 
-    if row is None:
-        raise HTTPException(status_code=404, detail="No reading position saved for this document")
-
-    return _position_response(row)
+    return None if row is None else _position_response(row)
 
 
 @router.put("/{document_id}/bookmark", response_model=ReadingPositionResponse)

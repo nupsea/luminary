@@ -4,7 +4,7 @@
 # Verifies:
 #   1. backend is healthy
 #   2. GET /devices/remote answers with host, server, from_environment, port and the
-#      Tailscale hints (tailscale_name, https_ready, serving)
+#      Tailscale hints (tailscale_name, https_ready, serving, serve_ports)
 #   3. a name that is not a ts.net name is refused (422)
 #   4. a ts.net name is stored and gives the pairing code its https server
 #   5. the setting is restored to what it was
@@ -39,7 +39,7 @@ restore() {
 trap restore EXIT
 
 KEYS=$(curl -sf "$BASE/devices/remote" | python3 -c "import json,sys;print(','.join(sorted(json.load(sys.stdin))))")
-check "remote access has its fields" "from_environment,host,https_ready,port,server,serving,tailscale_name" "$KEYS"
+check "remote access has its fields" "from_environment,host,https_ready,port,serve_ports,server,serving,tailscale_name" "$KEYS"
 
 HTTP=$(curl -s -o /dev/null -w "%{http_code}" -X PUT -H "Content-Type: application/json" \
     -d '{"host":"luminary.lan"}' "$BASE/devices/remote")

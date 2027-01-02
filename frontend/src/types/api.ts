@@ -411,7 +411,10 @@ export interface paths {
         };
         /**
          * Get Auto Collection By Document
-         * @description Return the auto-collection for a document, or 404 if none exists.
+         * @description Return the auto-collection for a document, or null when it has none.
+         *
+         *     Most documents have none, so that is an answer, not an error (#738); 404 is for a
+         *     document that does not exist.
          */
         get: operations["get_auto_collection_by_document_collections_by_document__document_id__get"];
         put?: never;
@@ -1017,8 +1020,8 @@ export interface paths {
         };
         /**
          * List Changes
-         * @description Changes after `since` in this library, oldest first. With `resync`, the client drops
-         *     its cache: the page restarts from 0 and lists every live note and document.
+         * @description Changes after `since` in this library, oldest first. With `resync`, the client lists
+         *     the library again: the page restarts from 0 and lists every live note and document.
          */
         get: operations["list_changes_changes_get"];
         put?: never;
@@ -2088,9 +2091,10 @@ export interface paths {
         };
         /**
          * Get Reading Position
-         * @description Return the last saved reading position for a document.
+         * @description Return the last saved reading position for a document, or null before its first save.
          *
-         *     Returns 404 if the document does not exist or has no saved position yet.
+         *     A document never opened is an answer, not an error (#738); 404 is for a document that
+         *     does not exist.
          */
         get: operations["get_reading_position_documents__document_id__position_get"];
         put?: never;
@@ -7843,6 +7847,10 @@ export interface components {
             more: boolean;
             /** Resync */
             resync: boolean;
+            /** Library */
+            library: string;
+            /** Library Name */
+            library_name: string | null;
         };
         /**
          * ChapterItem
@@ -12149,6 +12157,11 @@ export interface components {
             offset: number;
             /** Limit */
             limit: number;
+            /**
+             * Revision
+             * @default
+             */
+            revision: string;
         };
         /** SectionHeatmapItem */
         SectionHeatmapItem: {
@@ -14181,7 +14194,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CollectionResponse"];
+                    "application/json": components["schemas"]["CollectionResponse"] | null;
                 };
             };
             /** @description Validation Error */
@@ -15725,6 +15738,8 @@ export interface operations {
                 collection_id?: string | null;
                 /** @description Filter by favorite status */
                 favorite?: boolean | null;
+                /** @description Comma-separated document ids, at most 100: only these */
+                ids?: string | null;
                 sort?: "newest" | "oldest" | "alphabetical" | "most-studied" | "last_accessed" | "weakest-first";
                 page?: number;
                 page_size?: number;
@@ -16935,7 +16950,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ReadingPositionResponse"];
+                    "application/json": components["schemas"]["ReadingPositionResponse"] | null;
                 };
             };
             /** @description Validation Error */
@@ -20379,6 +20394,8 @@ export interface operations {
                 collection_id?: string | null;
                 /** @description Filter by favorite status */
                 favorite?: boolean | null;
+                /** @description Comma-separated note ids, at most 100: only these */
+                ids?: string | null;
                 page?: number;
                 /** @description Omit for the full list (the historical behaviour every caller relies on). Declared because FastAPI drops unknown query params silently, so a caller that passed page_size used to believe it had paginated when it had not. */
                 page_size?: number | null;

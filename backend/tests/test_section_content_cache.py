@@ -55,6 +55,26 @@ async def test_an_unchanged_section_answers_304_and_a_changed_one_a_new_tag(
     assert changed.status_code == 200 and changed.headers["etag"] != tag
 
 
+async def test_every_window_names_the_import_a_reimport_of_the_same_length_a_new_one(
+    client, memory_db
+):
+    """A phone saving a book window by window compares these: a re-import between two windows
+    keeps the count when the book keeps its sections, so the count alone let a copy mix both."""
+    path = f"/sections/{DOC}/content"
+    first = (await client.get(path, params={"offset": 0, "limit": 1})).json()
+    second = (await client.get(path, params={"offset": 1, "limit": 1})).json()
+    assert first["revision"] and first["revision"] == second["revision"]
+
+    async with memory_db.factory() as session:
+        await session.execute(
+            update(SectionModel).where(SectionModel.id == "s2").values(id="s2-reimported")
+        )
+        await session.commit()
+    after = (await client.get(path, params={"offset": 1, "limit": 1})).json()
+    assert after["total"] == second["total"]
+    assert after["revision"] != first["revision"]
+
+
 async def test_a_large_page_is_compressed_only_for_a_client_that_accepts_it(client):
     path = f"/sections/{DOC}/content"
     plain = await client.get(path, headers={"Accept-Encoding": "identity"})

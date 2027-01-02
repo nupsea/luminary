@@ -11,6 +11,21 @@ export interface ApiTransport {
   headers?: () => HeadersInit
   /** A fetch to use instead of the global one, e.g. a native client that pins the server's certificate. */
   fetch?: typeof fetch
+  /**
+   * How long a request waits for the server's response headers before it fails as unreachable
+   * (a `TypeError`, as a fetch with no network does). Over Tailscale a computer that is asleep
+   * leaves a request hanging rather than refused. The body is not timed: a large image still
+   * downloads. Unset, a request waits as long as the platform lets it.
+   */
+  answerWithinMs?: number
+}
+
+/** The rejection of a request whose server did not answer in time: unreachable, not an error. */
+export class NoAnswerError extends TypeError {
+  constructor(ms: number) {
+    super(`The server did not answer within ${Math.round(ms / 1000)} seconds.`)
+    this.name = "NoAnswerError"
+  }
 }
 
 let transport: ApiTransport = { baseUrl: API_BASE }
@@ -153,11 +168,19 @@ export async function apiFetch(
   }
   // Looked up per call, not captured at import, so a replaced global fetch is the one used.
   const send = transport.fetch ?? fetch
-  return send(url, {
-    ...init,
-    headers: finalHeaders,
-    body: encoded ?? undefined,
-  })
+  const sent = { ...init, headers: finalHeaders, body: encoded ?? undefined }
+  const within = transport.answerWithinMs
+  // A caller's own signal decides for itself, as a streaming reader's does.
+  if (!within || init.signal) return send(url, sent)
+  const timer = new AbortController()
+  const handle = setTimeout(() => timer.abort(), within)
+  try {
+    return await send(url, { ...sent, signal: timer.signal })
+  } catch (err) {
+    throw timer.signal.aborted ? new NoAnswerError(within) : err
+  } finally {
+    clearTimeout(handle)
+  }
 }
 
 // Returns parsed JSON, or `null` for 204 No Content. Throws `ApiError` on non-2xx.

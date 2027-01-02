@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 
-import { ApiError, apiDelete, apiGet, apiPut, request } from "@/lib/apiClient"
+import { apiDelete, apiGet, apiPut, request } from "@/lib/apiClient"
 import { epubPlaceOf, type EpubPlace } from "../epubPlace"
 import type { ReadingPosition } from "../ResumeBanner"
 import { NOWHERE, placeOfPosition, positionBody, settledSaver, withSaved, type ReadPlace } from "./positionSave"
@@ -49,8 +49,13 @@ export function useReadingPlace(documentId: string, sections: readonly { id: str
 
   useEffect(() => {
     const dismissed = Boolean(sessionStorage.getItem(dismissedKey(documentId)))
-    void apiGet<ReadingPosition>(`/documents/${documentId}/position`)
+    void apiGet<ReadingPosition | null>(`/documents/${documentId}/position`)
       .then((pos) => {
+        // A book never opened has no place yet.
+        if (pos == null) {
+          savedRef.current = JSON.stringify(positionBody(NOWHERE))
+          return
+        }
         const saved = placeOfPosition(pos)
         placeRef.current = withSaved(placeRef.current, saved)
         savedRef.current = JSON.stringify(positionBody(saved))
@@ -63,10 +68,8 @@ export function useReadingPlace(documentId: string, sections: readonly { id: str
           if (saved.sectionId || saved.pdfPage != null || saved.epubPlace) setResume(pos)
         }
       })
-      .catch((err) => {
-        // 404 is a book never opened. Any other failure leaves saving off rather than
-        // overwrite a saved place this session could not read.
-        if (err instanceof ApiError && err.status === 404) savedRef.current = JSON.stringify(positionBody(NOWHERE))
+      .catch(() => {
+        // Saving stays off rather than overwrite a saved place this session could not read.
       })
       .finally(() => {
         setLoaded(true)

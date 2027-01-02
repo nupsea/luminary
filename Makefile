@@ -184,7 +184,8 @@ start:
 	bash scripts/start.sh
 
 # The phone app against this computer: :7830, served on the tailnet with Reach from your phone
-# turned on (docs/phone-testing.md). A scratch library unless LIBRARY=dev|desktop|<path>.
+# turned on (docs/phone-testing.md). This checkout's library, the one `make dev` and
+# `make luminary` use, unless LIBRARY=scratch|desktop|<path>.
 phone-server:
 	LIBRARY="$(LIBRARY)" bash scripts/phone_test_server.sh start
 

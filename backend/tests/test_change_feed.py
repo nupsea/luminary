@@ -15,6 +15,7 @@ from app.main import app
 from app.models import ChangeLogModel, DocumentModel, NoteModel
 from app.services import devices
 from app.services.change_feed import TOMBSTONE_RETENTION, prune_tombstones
+from app.services.libraries import write_profile
 from tests.factories import make_document, make_note
 from tests.test_drop_content_type_migration import _migrate
 
@@ -58,6 +59,14 @@ async def test_a_cursor_sees_each_later_write_once_and_in_order(client, memory_d
         **page,
         "changes": [],
     }
+
+
+async def test_the_feed_names_its_space(client, memory_db):
+    """A phone reads the space it paired into, whichever the computer has open: it says which."""
+    page = await _feed(client)
+    assert page["library"] == "default" and page["library_name"] is None
+    await write_profile(name="Reading", color=None)
+    assert (await _feed(client))["library_name"] == "Reading"
 
 
 async def test_since_zero_lists_every_live_note_and_document(client, memory_db):

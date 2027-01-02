@@ -41,6 +41,8 @@ class DocumentListFilters:
     tag: str | None = None
     collection_id: str | None = None
     favorite: bool | None = None
+    # Only these documents: the phone reads what the change feed named in one request.
+    ids: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -184,6 +186,8 @@ def _where(filters: DocumentListFilters) -> list[ColumnElement[bool]]:
         )
     if filters.favorite is not None:
         clauses.append(DocumentModel.is_favorite == filters.favorite)
+    if filters.ids:
+        clauses.append(DocumentModel.id.in_(filters.ids))
     return clauses
 
 

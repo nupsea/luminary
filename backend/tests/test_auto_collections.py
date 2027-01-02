@@ -49,8 +49,14 @@ def _create_document(client, title="Test Book", form="prose", **facets) -> str:
 # GET /collections/by-document/{document_id}
 
 
-def test_by_document_404_when_no_auto_collection(client):
-    """GET /collections/by-document returns 404 for a doc with no auto-collection."""
+def test_by_document_is_null_when_no_auto_collection(client):
+    """Most documents are in no collection: an answer, not a 404 logged on every open (#738)."""
+    resp = client.get(f"/collections/by-document/{_create_document(client)}")
+    assert resp.status_code == 200
+    assert resp.json() is None
+
+
+def test_by_document_404_for_missing_document(client):
     resp = client.get(f"/collections/by-document/{uuid.uuid4()}")
     assert resp.status_code == 404
 

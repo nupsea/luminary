@@ -6,7 +6,7 @@ served at its `https://<name>.ts.net` address.
 
 | Piece | Where it comes from |
 |---|---|
-| Mac server | `make phone-server`: the production build on :7830, served on the tailnet, Reach from your phone turned on. A scratch library by default; `LIBRARY=dev` or `LIBRARY=desktop` serves yours |
+| Mac server | `make phone-server`: the production build on :7830, served on the tailnet, Reach from your phone turned on. This checkout's library by default, the one `make dev` and `make luminary` use; `LIBRARY=scratch` serves a throwaway one, `LIBRARY=desktop` the desktop app's |
 | Android app | CI keeps a debug APK (`luminary-android-debug`) for each push to master or a PR; `make phone-apk` fetches master's newest, `BRANCH=<branch>` a PR's |
 | iPhone app | The manual **iOS TestFlight** workflow builds, signs and uploads to TestFlight |
 
@@ -66,8 +66,12 @@ Xcode 26, good for a `check` and for uploads until then.
 (`BRANCH=<branch>` a PR's) and sends it by Taildrop; open it from the Tailscale notification and allow installing from
 Tailscale once. Taildrop reaches only a phone whose Tailscale is connected, and Android pauses
 it in the background: set Settings > Apps > Tailscale > Battery to Unrestricted. Without `PHONE`
-it only downloads (`.luminary/phone-server/apk`). Each CI runner signs debug builds with its own
-key, so uninstall the previous build before installing a newer one.
+it only downloads (`.luminary/phone-server/apk`). CI signs every debug build with the project's
+one debug key (the `ANDROID_DEBUG_KEYSTORE` secret, made once with
+`scripts/mobile/android_debug_keystore.sh make`), so a newer build installs over the old one and
+the phone keeps what it saved. Removing the app deletes that, so remove it only once: to replace a
+build signed before the key existed. A run without the secret (a fork's PR) warns and signs with
+its runner's own key; such an APK installs only after the app is removed.
 
 **The computer with your library.** The phone pairs with whichever Luminary you open Settings
 in: the pairing code lives only in that process, so the address must lead to it. Settings >
@@ -83,14 +87,30 @@ that command when 443 is taken.
 | Library | Run | Settings at |
 |---|---|---|
 | This checkout's, as you use it | `make luminary TAILSCALE=1`: serves it at `https://<name>:8443` (`TAILSCALE_HTTPS_PORT`), turns on Reach from your phone, and stops serving on Ctrl-C. A port that forwards elsewhere is refused (`FORCE=1` replaces it). `make dev` answers the phone under /api too, with `tailscale serve` run by hand | http://localhost:5173 |
-| An empty one, for trying pairing | `make phone-server` (kept in `.luminary/phone-test`) | http://127.0.0.1:7830 |
-| This checkout's, as a production build | `make phone-server LIBRARY=dev` | http://127.0.0.1:7830 |
+| This checkout's, as a production build | `make phone-server` | http://127.0.0.1:7830 |
+| An empty one, for trying pairing | `make phone-server LIBRARY=scratch` (kept in `.luminary/phone-test`) | http://127.0.0.1:7830 |
 | The desktop app's, served by this checkout | `make phone-server LIBRARY=desktop` | http://127.0.0.1:7830 |
 
 `make phone-server` runs `tailscale serve` and turns on Reach from your phone itself; under
 `make dev`, Settings > Devices offers both steps. A real library is refused while `make dev`,
 `make start` or the desktop app has it open: stop that first. `make phone-server-stop` stops
 the server and its `tailscale serve`.
+
+**One library for the browser and the phone.** `make dev`, `make luminary` (with or without
+`TAILSCALE=1`) and `make phone-server` all serve this checkout's `.luminary`, so the phone reads
+the library the browser shows. The phone keeps its saved documents when the address changes
+(443 to 8443, a renamed machine) and the library is the same. Pointed at another library or
+space, it lists only that one's documents and holds the first one's saved copies out of sight;
+they read again once it pairs back, and the footer offers to delete them. A Luminary at the
+address that does not know the phone's token (another app, or a library replaced) leaves the
+phone's copy alone and offers **Pair again**; only a revoke deletes it. The footer names the
+space when it is not the default one.
+
+**Keep on this phone** (the footer) saves favorites and the Recently opened row after each sync,
+text and images, without their being opened; both are on by default. A kept document is asked
+for again only when the change feed names it, or once per app start. Turning a choice off
+deletes nothing. The phone syncs while the app is open: on opening, on returning to it, when its
+network comes back and every 30 seconds. It does nothing while the app is closed.
 
 **The server address** is that computer's Tailscale name, `https://<machine>.<tailnet>.ts.net`;
 Settings > Devices shows it under **Server address** beside the QR code, and scanning fills it
@@ -111,14 +131,14 @@ app, with the step that fixes each.
 | 3 | Phone app: name it, **Scan the code**, allow the camera | The library's documents, and "Paired with `<name>`" at the foot |
 | 4 | Mac: the device list | The phone is listed; "last seen" moves |
 | 5 | Force-quit and reopen the phone app | Still paired: the token came back from the keychain or keystore |
-| 6 | Phone: **Forget this server** > **Keep**, then **Forget this server** > **Forget** | Keep changes nothing; Forget returns to pairing |
+| 6 | Phone: **Forget this server** > **Cancel**, then **Forget this server** > **Forget and delete documents** | Cancel changes nothing; Forget returns to pairing, and after pairing again no document is "on this phone" |
 | 7 | Mac: **Show a new code**; phone: type address and code, **Pair** | Pairs; lowercase or no dash also works |
 | 8 | Mac: **Revoke…** > **Revoke**; reopen the phone app | "This phone's pairing was revoked, and what it saved is gone. Forget it, then pair again."; no document is marked "on this phone" |
 | 9 | Pair again; Mac: **Turn off** under Reach from your phone; reopen the phone app | An error with **Retry**: the server no longer answers to the name |
 | 10 | Type a code more than 5 minutes old | Pairing fails with a message |
 | 11 | Fresh install, **Scan the code**, deny the camera | "Luminary needs the camera to scan the code. You can type it instead." |
 | 12 | Phone: open a long document, then go back | It reads section by section; the list now marks it "on this phone" |
-| 13 | Airplane mode on; reopen the phone app | "Offline. Documents you opened before still read."; the saved document opens; one never opened cannot be tapped |
+| 13 | Airplane mode on; reopen the phone app | "Offline. Documents saved on this phone still read."; the saved document opens; one never opened nor kept cannot be tapped |
 | 14 | Airplane mode off; Mac: add a document; phone: switch to another app and back | The new document appears without re-pairing |
 | 15 | Mac: write a note on a document; phone: switch to another app and back, then **Notes** | The note is listed under its document's title |
 | 16 | Phone: open that note, then **In <document>** | The document opens at the note's section |
@@ -157,5 +177,15 @@ app, with the step that fixes each.
 | 49 | Airplane mode on; study a shelf near the top; tap one far down the list | The first works and the tab says "N reviews not sent to your computer yet"; one far down says, in its own row, that its cards are not on the phone yet |
 | 50 | Airplane mode off, wait 30 seconds; on the computer open Study | The not-sent line clears; the computer shows those cards reviewed, counted on today, as one phone session per sitting |
 | 51 | Airplane mode on; review a card on the phone; on the computer review the same card; airplane mode off | Both reviews are kept; the card's schedule is replayed in the order they were made |
+| 52 | Open two documents; install a newer build over this one (Android: `make phone-apk`, no uninstall; iPhone: the TestFlight update); airplane mode on, reopen | Still paired; both documents read, and the list marks them "on this phone" |
+| 53 | Open a document; stop that server and serve the same library at the other address (`make luminary TAILSCALE=1` on 8443, or `make phone-server` on 443); phone: **Forget this server** > **Forget, keep documents**, then pair from the new address | The document is still "on this phone" after the first sync, and opens where you left it |
+| 54 | Leave the phone paired; serve a different Luminary at its address (`make phone-server LIBRARY=scratch`); switch to the phone | "The Luminary at this address does not know this phone"; saved documents still open; **Retry** after restoring the first server syncs again |
+| 55 | Put the Mac to sleep with Tailscale on; open the phone app | Within about 20 seconds: "Offline. Documents saved on this phone still read." |
+| 56 | On the computer, star a document the phone never opened; switch to the phone and wait for "Saving 1 of 1 to keep on this phone..." to go; airplane mode on, open it | It opens with its images; the footer counts it among the documents on this phone |
+| 57 | Footer: untick **Favorites**; star another document on the computer; sync | The new favorite is not saved; the one saved before stays |
+| 58 | Airplane mode off and on quickly while the library is open | A sync runs as the network returns, without waiting 30 seconds |
+| 59 | On the computer, create a space, import one document and pair the phone into it (**Forget, keep documents** first) | Only that space's document is listed; the footer names the space and says the first library's documents stay here |
+| 60 | Forget (keep documents) and pair back into the first library | Its saved documents are "on this phone" at once, at the place you left them; the held line is gone |
+| 61 | Footer: **Delete them** > **Delete all N** while paired with the second space | The held line goes, and the count of documents on this phone drops |
 
 Report each row's result, the text of any unexpected error, and the phone model and OS version.
