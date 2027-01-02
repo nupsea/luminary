@@ -71,13 +71,13 @@ async def test_find_for_dedup_within_window(repo: NoteRepo) -> None:
     await repo.commit()
     cutoff = now - timedelta(seconds=5)
     found = await repo.find_for_dedup(
-        document_id="d1", section_id="s1", content_hash="abc", cutoff=cutoff
+        document_id="d1", section_id="s1", content_hash="abc", content="hello", cutoff=cutoff
     )
     assert found is not None and found.id == "n1"
 
     stale_cutoff = now + timedelta(seconds=5)
     none = await repo.find_for_dedup(
-        document_id="d1", section_id="s1", content_hash="abc", cutoff=stale_cutoff
+        document_id="d1", section_id="s1", content_hash="abc", content="hello", cutoff=stale_cutoff
     )
     assert none is None
 

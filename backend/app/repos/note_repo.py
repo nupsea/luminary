@@ -61,6 +61,7 @@ class NoteRepo:
         document_id: str | None,
         section_id: str | None,
         content_hash: str,
+        content: str,
         cutoff: datetime,
     ) -> NoteModel | None:
         result = await self.session.execute(
@@ -68,10 +69,12 @@ class NoteRepo:
                 NoteModel.document_id == document_id,
                 NoteModel.section_id == section_id,
                 NoteModel.content_hash == content_hash,
+                # The hash is of the text a note was created with; an edited one is not a duplicate.
+                NoteModel.content == content,
                 NoteModel.created_at >= cutoff,
             )
         )
-        return result.scalar_one_or_none()
+        return result.scalars().first()
 
     # -- list reads --------------------------------------------------------
 

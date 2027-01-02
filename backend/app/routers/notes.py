@@ -204,6 +204,7 @@ async def create_note(
         document_id=req.document_id,
         section_id=req.section_id,
         content_hash=content_hash,
+        content=req.content,
         cutoff=dedup_cutoff,
     )
     if existing is not None:
