@@ -21,7 +21,8 @@ try:
     d = json.load(sys.stdin)
 except ValueError:
     sys.exit(0)
-if 'document_id' not in d:
+# null: the document had no place before this run (#738).
+if not isinstance(d, dict) or 'document_id' not in d:
     sys.exit(0)
 def send(method, path, body):
     req = urllib.request.Request('${URL}' + path, data=json.dumps(body).encode(), method=method,

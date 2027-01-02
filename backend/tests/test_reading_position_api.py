@@ -73,8 +73,8 @@ async def test_upsert_creates_single_row(test_db) -> None:
 
 
 @pytest.mark.asyncio
-async def test_get_position_returns_404_for_no_record(test_db) -> None:
-    """GET /position returns 404 when no position has been saved for the document."""
+async def test_get_position_is_null_for_no_record(test_db) -> None:
+    """A document never opened has no place: an answer, not a 404 logged on every open (#738)."""
     from httpx import ASGITransport, AsyncClient
 
     doc_id = str(uuid.uuid4())
@@ -82,7 +82,8 @@ async def test_get_position_returns_404_for_no_record(test_db) -> None:
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         r = await client.get(f"/documents/{doc_id}/position")
-    assert r.status_code == 404
+    assert r.status_code == 200
+    assert r.json() is None
 
 
 @pytest.mark.asyncio

@@ -24,6 +24,8 @@ The phone keeps what it saved, and saves what you keep. An update, a re-pair at 
 - **The phone keeps the documents it saved unless it is revoked.** Any 401, including one from another Luminary at the paired address, deleted everything; re-pairing at a new address, or forgetting a server, did too. The server now says whether a token was revoked or is unknown, and only a revoke deletes (I-93). Forget this server offers to keep the documents. A save still running when the revoke arrives cannot write the text back.
 - **An Android test build installs over the last one.** Each CI runner signed with its own debug key, so every update meant removing the app and what it saved; CI now signs with one key kept as a secret.
 - **A server that never answers shows the phone as offline within 20 seconds**, instead of holding back every sync and unsent note.
+- **Opening a document logs no errors** (#738). A document in no collection, or never opened, answered 404 three times and filled the console; both now answer null, and 404 means the document does not exist.
+- **An eval run names the build it measured** (#737), the backend's own commit beside the harness's; one harness against two builds recorded both as the harness's. The `code` set, whose `.py` source the app does not ingest, is no longer listed as runnable.
 - **`make phone-server` serves this checkout's library by default**, the one `make dev` and `make luminary` (with or without `TAILSCALE=1`) use, so the phone and the browser read one database. `LIBRARY=scratch` serves the throwaway one.
 
 ## [0.24.0] - 2026-12-31

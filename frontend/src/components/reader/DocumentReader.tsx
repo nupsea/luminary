@@ -7,7 +7,7 @@ import { toast } from "sonner"
 import type { ExplainMode } from "@/components/reader/SelectionActionBar"
 import { IngestionHealthPanel } from "@/components/library/IngestionHealthPanel"
 import { KIND_ICONS, KIND_LABELS, formatWordCount, isYouTubeDoc, relativeDate } from "@/components/library/utils"
-import { ApiError, apiDelete, apiGet, apiUrl } from "@/lib/apiClient"
+import { apiDelete, apiGet, apiUrl } from "@/lib/apiClient"
 import { humanizeTitle } from "@/lib/humanizeTitle"
 import { deleteNote } from "@/lib/notesApi"
 import { logger } from "@/lib/logger"
@@ -690,14 +690,8 @@ function DocumentReaderBase({ documentId, onBack, initialSectionId, initialChunk
   // when capturing a note from a selection.
   const { data: autoCollection } = useQuery<{ id: string } | null>({
     queryKey: ["auto-collection-by-doc", documentId],
-    queryFn: async () => {
-      try {
-        return await apiGet<{ id: string }>(`/collections/by-document/${documentId}`)
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 404) return null
-        throw err
-      }
-    },
+    // Null for a document in no collection.
+    queryFn: () => apiGet<{ id: string } | null>(`/collections/by-document/${documentId}`),
     staleTime: 60_000,
   })
 

@@ -319,15 +319,20 @@ async def get_collection_tree(
 # to prevent FastAPI from matching "by-document" or "auto" as a collection_id wildcard.
 
 
-@router.get("/by-document/{document_id}", response_model=CollectionResponse)
+@router.get("/by-document/{document_id}", response_model=CollectionResponse | None)
 async def get_auto_collection_by_document(
     document_id: str,
     repo: CollectionRepo = Depends(get_collection_repo),
-) -> CollectionResponse:
-    """Return the auto-collection for a document, or 404 if none exists."""
+) -> CollectionResponse | None:
+    """Return the auto-collection for a document, or null when it has none.
+
+    Most documents have none, so that is an answer, not an error (#738); 404 is for a
+    document that does not exist.
+    """
     col = await repo.find_by_auto_document_id(document_id)
     if col is None:
-        raise HTTPException(status_code=404, detail="No auto-collection for this document")
+        await get_or_404(repo.session, DocumentModel, document_id, name="Document")
+        return None
     return _to_response(col)
 
 

@@ -13,9 +13,9 @@ if [ -z "$DOCS" ]; then
 fi
 DOC_ID="$DOCS"
 
-# --- Step 2: GET position should 404 initially (if no position saved yet) ---
+# --- Step 2: GET position answers 200, null before the first save (#738) ---
 STATUS=$(curl -s -o /dev/null -w "%{http_code}" "${BASE}/documents/${DOC_ID}/position")
-if [ "$STATUS" != "200" ] && [ "$STATUS" != "404" ]; then
+if [ "$STATUS" != "200" ]; then
   echo "FAIL: GET /documents/${DOC_ID}/position returned unexpected status ${STATUS}"
   exit 1
 fi

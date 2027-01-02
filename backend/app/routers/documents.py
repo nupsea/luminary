@@ -1975,23 +1975,21 @@ async def save_reading_position(
 
 @router.get(
     "/{document_id}/position",
-    response_model=ReadingPositionResponse,
+    response_model=ReadingPositionResponse | None,
     dependencies=[device_scope("read")],
 )
-async def get_reading_position(document_id: str) -> ReadingPositionResponse:
-    """Return the last saved reading position for a document.
+async def get_reading_position(document_id: str) -> ReadingPositionResponse | None:
+    """Return the last saved reading position for a document, or null before its first save.
 
-    Returns 404 if the document does not exist or has no saved position yet.
+    A document never opened is an answer, not an error (#738); 404 is for a document that
+    does not exist.
     """
     async with get_session_factory()() as session:
         await get_or_404(session, DocumentModel, document_id, name="Document")
 
         row = await DocumentRepo(session).reading_position(document_id)
 
-    if row is None:
-        raise HTTPException(status_code=404, detail="No reading position saved for this document")
-
-    return _position_response(row)
+    return None if row is None else _position_response(row)
 
 
 @router.put("/{document_id}/bookmark", response_model=ReadingPositionResponse)
