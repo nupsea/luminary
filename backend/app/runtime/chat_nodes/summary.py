@@ -127,7 +127,7 @@ async def summary_node(state: ChatState) -> dict:
             "summary_node: serving the stored library summary (%d chars)",
             len(library_summary),
         )
-        return _from_summary(state, library_summary, "Library Summary")
+        return _from_summary(state, library_summary, "Library Summary", "my library")
 
     # No library summary yet — check how many docs exist before deciding what to do
     try:

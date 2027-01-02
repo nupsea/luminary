@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **"What is this about?" shows the document summary at once**, with no model call, and says so; "give a brief about <title>" counts too. Asked for a length, a form or an angle, the model still writes the answer from it.
+- **"What is my library about?" answers from the library's summary.** It searched for passages that mention libraries.
+- **A question about a page with screenshots starts sooner**: 18 seconds to the first word, from 28, on a 14B model. Text read from images was capped by words, and a script runs to three tokens a word; the cap now counts tokens.
 - **Quiet background work covers a new import.** Only jobs resumed after a restart rested between model calls; a new document's ran back to back for minutes.
 - **A diagram can be set to small, medium or large**, and is drawn at the size its note names. A click on it no longer opens its Markdown.
 - **A note is described once you stop editing it**, not after every save.

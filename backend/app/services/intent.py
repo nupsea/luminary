@@ -243,6 +243,11 @@ _SUMMARY_PATTERNS: tuple[re.Pattern[str], ...] = (
         r"\bwhat(?:'s|s| is| are)\s+(?:this|that|the|it|these|those)\b"
         r"[\w\s-]{0,24}\babout\b"
     ),
+    re.compile(
+        r"\bwhat(?:'s|s| is| are)\s+(?:my|our)\s+(?:whole |entire )?"
+        r"(?:library|collection|documents|books|papers|articles)\s+(?:all )?about\b"
+    ),
+    re.compile(r"\bwhat(?:'s|s| is)\s+in\s+(?:my|our|the)\s+(?:library|collection)\s*(?:\?|$)"),
     re.compile(r"\bwhat\s+(?:is|are)\s+[\w\s-]{0,24}\b(?:mainly|broadly|generally)\s+about\b"),
     # The verb, in both spellings and all four forms. `summarize` and `summary`
     # are keywords, but _inflected_regex only adds an optional (e)s -- so

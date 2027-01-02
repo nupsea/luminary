@@ -19,7 +19,7 @@ from app.repos.document_repo import ChunkLocation, DocumentRepo, fetch_chunk_loc
 from app.repos.image_repo import ImageRepo
 from app.runtime.chat_nodes._shared import _get_system_prompt
 from app.services import graph as _graph_module  # indirect: get_graph_service is patched
-from app.services.context_packer import pack_context_indexed, resolve_context_budget
+from app.services.context_packer import pack_context_indexed, resolve_context_budget, token_estimate
 from app.services.qa import (
     CITATION_MIN_SCORE,
     CITATION_REL_RATIO,
@@ -36,20 +36,23 @@ logger = logging.getLogger(__name__)
 
 
 def _cap_text_tokens(text: str, token_cap: int) -> str:
-    """Trim *text* to roughly *token_cap* tokens on a word boundary.
+    """Trim *text* to *token_cap* tokens on a word boundary.
 
-    Same ~1.3 tokens-per-word approximation the section-context cap has always
-    used. Applied to the OPTIONAL prompt injections only -- never to the packed
-    chunk context, because an `[S3]` marker the model is told to cite must still
-    have its passage present when the citation is resolved (I-33).
+    Counted, not estimated from words: a screenshot of a script runs to three tokens a
+    word. Applied to the OPTIONAL prompt injections only -- never to the packed chunk
+    context, because an `[S3]` marker the model is told to cite must still have its
+    passage present when the citation is resolved (I-33).
     """
     if token_cap <= 0 or not text:
         return text
-    words = text.split()
-    cap_words = int(token_cap / 1.3)
-    if len(words) <= cap_words:
+    count = token_estimate(text)
+    if count <= token_cap:
         return text
-    return " ".join(words[:cap_words]) + " ..."
+    words = text.split()
+    while words and count > token_cap:
+        words = words[: min(len(words) - 1, int(len(words) * token_cap / count))]
+        count = token_estimate(" ".join(words))
+    return " ".join(words) + " ..."
 
 
 def _retrieval_confidence(chunks: list[dict]) -> str:

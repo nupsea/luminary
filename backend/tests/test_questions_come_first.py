@@ -20,6 +20,7 @@ from app.services.image_enricher import ImageEnricherService
 from app.services.intent import (
     asks_about_an_image,
     asks_about_the_whole,
+    classify_intent_heuristic,
     document_name,
     wants_the_summary_as_it_is,
 )
@@ -241,6 +242,23 @@ def test_a_question_about_the_whole_document(question):
 )
 def test_a_question_that_names_a_subject_is_not_about_the_whole(question):
     assert not asks_about_the_whole(question, "Thinking Like a Data Engineer")
+
+
+@pytest.mark.parametrize(
+    "question",
+    ["What is my library about?", "What's in my library?", "What are my documents all about?"],
+)
+def test_a_question_about_the_library_is_answered_from_its_summary(question):
+    assert classify_intent_heuristic(question) == ("summary", 0.9)
+    assert wants_the_summary_as_it_is(question, "my library") == ("library" in question)
+
+
+@pytest.mark.parametrize(
+    "question",
+    ["What is in my library about Iceberg?", "What is my note about?", "What are my books on SQL?"],
+)
+def test_a_subject_in_the_library_is_still_searched_for(question):
+    assert classify_intent_heuristic(question)[0] != "summary"
 
 
 @pytest.mark.parametrize(
