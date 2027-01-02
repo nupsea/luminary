@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **A note image's toolbar sets its size.** S, M and L replace the pencil that opened the image's Markdown, which read as a second drawing tool beside Annotate; sizing was only in a menu behind a click on the image.
+
 ## [0.24.1] - 2027-01-02
 
 The phone keeps what it saved, and saves what you keep. An update, a re-pair at another address or another Luminary answering at the paired one no longer deletes the documents on the phone; only a revoke does. Favorites and recently opened documents are saved without being opened, another space's copies wait for the phone's return, and a sync reads a day of changes in a few requests. There is no database migration.
