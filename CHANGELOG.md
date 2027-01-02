@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **A Substack article imports with its text.** Its comment links made it read as a contents page, and with no linked page to import every block of the article was dropped as repeated furniture, leaving an empty document.
+
 ## [0.24.1] - 2027-01-02
 
 The phone keeps what it saved, and saves what you keep. An update, a re-pair at another address or another Luminary answering at the paired one no longer deletes the documents on the phone; only a revoke does. Favorites and recently opened documents are saved without being opened, another space's copies wait for the phone's return, and a sync reads a day of changes in a few requests. There is no database migration.
