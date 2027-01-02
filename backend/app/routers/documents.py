@@ -131,6 +131,7 @@ from app.types import (
     DocumentKind,
     DocumentProfile,
     EditableKind,
+    ParsedDocument,
     document_kind,
 )
 from app.workflows import ingestion as _ingestion_module  # indirect: _run_pregenerate is patched
@@ -658,6 +659,25 @@ async def _ingest_remote_pdf(doc_id: str, remote: RemoteDocument, settings: Sett
     return {"document_id": doc_id, "status": "processing"}
 
 
+def _why_not_fetched(exc: httpx.HTTPError) -> str:
+    if isinstance(exc, httpx.HTTPStatusError):
+        return network_errors.explain_page_status(exc.response.status_code)
+    return f"Could not fetch that URL. {network_errors.explain(str(exc)) or exc}"
+
+
+async def _read_article(
+    url: str, doc_id: str, rendered_html: str | None
+) -> tuple[ParsedDocument, list[ContentsLink]]:
+    try:
+        return await read_start_page(url, doc_id, rendered_html)
+    except httpx.HTTPError as exc:
+        logger.warning("Could not fetch %s: %s", url, exc)
+        raise HTTPException(status_code=400, detail=_why_not_fetched(exc)) from exc
+    except Exception as exc:
+        logger.exception("Article extraction failed for %s", url)
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @router.post("/ingest-url")
 async def ingest_url(
     body: UrlIngestRequest,
@@ -681,19 +701,12 @@ async def ingest_url(
         raise HTTPException(status_code=413, detail=str(exc)) from exc
     except httpx.HTTPError as exc:
         logger.warning("Could not reach %s: %s", body.url, exc)
-        raise HTTPException(
-            status_code=400,
-            detail=f"Could not fetch that URL. {network_errors.explain(str(exc)) or exc}",
-        ) from exc
+        raise HTTPException(status_code=400, detail=_why_not_fetched(exc)) from exc
 
     if remote is not None:
         return await _ingest_remote_pdf(doc_id, remote, settings)
 
-    try:
-        parsed, links = await read_start_page(body.url, doc_id, body.rendered_html)
-    except Exception as exc:
-        logger.exception("Article extraction failed for %s", body.url)
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    parsed, links = await _read_article(body.url, doc_id, body.rendered_html)
     # The extractor sees only that HTML was supplied; a page the user saved
     # from their own browser is a different source from the shell's webview.
     if parsed.extraction_report is not None and body.render_state == "saved":
@@ -1613,7 +1626,7 @@ async def reparse_document(document_id: str, body: ReparseRequest) -> ReparseRes
         # content its scripts produce -- measured at 0 figures against 78 --
         # so the button offered by the fidelity notice would make the document
         # worse than the notice it was meant to answer.
-        parsed, links = await read_start_page(source_url, document_id, body.rendered_html)
+        parsed, links = await _read_article(source_url, document_id, body.rendered_html)
         if not links:
             await _persist_extraction_report(document_id, parsed.extraction_report)
             # Written where the graph reads: it parses `file_path`, and a parsed
@@ -1622,6 +1635,8 @@ async def reparse_document(document_id: str, body: ReparseRequest) -> ReparseRes
 
     async with get_session_factory()() as session:
         cleared = await svc.delete_derived_for_reparse(session, document_id)
+        # Before the answer: a client that asks at once must not read the old "complete".
+        await DocumentRepo(session).update_fields(document_id, stage="parsing", error_message=None)
         await session.commit()
     await asyncio.to_thread(svc.delete_lancedb_vectors, document_id)
 

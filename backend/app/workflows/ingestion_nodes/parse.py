@@ -14,6 +14,7 @@ import logging
 from pathlib import Path
 
 from app.database import get_session_factory
+from app.exceptions import InvalidInput
 from app.repos.document_kind_repo import DocumentKindRepo
 from app.repos.document_repo import DocumentRepo
 from app.services.content_classifier import classify_form
@@ -34,6 +35,9 @@ from app.workflows.ingestion_nodes._shared import (
 
 logger = logging.getLogger(__name__)
 
+# A PDF or an EPUB without text can still be read as its pages.
+_TEXT_ONLY_FORMATS = frozenset({"txt", "md", "markdown", "docx"})
+
 
 async def parse_node(state: IngestionState) -> IngestionState:
     logger.debug("node_start", extra={"node": "parse", "doc_id": state["document_id"]})
@@ -50,6 +54,8 @@ async def parse_node(state: IngestionState) -> IngestionState:
         # during which the app serves neither the API nor its own SPA
         # chunks, and the UI cannot navigate (I-2).
         parsed = await asyncio.to_thread(_parser.parse, fp, state["format"])
+        if state["format"] in _TEXT_ONLY_FORMATS and not parsed.raw_text.strip():
+            raise InvalidInput("This file has no text in it.")
         sections = [
             {
                 "heading": s.heading,

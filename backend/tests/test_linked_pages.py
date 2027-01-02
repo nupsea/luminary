@@ -128,6 +128,32 @@ def _page(label: str, text: str) -> LinkedPage:
     return LinkedPage(ContentsLink(f"u-{label}", label), "imported", _parsed(text))
 
 
+class TestWhatIsAManual:
+    def _links(self, *paths: str) -> str:
+        return "".join(f'<a href="{path}">{path}</a>' for path in paths)
+
+    def test_a_contents_page_named_index_html_lists_its_siblings(self):
+        html = self._links("appetite.html", "interpreter.html", "introduction.html")
+        links = contents_links(html, "https://docs.example.org/3/tutorial/index.html")
+        assert [link.url for link in links] == [
+            "https://docs.example.org/3/tutorial/appetite.html",
+            "https://docs.example.org/3/tutorial/interpreter.html",
+            "https://docs.example.org/3/tutorial/introduction.html",
+        ]
+
+    def test_a_site_root_index_html_still_lists_nothing(self):
+        html = self._links("/a", "/b", "/c")
+        assert contents_links(html, "https://example.org/index.html") == []
+
+    def test_a_repository_page_is_not_a_manual_of_its_issues_and_pulls(self):
+        html = self._links("/pallets/flask/issues", "/pallets/flask/pulls", "/pallets/flask/tags")
+        assert contents_links(html, "https://github.com/pallets/flask") == []
+
+    def test_a_repositorys_wiki_is_a_manual(self):
+        html = self._links("/o/r/wiki/Install", "/o/r/wiki/Use", "/o/r/wiki/FAQ")
+        assert len(contents_links(html, "https://github.com/o/r/wiki")) == 3
+
+
 class TestCompose:
     def test_each_page_follows_under_its_own_heading_without_the_sidebar(self):
         start = _parsed(f"{SIDEBAR}\n\n# Welcome\n\nHello.", title="The Manual")

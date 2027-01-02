@@ -7,10 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
-- **A note image's toolbar sets its size.** S, M and L replace the pencil that opened the image's Markdown, which read as a second drawing tool beside Annotate; sizing was only in a menu behind a click on the image.
+- **A note image's toolbar sets its size.** S, M and L replace the pencil that opened the image's Markdown, which read as a second drawing tool beside Annotate; double-clicking an image no longer opens it either.
 
 ### Fixed
 - **A Substack article imports with its text.** Its comment links made it read as a contents page, and with no linked page to import every block of the article was dropped as repeated furniture, leaving an empty document.
+- **Re-importing shows its progress and then the new text.** The reader kept the old page, blank for an empty article, until it was reloaded; a re-import that cannot start now says why.
+- **One dead image host no longer holds up an import.** A page's images are fetched side by side and an unreachable host is given up on: one page went from 77 seconds to 9.
+- **A link that cannot be imported says what to do.** A site that refuses automated reading, a missing page and a file with no text each get a plain message; an empty file used to finish as an empty document.
+- **A GitHub repository page imports as itself**, not with its issues and pulls as chapters, and a contents page ending in `index.html` brings its pages.
+- **Two notes started with the same text stay two notes.** A new note within five seconds of an edited one opened the edited note.
 
 ## [0.24.1] - 2027-01-02
 
