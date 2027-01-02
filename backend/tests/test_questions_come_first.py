@@ -251,6 +251,7 @@ def test_a_question_that_names_a_subject_is_not_about_the_whole(question):
         ("[From the Archives] Thinking Like a Data Engineer", "thinking like a data engineer"),
         ("Sapiens: A Brief History", "sapiens"),
         ("The Manual", "manual"),
+        ("Ada Lovelace — Notes on the Engine", "ada lovelace — notes on the engine"),
     ],
 )
 def test_a_document_is_called_by_what_it_is_about(title, name):
@@ -280,11 +281,27 @@ def test_a_plain_request_gets_the_stored_summary(question):
         "What themes does Omarchy have?",
         "Who makes Omarchy?",
         "What is the page file?",
+        "Is it in the book?",
+        "What does the book say about it?",
+        "Explain this in the book",
         "Tell me about the Super key",
     ],
 )
 def test_a_length_an_angle_or_a_subject_is_not_a_plain_request(question):
     assert not wants_the_summary_as_it_is(question, "The Manual - Omarchy")
+
+
+@pytest.mark.parametrize(
+    ("question", "as_it_is"),
+    [
+        ("Summarize it", False),
+        ("Summarize this", False),
+        ("Summarize this document", True),
+        ("Give a brief about Omarchy", True),
+    ],
+)
+def test_a_follow_up_gets_the_stored_summary_only_by_name(question, as_it_is):
+    assert wants_the_summary_as_it_is(question, "The Manual - Omarchy", follow_up=True) is as_it_is
 
 
 async def _ask(question: str, doc_id: str, **options) -> list[dict]:

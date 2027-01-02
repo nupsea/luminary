@@ -17,9 +17,11 @@ export function TransparencyPanel({ transparency }: { transparency: Transparency
   return (
     <div className="mt-2">
       <div className="flex flex-wrap items-center gap-1">
-        <Badge variant={TRANSPARENCY_BADGE[transparency.confidence_level] ?? TRANSPARENCY_BADGE.low} className="capitalize">
-          {transparency.confidence_level} confidence
-        </Badge>
+        {transparency.confidence_level !== "unknown" && (
+          <Badge variant={TRANSPARENCY_BADGE[transparency.confidence_level] ?? TRANSPARENCY_BADGE.low} className="capitalize">
+            {transparency.confidence_level} confidence
+          </Badge>
+        )}
         {summarySource && <Badge variant="neutral">{summarySource}</Badge>}
         <IconButton
           label={open ? "Hide retrieval details" : "How I answered"}

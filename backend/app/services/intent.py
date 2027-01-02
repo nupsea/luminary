@@ -281,28 +281,31 @@ _KINDS = r"(?:user |reference )?(?:manual|guide|handbook|docs|documentation|read
 _KIND_ONLY = re.compile(rf"(?:the )?{_KINDS}|home|introduction|overview")
 
 # What a request for the document's summary, and nothing more particular, is made of.
-_AS_IT_IS_TEXT = """
-what whats is are does do can could would you please i me my us our the a an this it its of in on
-for to and about give tell show get want
-summarize summarise summary overview synopsis recap gist tldr tl dr brief describe explain
-cover covers say says discuss discusses main key points ideas takeaways
-document doc book article paper pdf video whole entire all everything
+_REQUEST_TEXT = """
+what whats is are does can could would you please i me us the a an of in on for to and about
+give tell get want brief describe explain all
 """
-_AS_IT_IS_WORDS: frozenset[str] = frozenset(_AS_IT_IS_TEXT.split())
+_REQUEST_WORDS: frozenset[str] = frozenset(_REQUEST_TEXT.split())
+_ASKS = frozenset({"what", "whats", "tell", "brief", "describe", "explain"})
+_AS_IT_IS_TEXT = """
+this it its summarize summarise summary overview synopsis recap gist tldr tl dr cover covers
+main key points ideas takeaways document doc book article paper pdf video whole entire
+"""
+_AS_IT_IS_WORDS: frozenset[str] = _REQUEST_WORDS | frozenset(_AS_IT_IS_TEXT.split())
 _THE_DOCUMENT = re.compile(r"\b(?:this|the) (?:document|doc|book|article|paper|pdf|video)\b")
 
 
 def document_name(title: str) -> str:
     """What people call a document: "The Manual - Omarchy" is "omarchy", a subtitle is dropped."""
     plain = re.sub(r"^\[[^\]]*\]\s*|\.(?:pdf|docx|txt|md|epub)$", "", title.strip().lower())
-    parts = [part.strip() for part in re.split(r":| [-\u2013\u2014|] ", plain)]
+    parts = [part.strip() for part in re.split(r":| [-\u2013] ", plain)]
     name = next((part for part in parts if part and not _KIND_ONLY.fullmatch(part)), parts[0])
     return re.sub(r"^(?:the|an?) ", "", name)
 
 
 def _title_as_this_document(question: str, title: str) -> str:
     """The question with the document's own title, subtitle or not, read as "this document"."""
-    name = document_name(title)
+    name = document_name(re.split(r" [|\u2014] ", title)[0])
     if len(name) < 3:
         return question.lower()
     called = rf"\b(?:the )?{re.escape(name)}(?: {_KINDS})?(?!\w)"
@@ -313,23 +316,32 @@ def _words(question: str) -> list[str]:
     return re.findall(r"[a-z0-9]+", re.sub(r"['\u2019]", "", question))
 
 
-def _is_plain(question: str) -> bool:
-    return all(word in _AS_IT_IS_WORDS for word in _words(question))
+def _only_asks_for_the_document(question: str) -> bool:
+    """ "Give a brief about this document": a request with the document named, and nothing else.
+
+    A leftover "it" or "this" is something said earlier ("is it in the book?").
+    """
+    rest = _words(_THE_DOCUMENT.sub(" ", question, count=1))
+    named = _THE_DOCUMENT.search(question) is not None
+    return named and _REQUEST_WORDS.issuperset(rest) and not _ASKS.isdisjoint(rest)
 
 
-def wants_the_summary_as_it_is(question: str, title: str = "") -> bool:
-    """True when the stored summary is the answer: no length, form or angle is asked for."""
-    return asks_about_the_whole(question, title) and _is_plain(
-        _title_as_this_document(question, title)
-    )
+def wants_the_summary_as_it_is(question: str, title: str = "", follow_up: bool = False) -> bool:
+    """True when the stored summary is the answer: no length, form or angle is asked for.
+
+    In a follow-up only a named document counts: "summarize it" may mean the last answer.
+    """
+    called = _title_as_this_document(question, title)
+    if follow_up and not _THE_DOCUMENT.search(called):
+        return False
+    return asks_about_the_whole(question, title) and _AS_IT_IS_WORDS.issuperset(_words(called))
 
 
 def asks_about_the_whole(question: str, title: str = "") -> bool:
     """True when a question asks only what a document, or the library, is about."""
     question = _title_as_this_document(question, title)
     if not matches_summary_request(question):
-        # "Give a brief about it", "tell me about it": no summary word, and nothing else either.
-        return bool(_THE_DOCUMENT.search(question)) and _is_plain(question)
+        return _only_asks_for_the_document(question)
     return all(word in _WHOLE_DOCUMENT_WORDS or word.isdigit() for word in _words(question))
 
 

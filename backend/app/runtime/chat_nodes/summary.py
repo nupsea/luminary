@@ -75,7 +75,8 @@ def _from_summary(state: ChatState, content: str, label: str, title: str = "") -
         "chunks": [],
         "from_summary": asks_about_the_whole(question, title),
     }
-    if not state.get("styled") and wants_the_summary_as_it_is(question, title):
+    follow_up = bool(state.get("conversation_history"))
+    if not state.get("styled") and wants_the_summary_as_it_is(question, title, follow_up):
         found["answer"] = content
     return found
 
