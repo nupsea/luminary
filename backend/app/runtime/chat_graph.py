@@ -33,8 +33,6 @@ from langgraph.graph import END, StateGraph
 from app.database import get_session_factory
 from app.repos.document_repo import DocumentRepo
 from app.runtime.chat_nodes.comparative import (
-    _decompose_comparison,  # noqa: F401  re-exported for back-compat
-    _resolve_side_to_docs,  # noqa: F401  re-exported for back-compat
     comparative_node,  # noqa: F401  re-exported for back-compat
 )
 from app.runtime.chat_nodes.confidence import (
@@ -47,7 +45,6 @@ from app.runtime.chat_nodes.direct import (
     direct_node,  # noqa: F401  re-exported for back-compat
 )
 from app.runtime.chat_nodes.graph import (
-    _extract_entities_from_question,  # noqa: F401  re-exported for back-compat
     graph_node,  # noqa: F401  re-exported for back-compat
 )
 from app.runtime.chat_nodes.notes import (
@@ -55,25 +52,15 @@ from app.runtime.chat_nodes.notes import (
     notes_node,  # noqa: F401  re-exported for back-compat
 )
 from app.runtime.chat_nodes.search import (
-    _fetch_neighbor_chunks,  # noqa: F401  re-exported for back-compat
-    _fetch_section_summaries,  # noqa: F401  re-exported for back-compat
     search_node,  # noqa: F401  re-exported for back-compat
 )
 from app.runtime.chat_nodes.summary import (
-    _fetch_all_doc_executive_summaries,  # noqa: F401  re-exported for back-compat
-    _fetch_library_executive_summary,  # noqa: F401  re-exported for back-compat
-    _fetch_single_doc_executive_summary,  # noqa: F401  re-exported for back-compat
-    _generate_library_summary_task,  # noqa: F401  re-exported for back-compat
     summary_node,  # noqa: F401  re-exported for back-compat
 )
 from app.runtime.chat_nodes.synthesize import (
-    _fetch_contradiction_context,  # noqa: F401  re-exported for back-compat
-    _fetch_doc_titles_for_chunks,  # noqa: F401  re-exported for back-compat
-    _fetch_section_ids_and_pages_for_chunks,  # noqa: F401  re-exported for back-compat
     synthesize_node,  # noqa: F401  re-exported for back-compat
 )
 from app.runtime.chat_nodes.teach_back import (
-    _TEACH_BACK_SYSTEM,  # noqa: F401  re-exported for back-compat
     teach_back_node,  # noqa: F401  re-exported for back-compat
 )
 from app.services.intent import (

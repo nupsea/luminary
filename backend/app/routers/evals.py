@@ -276,130 +276,39 @@ class GeneratedRunResponse(BaseModel):
     dataset_id: str
 
 
+def _eval_command(target: list[str], req: EvalRunRequest | GeneratedRunRequest) -> list[str]:
+    cmd = ["uv", "run", "python", "run_eval.py", *target, "--backend-url", _BACKEND_URL]
+    values = {
+        "--model": req.model or None,
+        # "" is passed on: it says no judge, where None leaves the script's default.
+        "--judge-model": req.judge_model,
+        "--max-questions": req.max_questions,
+    }
+    switches = {
+        "--assert-thresholds": req.assert_thresholds,
+        "--check-citations": req.check_citations,
+        "--rerank": req.rerank,
+        "--ablation": req.ablation,
+        "--generate": req.generate,
+    }
+    for flag, value in values.items():
+        if value is not None:
+            cmd.extend([flag, str(value)])
+    return cmd + [flag for flag, on in switches.items() if on]
+
+
+def _eval_kind(req: EvalRunRequest | GeneratedRunRequest) -> str:
+    if req.ablation:
+        return "ablation"
+    return "generation" if (req.judge_model or req.generate or req.model) else "retrieval"
+
+
 async def _run_eval_subprocess(
-    dataset: str,
-    assert_thresholds: bool,
-    judge_model: str | None = None,
-    check_citations: bool = False,
-    max_questions: int | None = None,
-    rerank: bool = False,
-    ablation: bool = False,
-    model: str | None = None,
-    generate: bool = False,
+    key: str, target: list[str], req: EvalRunRequest | GeneratedRunRequest, *, model_used: str
 ) -> None:
-    cmd = [
-        "uv",
-        "run",
-        "python",
-        "run_eval.py",
-        "--dataset",
-        dataset,
-        "--backend-url",
-        _BACKEND_URL,
-    ]
-    if assert_thresholds:
-        cmd.append("--assert-thresholds")
-    if model:
-        cmd.extend(["--model", model])
-    if judge_model is not None:
-        cmd.extend(["--judge-model", judge_model])
-    if check_citations:
-        cmd.append("--check-citations")
-    if max_questions is not None:
-        cmd.extend(["--max-questions", str(max_questions)])
-    if rerank:
-        cmd.append("--rerank")
-    if ablation:
-        cmd.append("--ablation")
-    if generate:
-        cmd.append("--generate")
-    logger.info("eval subprocess starting: dataset=%s cmd=%s", dataset, cmd)
-    error: str | None = None
-    try:
-        result = await asyncio.to_thread(
-            subprocess.run,
-            cmd,
-            cwd=str(_EVALS_DIR),
-            capture_output=True,
-        )
-        stdout_tail = (result.stdout or b"")[-1000:].decode(errors="replace")
-        stderr_tail = (result.stderr or b"")[-1000:].decode(errors="replace")
-        if result.returncode != 0:
-            logger.warning(
-                "eval subprocess FAILED: dataset=%s returncode=%d\nSTDOUT:\n%s\nSTDERR:\n%s",
-                dataset,
-                result.returncode,
-                stdout_tail,
-                stderr_tail,
-            )
-            error = (stderr_tail.strip().splitlines() or ["eval subprocess failed"])[-1][:500]
-        else:
-            logger.info("eval subprocess finished OK: dataset=%s\n%s", dataset, stdout_tail)
-            if stderr_tail.strip():
-                logger.debug(
-                    "eval subprocess (rc=0) STDERR for dataset=%s:\n%s",
-                    dataset,
-                    stderr_tail,
-                )
-    except Exception as exc:
-        logger.exception("eval subprocess raised: dataset=%s", dataset)
-        error = f"{type(exc).__name__}: {exc}"[:500]
-    finally:
-        _record_run_finish(dataset, error=error)
-        if error:
-            await _persist_failed_run(
-                dataset,
-                model_used=judge_model or model or ("app-default" if generate else "no-llm"),
-                eval_kind=(
-                    "ablation"
-                    if ablation
-                    else "generation"
-                    if (judge_model or generate or model)
-                    else "retrieval"
-                ),
-                error=error,
-            )
-
-
-async def _run_generated_eval_subprocess(
-    dataset_id: str,
-    run_id: str,
-    model: str | None,
-    judge_model: str | None,
-    assert_thresholds: bool,
-    check_citations: bool,
-    max_questions: int | None,
-    rerank: bool = False,
-    ablation: bool = False,
-    generate: bool = False,
-) -> None:
-    cmd = [
-        "uv",
-        "run",
-        "python",
-        "run_eval.py",
-        "--dataset-id",
-        dataset_id,
-        "--backend-url",
-        _BACKEND_URL,
-    ]
-    if model:
-        cmd.extend(["--model", model])
-    if judge_model is not None:
-        cmd.extend(["--judge-model", judge_model])
-    if assert_thresholds:
-        cmd.append("--assert-thresholds")
-    if check_citations:
-        cmd.append("--check-citations")
-    if max_questions is not None:
-        cmd.extend(["--max-questions", str(max_questions)])
-    if rerank:
-        cmd.append("--rerank")
-    if ablation:
-        cmd.append("--ablation")
-    if generate:
-        cmd.append("--generate")
-    logger.info("eval subprocess starting: dataset_id=%s cmd=%s", dataset_id, cmd)
+    """Run run_eval.py on *target* and record how it ended; *model_used* labels a failed run."""
+    cmd = _eval_command(target, req)
+    logger.info("eval subprocess starting: dataset=%s cmd=%s", key, cmd)
     error: str | None = None
     try:
         result = await asyncio.to_thread(
@@ -409,38 +318,28 @@ async def _run_generated_eval_subprocess(
         stderr_tail = (result.stderr or b"")[-1000:].decode(errors="replace")
         if result.returncode != 0:
             logger.warning(
-                "eval subprocess FAILED: dataset_id=%s returncode=%d\nSTDOUT:\n%s\nSTDERR:\n%s",
-                dataset_id,
+                "eval subprocess FAILED: dataset=%s returncode=%d\nSTDOUT:\n%s\nSTDERR:\n%s",
+                key,
                 result.returncode,
                 stdout_tail,
                 stderr_tail,
             )
             error = (stderr_tail.strip().splitlines() or ["eval subprocess failed"])[-1][:500]
         else:
-            logger.info("eval subprocess finished OK: dataset_id=%s\n%s", dataset_id, stdout_tail)
+            logger.info("eval subprocess finished OK: dataset=%s\n%s", key, stdout_tail)
             if stderr_tail.strip():
                 # rc=0, so this is RAGAS/tqdm progress, not a fault.
-                logger.debug(
-                    "eval subprocess (rc=0) STDERR for dataset_id=%s:\n%s",
-                    dataset_id,
-                    stderr_tail,
-                )
+                logger.debug("eval subprocess (rc=0) STDERR for dataset=%s:\n%s", key, stderr_tail)
     except Exception as exc:
-        logger.exception("eval subprocess raised: dataset_id=%s", dataset_id)
+        logger.exception("eval subprocess raised: dataset=%s", key)
         error = f"{type(exc).__name__}: {exc}"[:500]
     finally:
-        _record_run_finish(dataset_id, error=error)
+        _record_run_finish(key, error=error)
         if error:
             await _persist_failed_run(
-                dataset_id,
-                model_used=model or judge_model or ("app-default" if generate else "no-llm"),
-                eval_kind=(
-                    "ablation"
-                    if ablation
-                    else "generation"
-                    if (model or judge_model or generate)
-                    else "retrieval"
-                ),
+                key,
+                model_used=model_used or ("app-default" if req.generate else "no-llm"),
+                eval_kind=_eval_kind(req),
                 error=error,
             )
 
@@ -1130,17 +1029,11 @@ async def run_generated_dataset_eval(
         is_generated=True,
     )
     _fire_and_forget(
-        _run_generated_eval_subprocess(
+        _run_eval_subprocess(
             dataset_id,
-            run_id,
-            req.model,
-            req.judge_model,
-            req.assert_thresholds,
-            req.check_citations,
-            req.max_questions,
-            rerank=req.rerank,
-            ablation=req.ablation,
-            generate=req.generate,
+            ["--dataset-id", dataset_id],
+            req,
+            model_used=req.model or req.judge_model or "",
         )
     )
     return GeneratedRunResponse(status="started", run_id=run_id, dataset_id=dataset_id)
@@ -1260,14 +1153,9 @@ async def run_eval(req: EvalRunRequest) -> dict:
     _fire_and_forget(
         _run_eval_subprocess(
             req.dataset,
-            req.assert_thresholds,
-            req.judge_model,
-            req.check_citations,
-            req.max_questions,
-            req.rerank,
-            req.ablation,
-            req.model,
-            req.generate,
+            ["--dataset", req.dataset],
+            req,
+            model_used=req.judge_model or req.model or "",
         )
     )
     logger.info(

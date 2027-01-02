@@ -5,9 +5,8 @@ The cascading delete lives in `document_deletion_service`, and the library
 list query in `document_list_repo`.
 
 Many documents endpoints use `async with get_session_factory()() as
-session:` rather than `Depends(get_db)`. `DocumentRepo(session)` works
-inside those blocks; `get_document_repo` is provided for endpoints that
-already use `Depends(get_db)`.
+session:` rather than `Depends(get_db)`; `DocumentRepo(session)` works
+with either.
 """
 
 from __future__ import annotations
@@ -18,11 +17,10 @@ from collections.abc import Collection, Sequence
 from datetime import UTC, date, datetime
 from typing import NamedTuple
 
-from fastapi import Depends
 from sqlalchemy import and_, delete, func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.database import get_db, get_session_factory
+from app.database import get_session_factory
 from app.models import (
     ChunkModel,
     CodeSnippetModel,
@@ -209,16 +207,6 @@ class DocumentRepo:
             )
         )
         return {row.id: row.publication_year for row in result}
-
-    async def neighbor_chunks(self, document_id: str, chunk_index: int) -> list[tuple[int, str]]:
-        """The chunks either side of `chunk_index`."""
-        result = await self.session.execute(
-            select(ChunkModel.chunk_index, ChunkModel.text).where(
-                ChunkModel.document_id == document_id,
-                ChunkModel.chunk_index.in_([chunk_index - 1, chunk_index + 1]),
-            )
-        )
-        return [(row.chunk_index, row.text) for row in result]
 
     async def neighbor_chunk_texts(
         self, chunk_keys: Sequence[tuple[str, int]]
@@ -759,10 +747,6 @@ class DocumentRepo:
 
     async def commit(self) -> None:
         await self.session.commit()
-
-
-def get_document_repo(session: AsyncSession = Depends(get_db)) -> DocumentRepo:
-    return DocumentRepo(session)
 
 
 async def index_chunks_fts(session: AsyncSession, document_id: str) -> None:

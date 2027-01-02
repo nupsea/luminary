@@ -36,17 +36,6 @@ async def get_or_404[T](
     return obj
 
 
-def require_or_404[T](obj: T | None, name: str) -> T:
-    """Raise `NotFound` if `obj` is None, else return it.
-
-    For call sites that already have the row in hand (e.g. fetched as
-    part of a join) but still need the not-found guard.
-    """
-    if obj is None:
-        raise NotFound(f"{name} not found")
-    return obj
-
-
 def upsert_insert(session: AsyncSession, model: type):
     """An INSERT that supports `on_conflict_do_update` / `on_conflict_do_nothing`.
 

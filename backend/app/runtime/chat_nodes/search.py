@@ -59,14 +59,6 @@ async def _fetch_section_summaries(
         return await SummaryRepo(session).section_summaries_by_heading(doc_heading_pairs)
 
 
-async def _fetch_neighbor_chunks(
-    chunk_id: str, document_id: str, chunk_index: int
-) -> list[tuple[int, str]]:
-    """Fetch immediate neighbors (index-1, index+1) for a chunk to expand context."""
-    async with get_session_factory()() as session:
-        return await DocumentRepo(session).neighbor_chunks(document_id, chunk_index)
-
-
 async def _fetch_neighbor_chunks_batch(
     chunk_keys: list[tuple[str, int]],
 ) -> dict[tuple[str, int], list[tuple[int, str]]]:
