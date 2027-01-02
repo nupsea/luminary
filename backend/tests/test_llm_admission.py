@@ -305,15 +305,22 @@ async def test_reserve_comes_from_the_serving_width(admission_settings):
             flag.set()
             await release.wait()
 
+    async def waited_on(flag: asyncio.Event):
+        with llm_admission.awaited():
+            await background(flag)
+
+    nobody_waits = asyncio.Event()
     tasks = [
         asyncio.create_task(interactive()),
-        asyncio.create_task(background(first_admitted)),
-        asyncio.create_task(background(second_admitted)),
+        asyncio.create_task(background(nobody_waits)),
+        asyncio.create_task(waited_on(first_admitted)),
+        asyncio.create_task(waited_on(second_admitted)),
     ]
     await asyncio.wait_for(first_admitted.wait(), timeout=1.0)
     await asyncio.sleep(0.3)
 
     assert second_admitted.is_set() is False
+    assert nobody_waits.is_set() is False
 
     release.set()
     await asyncio.gather(*tasks)

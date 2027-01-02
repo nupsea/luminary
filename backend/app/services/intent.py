@@ -256,6 +256,61 @@ _SUMMARY_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\bsummari[sz](?:e|es|ed|ing)\b"),
 )
 
+# Words a question about a whole document is made of. One that uses any other word names a
+# subject ("summarize the part on replication"), which the document's summary may not cover.
+_WHOLE_WORDS_TEXT = """
+what whats is are was were does do did has have can could would you please i me my we us our
+the a an this that it its these those of in on for from to and by with about as
+summarize summarise summarized summarised summarizing summarising summary summaries synopsis
+overview outline recap gist tldr tl dr brief briefly describe explain give tell show say says
+cover covers covered covering discuss discusses talk talks
+main key central core major important big picture high level overall general generally mainly
+broadly theme themes topic topics point points idea ideas takeaway takeaways message argument
+arguments thesis purpose
+document doc book article paper pdf page text file story post video recording transcript
+author writer library collection documents books articles papers
+all across whole entire everything content contents
+short quick quickly simple terms one two three four five few sentence sentences paragraph
+paragraphs bullet bullets line lines word words
+"""
+_WHOLE_DOCUMENT_WORDS: frozenset[str] = frozenset(_WHOLE_WORDS_TEXT.split())
+
+
+def _title_as_this_document(question: str, title: str) -> str:
+    """The question with the document's own title, subtitle or not, read as "this document"."""
+    main = re.split(r":| [-\u2013\u2014|] ", title)[0]
+    name = re.sub(r"^(?:the|an?) |\.(?:pdf|docx|txt|md|epub)$", "", main.strip().lower())
+    if len(name) < 3:
+        return question.lower()
+    return re.sub(rf"\b{re.escape(name)}(?!\w)", "this document", question.lower())
+
+
+def asks_about_the_whole(question: str, title: str = "") -> bool:
+    """True when a question asks only what a document, or the library, is about."""
+    question = _title_as_this_document(question, title)
+    if not matches_summary_request(question):
+        return False
+    words = re.findall(r"[a-z0-9]+", re.sub(r"['\u2019]", "", question))
+    return all(word in _WHOLE_DOCUMENT_WORDS or word.isdigit() for word in words)
+
+
+# "chart" and "graph" are left out as verbs and as graph-the-structure; "figure out" and "big
+# picture" are idioms, and a Docker or disk image is not one to look at.
+_IMAGE_WORD = re.compile(
+    r"\b(?:images?|(?<!big )pictures?|photos?|photographs?|figures?(?! out\b)|fig\.?(?= ?\d)|"
+    r"diagrams?|screenshots?|illustrations?|flowcharts?|infographics?|"
+    r"(?:the|this|that|these|those) (?:charts?|graphs?|plots?|drawings?))\b"
+)
+_NOT_A_PICTURE = re.compile(
+    r"\b(?:docker|container|base|disk|system|oci|vm|self|public|brand)[ -]images?\b"
+)
+
+
+def asks_about_an_image(question: str) -> bool:
+    """True when answering needs what an image in the documents shows."""
+    return mentions(_NOT_A_PICTURE.sub(" ", question.lower()), _IMAGE_WORD)
+
+
 _RELATIONAL_KWS: frozenset[str] = frozenset(
     {
         # Explicit relationship words

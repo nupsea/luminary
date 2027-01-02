@@ -268,6 +268,8 @@ class ChatState(TypedDict):
     section_context: str | None
     # notes_node answered a subject-less notes question from the most recent notes.
     notes_recent: bool
+    # summary_node's stored summary is the whole context the question needs.
+    from_summary: bool
     # True when retrieval raised rather than returning nothing. Without it, a
     # failed search and an empty library are the same downstream state, and the
     # user is told to ingest a document while their library sits there.
@@ -307,6 +309,8 @@ class ChatState(TypedDict):
     # Image retrieval: image_ids matched by similarity search on image descriptions.
     # Set by search_node; included in the SSE done event so Chat.tsx can render thumbnails.
     image_ids: list[str]
+    # Read for this question because it asks about them (question_figures).
+    asked_image_ids: list[str]
 
     # Web augmentation: optional per-conversation web search.
     # web_snippets is transient per graph invocation — never written to DB (privacy invariant).
@@ -338,7 +342,7 @@ class ChatState(TypedDict):
 class TransparencyInfo(TypedDict):
     """Retrieval transparency metadata emitted as a 'transparency' SSE event.
 
-    strategy_used values: 'executive_summary' | 'hybrid_retrieval' |
+    strategy_used values: 'executive_summary' | 'library_summary' | 'hybrid_retrieval' |
         'graph_traversal' | 'comparative' | 'augmented_hybrid'
     """
 

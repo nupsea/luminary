@@ -128,11 +128,8 @@ class Settings(BaseSettings):
     # Ollama rather than overlap (I-31). Costs one KV cache per slot, so 1 is
     # the floor for an unmeasured machine; installers raise it from host RAM.
     OLLAMA_NUM_PARALLEL: int = 1
-    # Admission control: background LLM work yields to interactive work at the
-    # granularity of one completed call (Ollama has no preemption). The reserve
-    # is derived from OLLAMA_NUM_PARALLEL rather than configured -- at one slot
-    # background suspends, at two or more one slot stays free for an Ask. Off
-    # only to reproduce the un-gated latency baseline.
+    # Admission control: background LLM work waits while a question is answered (I-94).
+    # Off only to reproduce the un-gated latency baseline.
     # low | standard | performance, or empty to size from host RAM. Constrains
     # how many models may stay resident and which the registry will recommend.
     # The installer already sizes OLLAMA_MAX_LOADED_MODELS / OLLAMA_NUM_PARALLEL

@@ -185,9 +185,16 @@ def _cap_injection(text: str) -> str:
     return _cap_text_tokens(text, get_settings().QA_SUMMARY_INJECTION_TOKEN_CAP)
 
 
+def _image_ids(state: ChatState) -> list[str]:
+    """The images the question asked about, then the ones retrieval matched."""
+    return list(
+        dict.fromkeys((state.get("asked_image_ids") or []) + (state.get("image_ids") or []))
+    )
+
+
 async def _with_image_context(context: str, state: ChatState, chunks: list[dict]) -> str:
     """Append figure descriptions, so diagrams inform the answer and not only retrieval."""
-    image_ids = state.get("image_ids") or []
+    image_ids = _image_ids(state)
     if not image_ids:
         return context
     try:
@@ -359,11 +366,12 @@ def _transparency_info(state: ChatState, chunk_count: int, section_count: int) -
     """What the retrieval panel shows; stream_answer() adds confidence_level after streaming."""
     augmented = state.get("transparency_augmented", False)
     by_strategy = {"graph_node": "graph_traversal", "comparative_node": "comparative"}
-    strategy_used = (
-        "augmented_hybrid"
-        if augmented
-        else by_strategy.get(state.get("primary_strategy") or "", "hybrid_retrieval")
-    )
+    if state.get("from_summary"):
+        strategy_used = "executive_summary" if state.get("scope") == "single" else "library_summary"
+    elif augmented:
+        strategy_used = "augmented_hybrid"
+    else:
+        strategy_used = by_strategy.get(state.get("primary_strategy") or "", "hybrid_retrieval")
     return {
         "strategy_used": strategy_used,
         "chunk_count": chunk_count,
@@ -435,7 +443,9 @@ async def synthesize_node(state: ChatState) -> dict:
     return {
         "_llm_prompt": prompt,
         "_system_prompt": system_prompt + _system_prompt_additions(state),
-        "confidence": _retrieval_confidence(chunks),
+        # No passages were looked for, so there are none to judge or to look for again.
+        "confidence": "unknown" if state.get("from_summary") else _retrieval_confidence(chunks),
+        "image_ids": _image_ids(state),
         "source_citations": source_citations,
         "cited_chunks": cited_chunks,
         "transparency": _transparency_info(state, len(chunks), section_count),

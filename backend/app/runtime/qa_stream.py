@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 
 from app.repos import qa_repo
 from app.runtime import chat_graph
+from app.runtime.question_figures import read_figures, unread_figures
 from app.services.general_knowledge import (
     GENERAL_KNOWLEDGE_LABEL,
     Outside,
@@ -25,6 +26,8 @@ from app.services.general_knowledge import (
 from app.services.llm import (
     get_llm_service,
 )
+from app.services.llm_admission import answering
+from app.services.llm_admission import question as hold_background_for
 from app.services.llm_errors import describe as describe_llm_failure
 from app.services.llm_routing import is_on_device
 from app.services.qa import (
@@ -99,15 +102,10 @@ async def _offline_notice(model: str | None, store_model: str) -> str | None:
     from app.services.connectivity import is_cloud_model, provider_reachable  # noqa: PLC0415
 
     if is_cloud_model(store_model) and not await asyncio.to_thread(provider_reachable, store_model):
-        return _sse(
-            {
-                "type": "notice",
-                "level": "offline",
-                "message": (
-                    "No internet connection — answering with the local model "
-                    "instead of the cloud provider."
-                ),
-            }
+        return _notice(
+            "offline",
+            "No internet connection — answering with the local model "
+            "instead of the cloud provider.",
         )
     return None
 
@@ -141,6 +139,8 @@ def _initial_state(
         "primary_strategy": None,
         "conversation_history": conversation_history or [],
         "image_ids": [],
+        "asked_image_ids": [],
+        "from_summary": False,
         "web_enabled": web_enabled,
         "web_calls_used": 0,
         "web_snippets": [],
@@ -148,6 +148,26 @@ def _initial_state(
         "transparency": None,
         "transparency_augmented": False,
     }
+
+
+def _notice(level: str, message: str) -> str:
+    return _sse({"type": "notice", "level": level, "message": message})
+
+
+async def _figures_asked_about(state: dict) -> AsyncGenerator[str]:
+    """Have the unread images the question asks about read first, saying so."""
+    try:
+        images = await unread_figures(state["question"], state["doc_ids"], state["scope"])
+    except Exception:
+        logger.warning("could not look for the images a question asks about", exc_info=True)
+        return
+    if not images:
+        return
+    yield _notice("progress", "Reading the image first...")
+    with answering():
+        state["asked_image_ids"] = await read_figures(images)
+    if not state["asked_image_ids"]:
+        yield _notice("images", "The image could not be read. This answer uses the text only.")
 
 
 def _card_events(raw_answer: str) -> list[str]:
@@ -420,7 +440,8 @@ class QAService:
         """(graph result, None), or (None, the error event to end the stream with)."""
         try:
             t_graph = time.perf_counter()
-            result = await chat_graph.get_chat_graph().ainvoke(initial_state)
+            with answering():
+                result = await chat_graph.get_chat_graph().ainvoke(initial_state)
             logger.info(
                 "[perf] graph.ainvoke (intent+retrieval+strategy) took %.2fs",
                 time.perf_counter() - t_graph,
@@ -481,16 +502,10 @@ class QAService:
             state = _initial_state(
                 question, document_ids, scope, model, direct, conversation_history, web_enabled
             )
-            result = None
-            async for event in self._chat_events(req, state):
-                if isinstance(event, dict):
-                    result = event
-                else:
+            async with hold_background_for(req.store_model) as keepalive:
+                async for event in self._events(req, state):
+                    keepalive()
                     yield event
-            if result is None:
-                return
-            async for event in self._answer_events(req, result):
-                yield event
             logger.info(
                 "[perf] stream_answer total: %.2fs (question=%r)",
                 time.perf_counter() - req.t_start,
@@ -499,6 +514,20 @@ class QAService:
         except Exception as exc:
             logger.exception("stream_answer: unhandled error", exc_info=exc)
             yield _sse({"error": "internal", "message": str(exc), "done": True})
+
+    async def _events(self, req: "_Request", state: dict) -> AsyncGenerator[str]:
+        if not req.direct:
+            async for notice in _figures_asked_about(state):
+                yield notice
+        result = None
+        async for event in self._chat_events(req, state):
+            if isinstance(event, dict):
+                result = event
+            else:
+                yield event
+        if result is not None:
+            async for event in self._answer_events(req, result):
+                yield event
 
     async def _chat_events(self, req: "_Request", state: dict) -> AsyncGenerator[str | dict]:
         """Run the graph inside the qa.answer span.

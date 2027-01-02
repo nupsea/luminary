@@ -14,9 +14,12 @@ import asyncio
 import logging
 
 from app.database import get_session_factory
+from app.repos.document_repo import DocumentRepo
 from app.repos.summary_repo import SummaryRepo
 from app.runtime.chat_nodes._shared import _background_tasks
+from app.services.intent import asks_about_the_whole
 from app.services.library_summary import get_library_summary_service
+from app.services.llm_admission import unattended
 from app.types import ChatState
 
 logger = logging.getLogger(__name__)
@@ -27,6 +30,11 @@ async def _fetch_single_doc_executive_summary(doc_id: str) -> str | None:
     async with get_session_factory()() as session:
         summary = await SummaryRepo(session).latest(doc_id, "executive")
         return summary.content if summary else None
+
+
+async def _title(doc_id: str) -> str:
+    async with get_session_factory()() as session:
+        return (await DocumentRepo(session).titles([doc_id])).get(doc_id, "")
 
 
 async def _fetch_all_doc_executive_summaries() -> list[tuple[str, str]]:
@@ -78,6 +86,7 @@ async def summary_node(state: ChatState) -> dict:
     if scope == "single" and doc_ids:
         try:
             summary_content = await _fetch_single_doc_executive_summary(doc_ids[0])
+            title = await _title(doc_ids[0])
         except Exception:
             logger.warning("summary_node: single-doc DB lookup failed", exc_info=True)
             summary_content = None
@@ -99,6 +108,7 @@ async def summary_node(state: ChatState) -> dict:
         return {
             "section_context": f"[Document Summary]\n{summary_content}",
             "chunks": [],
+            "from_summary": asks_about_the_whole(state["question"], title),
         }
 
     # scope='all': use pre-computed LibrarySummaryModel if available
@@ -116,6 +126,7 @@ async def summary_node(state: ChatState) -> dict:
         return {
             "section_context": f"[Library Summary]\n{library_summary}",
             "chunks": [],
+            "from_summary": asks_about_the_whole(state["question"]),
         }
 
     # No library summary yet — check how many docs exist before deciding what to do
@@ -135,11 +146,13 @@ async def summary_node(state: ChatState) -> dict:
         return {
             "section_context": f"[Document Summary: {title}]\n{content}",
             "chunks": [],
+            "from_summary": asks_about_the_whole(state["question"], title),
         }
 
     # Multiple docs but no cached library summary yet — fire background generation
     logger.info("summary_node: no library summary found — firing background generation")
-    task = asyncio.create_task(_generate_library_summary_task())
+    with unattended():
+        task = asyncio.create_task(_generate_library_summary_task())
     _background_tasks.add(task)
     task.add_done_callback(_background_tasks.discard)
 

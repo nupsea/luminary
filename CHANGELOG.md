@@ -7,9 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **Background work waits while a question is answered.** Image analysis and other model jobs stop when you ask and start again afterwards; a question waits only for an image it asks about, and says so.
 - **A note image's toolbar sets its size.** S, M and L replace the pencil that opened the image's Markdown, which read as a second drawing tool beside Annotate; double-clicking an image no longer opens it either.
 
 ### Fixed
+- **"What is this about?" is answered from the document summary**, and says so. It also searched the document for passages the answer did not need and wrote the answer's prompt twice.
 - **A Substack article imports with its text.** Its comment links made it read as a contents page, and with no linked page to import every block of the article was dropped as repeated furniture, leaving an empty document.
 - **Words beside bold, italic or linked text keep their space in an imported article.** Substack and similar pages read "learninghow to think"; re-import an article to repair it.
 - **Re-importing shows its progress and then the new text.** The reader kept the old page, blank for an empty article, until it was reloaded; a re-import that cannot start now says why.

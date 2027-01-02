@@ -2,7 +2,7 @@
 
 import json
 import logging
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, AsyncIterator
 
 from app.database import get_session_factory
 from app.models import LibrarySummaryModel
@@ -19,6 +19,14 @@ logger = logging.getLogger(__name__)
 # library degrades to shallower per-document coverage rather than dropping docs.
 _MIN_LIBRARY_WORDS_PER_DOC = 60
 _WORDS_PER_TOKEN = 0.75
+
+
+async def _tokens(reply: "str | AsyncIterator[str]") -> AsyncIterator[str]:
+    if isinstance(reply, str):
+        yield reply
+        return
+    async for token in reply:
+        yield token
 
 
 class LibrarySummaryService:
@@ -145,17 +153,19 @@ class LibrarySummaryService:
             input_text = _truncate_to_budget("\n\n".join(parts))
             system = LIBRARY_SYSTEM_PROMPTS.get(mode, LIBRARY_SYSTEM_PROMPTS["executive"])
 
-            token_stream = await get_llm_service().generate(
+            # Nobody reads a background summary as it is written, and only a whole call can give
+            # way to a question (I-94).
+            reply = await get_llm_service().generate(
                 input_text,
                 system=system,
                 model=model,
-                stream=True,
+                stream=not background,
                 background=background,
                 num_ctx=_summary_num_ctx(model),
             )
 
             collected: list[str] = []
-            async for token in token_stream:
+            async for token in _tokens(reply):
                 collected.append(token)
                 yield f"data: {json.dumps({'token': token})}\n\n"
 

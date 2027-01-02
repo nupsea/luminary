@@ -66,6 +66,7 @@ from app.runtime.chat_nodes.teach_back import (
 from app.services.intent import (
     LLM_FALLBACK_BELOW,
     _llm_classify_fallback,
+    asks_about_the_whole,
     classify_intent_heuristic,
     should_use_llm_fallback,
 )
@@ -187,6 +188,28 @@ def _strategy_for(intent: str, scope: str) -> str:
     return "search_node"
 
 
+async def _names_only_its_title(question: str, doc_ids: list[str]) -> bool:
+    """Whether the question asks what the document is about, calling it by its title."""
+    if len(doc_ids) != 1:
+        return False
+    try:
+        async with get_session_factory()() as session:
+            title = (await DocumentRepo(session).titles(doc_ids)).get(doc_ids[0], "")
+    except Exception:
+        logger.warning("classify_node: title lookup failed", exc_info=True)
+        return False
+    return asks_about_the_whole(question, title)
+
+
+async def _intent_without_a_model(
+    question: str, scope: str, doc_ids: list[str]
+) -> tuple[str, float, str]:
+    intent, confidence = classify_intent_heuristic(question)
+    if intent != "summary" and scope == "single" and await _names_only_its_title(question, doc_ids):
+        return "summary", 0.95, "title"
+    return intent, confidence, "heuristic"
+
+
 async def classify_node(state: ChatState) -> dict:
     """Detect intent (heuristic + optional LLM fallback) and rewrite vague queries."""
     if state.get("direct"):
@@ -218,8 +241,7 @@ async def classify_node(state: ChatState) -> dict:
         len(doc_ids),
     )
 
-    intent, confidence = classify_intent_heuristic(question)
-    source = "heuristic"
+    intent, confidence, source = await _intent_without_a_model(question, scope, doc_ids)
 
     use_llm, why = should_use_llm_fallback(confidence)
     if not use_llm and confidence < LLM_FALLBACK_BELOW:

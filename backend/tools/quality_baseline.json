@@ -10,7 +10,6 @@
     "app/services/diagram_extractor.py::DiagramExtractorService.extract",
     "app/services/document_tagger.py::prune_auto_entity_tags",
     "app/services/entity_disambiguator.py::canonicalize_batch",
-    "app/services/image_enricher.py::ImageEnricherService.enrich",
     "app/services/image_extractor.py::image_extract_handler",
     "app/services/ner.py::EntityExtractor.extract",
     "app/services/retriever.py::HybridRetriever.retrieve",

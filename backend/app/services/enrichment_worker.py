@@ -22,7 +22,7 @@ from app.repos.enrichment_repo import EnrichmentRepo
 from app.services.components import component_for_model
 from app.services.enrichment_outcome import for_document
 from app.services.llm import LLMUnavailableError, missing_model_from
-from app.services.llm_admission import unattended
+from app.services.llm_admission import unattended, wait_while_answering
 
 logger = logging.getLogger(__name__)
 
@@ -224,6 +224,7 @@ class EnrichmentQueueWorker:
             if job is None:
                 break
 
+            await wait_while_answering()
             await self._run_job(job.id, job.document_id, job.job_type)
 
         # All enrichment jobs for this document are done (or failed).
