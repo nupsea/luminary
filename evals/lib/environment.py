@@ -53,6 +53,17 @@ def capture(backend_url: str, **run_args: Any) -> dict[str, Any]:
     return env
 
 
+def build_line(env: dict[str, Any]) -> str:
+    """The build a run measured, then the harness that measured it.
+
+    One harness pointed at two backends is how an A/B is run, so the harness's commit alone
+    recorded both arms as one build (#737). `backend_commit` is None for a packaged app, and
+    absent from a backend older than 0.24.1.
+    """
+    measured = env.get("backend_commit") or "commit unknown"
+    return f"{env.get('backend_version')} @ {measured} (harness @ {env.get('eval_git_sha')})"
+
+
 def shipped_rerank(backend_url: str) -> bool | None:
     """Whether the app itself reranks, or None when the backend cannot say.
 

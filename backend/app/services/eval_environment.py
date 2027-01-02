@@ -14,6 +14,9 @@ the run did not use.
 from __future__ import annotations
 
 import asyncio
+import shutil
+import subprocess
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,6 +30,36 @@ from app.services.embedder import MODEL_NAME as EMBEDDING_MODEL
 from app.services.prompt_spec import withheld
 from app.services.vector_store import EMBEDDING_DIM
 from app.services.vector_store import TABLE_NAME as CHUNK_VECTOR_TABLE
+
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+
+
+def _git(*args: str) -> str | None:
+    git = shutil.which("git")
+    if git is None:
+        return None
+    try:
+        out = subprocess.run(  # noqa: S603 -- fixed argv, no user input
+            [git, *args], cwd=BACKEND_DIR, capture_output=True, text=True, timeout=10, check=False
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if out.returncode != 0:
+        return None
+    return out.stdout.strip() or None
+
+
+def backend_commit() -> str | None:
+    """The commit this backend runs from, `-dirty` with uncommitted changes; None when packaged.
+
+    An A/B keeps one harness and points it at two builds, so the harness's own commit says
+    nothing about which build a number came from (#737). Only a `backend/` that is the one in
+    its checkout answers: a packaged app that happens to sit inside some other repository
+    would otherwise report that repository's commit.
+    """
+    if _git("rev-parse", "--show-prefix") != "backend/":
+        return None
+    return _git("describe", "--tags", "--always", "--dirty")
 
 
 def _routed(*, background: bool) -> str:
@@ -76,6 +109,7 @@ async def collect_environment(db: AsyncSession) -> dict[str, Any]:
 
     return {
         "backend_version": app_version(),
+        "backend_commit": await asyncio.to_thread(backend_commit),
         # I-9: the corpus is embedded at this width and the stored vectors carry it. A run
         # against a re-embedded corpus is a different measurement, not a later one.
         "embedding_model": EMBEDDING_MODEL,

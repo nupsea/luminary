@@ -62,7 +62,7 @@ def _sample(question: str, hint: str, chunks: list[str], ground_truth: str = "GT
 
 
 def test_cross_domain_datasets_and_thresholds_are_configured():
-    assert {"paper", "conversation", "notes", "code"} <= set(VALID_DATASETS)
+    assert {"paper", "conversation", "notes"} <= set(VALID_DATASETS)
     assert DATASET_THRESHOLDS["conversation"]["mrr"] == pytest.approx(0.40)
     assert thresholds_for_dataset("notes")["hit_rate_5"] == pytest.approx(0.60)
     assert thresholds_for_dataset("book_alice")["hit_rate_5"] == THRESHOLDS["hit_rate_5"]

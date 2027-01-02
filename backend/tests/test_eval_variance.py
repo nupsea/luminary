@@ -146,3 +146,25 @@ def test_a_run_with_no_judge_cannot_be_self_judging():
     from evals.lib.environment import self_judging
 
     assert self_judging({"chat_model": "ollama/llama3.2"}) is None
+
+
+# Which build a run measured (#737)
+
+
+def test_a_run_names_the_backend_it_measured_not_the_harness():
+    """One harness against two builds recorded both as the harness's commit."""
+    from evals.lib.environment import build_line
+
+    line = build_line(
+        {"backend_version": "0.24.0", "backend_commit": "v0.24.0", "eval_git_sha": "2d20b833"}
+    )
+    assert line.startswith("0.24.0 @ v0.24.0 ")
+    assert line.endswith("(harness @ 2d20b833)")
+
+
+def test_a_backend_that_cannot_say_is_not_given_the_harness_commit():
+    """A packaged app, or one before 0.24.1, reports no commit: never read as the harness's."""
+    from evals.lib.environment import build_line
+
+    line = build_line({"backend_version": "0.24.0", "eval_git_sha": "2d20b833"})
+    assert line == "0.24.0 @ commit unknown (harness @ 2d20b833)"

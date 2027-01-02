@@ -541,6 +541,8 @@ class EvalEnvironmentResponse(BaseModel):
     """The build, models and corpus a run measures. See `eval_environment.py`."""
 
     backend_version: str
+    # The measured build's commit, not the harness's; None for a packaged app (#737).
+    backend_commit: str | None = None
     embedding_model: str
     embedding_dim: int
     chunk_vector_table: str

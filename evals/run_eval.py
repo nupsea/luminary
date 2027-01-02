@@ -42,13 +42,14 @@ from evals.lib.citation_metrics import (  # noqa: E402
     judge_citation,
     pair_answer_with_citations,
 )
-from evals.lib.environment import capture as capture_environment  # noqa: E402
 from evals.lib.environment import (  # noqa: E402
+    build_line,
     output_stats,
     self_judging,
     shipped_rerank,  # noqa: E402
     stats_delta,
 )
+from evals.lib.environment import capture as capture_environment  # noqa: E402
 from evals.lib.loader import GoldenValidationError  # noqa: E402
 from evals.lib.loader import load_golden as _lib_load_golden  # noqa: E402
 from evals.lib.manifest import (  # noqa: E402
@@ -98,7 +99,10 @@ VALID_DATASETS = [
     "paper",
     "conversation",
     "notes",
-    "code",
+    # Not `code` (golden/code.jsonl, over DATA/code/embedder.py): the app does not ingest
+    # source files, so /documents/ingest refuses the .py and the run measured nothing (#737).
+    # It returns with a source kind the app ingests; a .md copy of the file would measure a
+    # path no learner takes.
     # Kinds added 2026-08-12 so every document type under DATA is measured.
     # `study` is a PDF: the parse path no other dataset exercises.
     "legal",
@@ -450,7 +454,7 @@ def print_table(dataset: str, model: str, metrics: dict) -> None:
             print(f"  embedder               {env.get('embedding_model')}")
             print(f"  reranker               {env.get('rerank_model')}")
             print(f"  chat / generation      {env.get('chat_model')} / {env.get('generation_model')}")
-        print(f"  build                  {env.get('backend_version')} @ {env.get('eval_git_sha')}")
+        print(f"  build                  {build_line(env)}")
     print(f"{'=' * 56}\n")
 
 

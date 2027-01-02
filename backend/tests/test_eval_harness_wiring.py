@@ -127,6 +127,22 @@ def test_book_goldens_are_registered_with_the_harness():
     assert not sorted(set(BOOK_SOURCES) - set(valid))
 
 
+def test_every_runnable_dataset_has_sources_the_app_ingests():
+    """`code` was listed while `/documents/ingest` refused its `.py` with a 400 (#737)."""
+    from run_eval import VALID_DATASETS
+
+    from app.routers.documents import _ALLOWED_EXTENSIONS
+
+    refused = {}
+    for name in VALID_DATASETS:
+        path = EVALS / "golden" / f"{name}.jsonl"
+        rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+        for source in {r["source_file"] for r in rows if r.get("source_file")}:
+            if Path(source).suffix.lstrip(".").lower() not in _ALLOWED_EXTENSIONS:
+                refused.setdefault(name, []).append(source)
+    assert not refused, f"listed as runnable, but the app refuses their sources: {refused}"
+
+
 def test_retrieval_package_and_legacy_run_eval_names_agree(tmp_path):
     from run_eval import GoldenEntry, compute_hit_rate_5, compute_mrr
 
