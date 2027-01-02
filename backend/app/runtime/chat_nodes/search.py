@@ -8,6 +8,8 @@ caps at 2 chunks per document so no single doc dominates context.
 
 import logging
 import time
+from dataclasses import dataclass
+from datetime import date
 
 from app.config import get_settings
 from app.database import get_session_factory
@@ -87,201 +89,170 @@ async def _fetch_neighbor_chunks_batch(
     return results
 
 
-async def search_node(state: ChatState) -> dict:
-    """Hybrid retrieval with context expansion and section summary augmentation.
+@dataclass
+class _Corpus:
+    """Which documents a question searches; None is the whole library."""
 
-    Context Expansion (Parent-Child):
-    For each retrieved chunk, we fetch its immediate neighbors (index-1 and index+1)
-    to provide a more coherent window to the LLM. This prevents "chopped up"
-    information from hurting the answer quality.
+    doc_ids: list[str] | None
+    date_from: date | None = None
+    date_to: date | None = None
+    # The question itself named a kind ("my notes"), so breadth inside it is wanted.
+    narrowed: bool = False
+
+
+async def _corpus_for(question: str, scope: str, doc_ids: list[str]) -> _Corpus:
+    if scope == "single":
+        return _Corpus(doc_ids)
+    filters = parse_query_filters(question)
+    corpus = _Corpus(None, filters.date_from, filters.date_to)
+    if filters.kinds:
+        async with get_session_factory()() as session:
+            typed_ids = await DocumentKindRepo(session).ids_of_kinds(filters.kinds)
+        if typed_ids:
+            corpus.doc_ids, corpus.narrowed = typed_ids, True
+    if filters.has_filter:
+        logger.info(
+            "search_node: applied filters kinds=%s dates=%s..%s docs=%s",
+            filters.kinds,
+            corpus.date_from,
+            corpus.date_to,
+            len(corpus.doc_ids) if corpus.doc_ids else "all",
+        )
+    return corpus
+
+
+def _searchable_only(
+    doc_ids: list[str] | None, searchable: set[str], unsearchable_exist: bool
+) -> list[str] | None:
+    """*doc_ids* without the missing and half-ingested ones.
+
+    When none is left the rest of the library answers: the question is about material the user
+    has, not about the id their chat was holding.
     """
-    q = state.get("rewritten_question") or state["question"]
-    doc_ids = state.get("doc_ids") or []
-    scope = state.get("scope", "all")
-    effective_doc_ids = doc_ids if scope == "single" else None
-
-    # Corpus-wide queries carry their own routing: "my notes this month" names a
-    # kind (-> narrow to those documents) and a time window (-> keep only
-    # chunks whose content date falls inside it). Scoped queries already have an
-    # explicit doc set, so we don't second-guess them.
-    date_from = date_to = None
-    narrowed = False
-    if scope != "single":
-        filters = parse_query_filters(q)
-        date_from, date_to = filters.date_from, filters.date_to
-        if filters.kinds:
-            async with get_session_factory()() as session:
-                typed_ids = await DocumentKindRepo(session).ids_of_kinds(filters.kinds)
-            if typed_ids:
-                effective_doc_ids = typed_ids
-                narrowed = True
-        if filters.has_filter:
-            logger.info(
-                "search_node: applied filters kinds=%s dates=%s..%s docs=%s",
-                filters.kinds,
-                date_from,
-                date_to,
-                len(effective_doc_ids) if effective_doc_ids else "all",
-            )
-
-    # Only documents that exist and have finished ingesting are searched, whatever
-    # the scope asked for. A missing or half-ingested document contributes nothing
-    # and can only displace documents that do; when the scope named nothing else,
-    # the rest of the library answers, because the question is about material the
-    # user has rather than about the id their chat happened to be holding.
-    searchable, total_documents = await _searchable_document_ids()
-    unsearchable_exist = len(searchable) != total_documents
-    if effective_doc_ids:
-        kept = [d for d in effective_doc_ids if d in searchable]
+    if doc_ids:
+        kept = [d for d in doc_ids if d in searchable]
         if not kept:
             logger.info(
                 "search_node: none of the %d requested document(s) are searchable "
                 "(missing or still indexing) — searching the rest of the library",
-                len(effective_doc_ids),
+                len(doc_ids),
             )
-            effective_doc_ids = None
-        elif len(kept) != len(effective_doc_ids):
+            doc_ids = None
+        elif len(kept) != len(doc_ids):
             logger.info(
                 "search_node: dropped %d unsearchable document(s) from the filter",
-                len(effective_doc_ids) - len(kept),
+                len(doc_ids) - len(kept),
             )
-            effective_doc_ids = kept
-    if effective_doc_ids is None and unsearchable_exist:
-        effective_doc_ids = sorted(searchable) or None
+            doc_ids = kept
+    if doc_ids is None and unsearchable_exist:
+        return sorted(searchable) or None
+    return doc_ids
 
+
+async def _with_neighbors(chunks: list[ScoredChunk]) -> list[dict]:
+    """Each chunk with the prose either side of it, and its section's summary when enabled."""
+    pairs = (
+        list({(c.document_id, c.section_heading) for c in chunks if c.section_heading})
+        if get_settings().QA_ATTACH_SECTION_SUMMARIES
+        else []
+    )
+    summaries = await _fetch_section_summaries(pairs) if pairs else {}
+    keys = [(c.document_id, c.chunk_index) for c in chunks]
+    neighbors = await _fetch_neighbor_chunks_batch(keys)
+    retrieved = set(keys)
+
+    expanded: list[dict] = []
+    for c in chunks:
+        # A neighbour retrieved in its own right is already a passage; including it here sent
+        # the same prose twice, 58% of the prompt on a consecutive run.
+        parts = [(c.chunk_index, c.text)] + [
+            (index, text)
+            for index, text in neighbors.get((c.document_id, c.chunk_index), [])
+            if (c.document_id, index) not in retrieved
+        ]
+        source_text = "\n\n".join(text for _index, text in sorted(parts, key=lambda x: x[0]))
+        summary = summaries.get((c.document_id, c.section_heading)) if c.section_heading else None
+        expanded.append(
+            {
+                "chunk_id": c.chunk_id,
+                "document_id": c.document_id,
+                "text": (
+                    f"### {c.section_heading}\n{summary}\n---\n{source_text}"
+                    if summary
+                    else source_text
+                ),
+                # Never excerpt from `text` (it can carry a generated summary, I-33) or from
+                # `source_text` (a neighbour can belong to the previous section). `own_text` is
+                # the only text sure to sit under `section_heading`.
+                "source_text": source_text,
+                "own_text": c.text,
+                "section_heading": c.section_heading,
+                "section_summary": summary,
+                "page": c.page,
+                "score": c.score,
+                "rerank_score": c.rerank_score,
+                "source": c.source,
+            }
+        )
+    return expanded
+
+
+def _result_count(scope: str, narrowed: bool) -> int:
+    """Fewer across the library, where context scatters; more inside a set the question named."""
+    if narrowed:
+        return 12
+    return 6 if scope == "all" else 10
+
+
+async def search_node(state: ChatState) -> dict:
+    """Hybrid retrieval, each hit expanded with its immediate neighbours."""
+    question = state.get("rewritten_question") or state["question"]
+    scope = state.get("scope", "all")
+    corpus = await _corpus_for(question, scope, state.get("doc_ids") or [])
+
+    searchable, total_documents = await _searchable_document_ids()
+    unsearchable_exist = len(searchable) != total_documents
+    doc_ids = _searchable_only(corpus.doc_ids, searchable, unsearchable_exist)
     logger.info(
         "search_node: query=%r scope=%s filter_docs=%s",
-        q[:80],
+        question[:80],
         scope,
-        len(effective_doc_ids) if effective_doc_ids else "all",
+        len(doc_ids) if doc_ids else "all",
     )
 
-    # For library-wide queries use a tighter k to avoid scattered context.
-    # But when content-type routing narrowed the corpus to a specific doc set
-    # ("my notes this month"), the user WANTS breadth within it -- treat it like
-    # a scoped read and pull a wider window.
-    k = 12 if narrowed else (6 if scope == "all" else 10)
-
-    # L2 of the retrieval funnel: cross-encoder rerank of the RRF pool.
-    # DB-backed toggle so users on slow CPUs can opt out; the reranker itself
-    # fails soft to plain RRF order, and so does this read.
     rerank = await _read_rerank_enabled(logger, "search_node")
-
-    chunks_dicts: list[dict] = []
+    chunks: list[dict] = []
     image_ids: list[str] = []
     retrieval_failed = False
     try:
-        t_ret = time.perf_counter()
-        retriever = get_retriever()
-        chunks: list[ScoredChunk]
-        chunks, image_ids = await retriever.retrieve_with_images(
-            q,
-            effective_doc_ids,
-            k=k,
+        started = time.perf_counter()
+        hits, image_ids = await get_retriever().retrieve_with_images(
+            question,
+            doc_ids,
+            k=_result_count(scope, corpus.narrowed),
             rerank=rerank,
-            date_from=date_from,
-            date_to=date_to,
+            date_from=corpus.date_from,
+            date_to=corpus.date_to,
         )
         logger.info(
             "[perf] search_node retrieve_with_images took %.2fs (%d chunks)",
-            time.perf_counter() - t_ret,
-            len(chunks),
+            time.perf_counter() - started,
+            len(hits),
         )
-
-        # Batch-fetch section summaries for all unique (document_id, section_heading) pairs.
-        # Gated: this lookup could never hit while retrieved chunks carried an
-        # empty heading, so attaching summaries is a behaviour change and not a
-        # restoration. Measured cost at the current budget in
-        # QA_ATTACH_SECTION_SUMMARIES.
-        attach_summaries = get_settings().QA_ATTACH_SECTION_SUMMARIES
-        pairs = (
-            list({(c.document_id, c.section_heading) for c in chunks if c.section_heading})
-            if attach_summaries
-            else []
-        )
-        section_summary_map = await _fetch_section_summaries(pairs) if pairs else {}
-
-        # Context Expansion: batch fetch neighbors for all chunks to avoid looping db sessions
-        chunk_keys = [(c.document_id, c.chunk_index) for c in chunks if hasattr(c, "chunk_index")]
-        neighbors_map = await _fetch_neighbor_chunks_batch(chunk_keys)
-        retrieved_keys = set(chunk_keys)
-
-        for c in chunks:
-            neighbors = neighbors_map.get((c.document_id, c.chunk_index), [])
-            # Never expand into a chunk that was retrieved in its own right: it
-            # is already arriving as its own passage, so including it here sends
-            # the same prose twice and charges the context budget for it twice.
-            #
-            # Retrieval routinely returns a consecutive run -- measured on three
-            # real questions against one document, every one returned chunk
-            # indices 0..7, whose [prev, self, next] windows emitted 24 chunk
-            # slots covering 10 distinct chunks. 58% of the prompt was duplicate
-            # text, and a passage cost ~750 tokens instead of ~250, so a 1500
-            # token budget carried 2 passages / 4 distinct chunks rather than 6.
-            #
-            # Expansion still fires where it is for: an isolated hit that cuts
-            # mid-idea still gets the prose either side of it. What stops is
-            # expanding into material the model is already being shown.
-            neighbors = [
-                (idx, text) for idx, text in neighbors if (c.document_id, idx) not in retrieved_keys
-            ]
-            # Sort and combine neighbors with the current chunk
-            all_parts = [(c.chunk_index, c.text), *neighbors]
-            all_parts.sort(key=lambda x: x[0])
-            expanded_text = "\n\n".join([p[1] for p in all_parts])
-
-            section_summary = (
-                section_summary_map.get((c.document_id, c.section_heading))
-                if c.section_heading
-                else None
-            )
-            augmented_text = expanded_text
-            if section_summary:
-                augmented_text = f"### {c.section_heading}\n{section_summary}\n---\n{expanded_text}"
-
-            chunks_dicts.append(
-                {
-                    "chunk_id": c.chunk_id,
-                    "document_id": c.document_id,
-                    "text": augmented_text,
-                    # The chunk as it appears in the document. `text` above is
-                    # what the model reads and carries a generated section
-                    # summary, so a citation excerpt cut from it can quote prose
-                    # the document does not contain (I-33).
-                    "source_text": expanded_text,
-                    # `source_text` still isn't safe to excerpt from: it's
-                    # joined with neighbours by chunk_index, which runs
-                    # document-wide and does not reset at a section boundary,
-                    # so it can carry real verbatim prose from the PREVIOUS
-                    # section. A window that grows into it quotes true text
-                    # under the wrong section_heading -- not a display bug, a
-                    # misattributed citation. `own_text` is this chunk alone,
-                    # the only text guaranteed to belong to `section_heading`.
-                    "own_text": c.text,
-                    "section_heading": c.section_heading,
-                    "section_summary": section_summary,
-                    "page": c.page,
-                    "score": c.score,
-                    "rerank_score": c.rerank_score,
-                    "source": c.source,
-                }
-            )
+        chunks = await _with_neighbors(hits)
     except Exception:
         logger.warning("search_node: retrieval failed", exc_info=True)
         retrieval_failed = True
 
-    if unsearchable_exist and chunks_dicts:
-        chunks_dicts = [c for c in chunks_dicts if c.get("document_id") in searchable]
+    if unsearchable_exist:
+        chunks = [c for c in chunks if c["document_id"] in searchable]
+    # No single document dominates a library-wide answer, unless the question named its kind.
+    if scope == "all" and chunks and not corpus.narrowed:
+        chunks = _cap_per_document(chunks, max_per_doc=2)
 
-    # For scope='all': cap at 2 chunks per document so no single doc dominates
-    # context. Skip the cap when routing deliberately narrowed to a doc set --
-    # there the target doc SHOULD dominate.
-    if scope == "all" and chunks_dicts and not narrowed:
-        chunks_dicts = _cap_per_document(chunks_dicts, max_per_doc=2)
-
-    logger.info("search_node: returning %d chunks, %d image_ids", len(chunks_dicts), len(image_ids))
+    logger.info("search_node: returning %d chunks, %d image_ids", len(chunks), len(image_ids))
     return {
-        "chunks": chunks_dicts,
+        "chunks": chunks,
         "image_ids": image_ids,
         "retrieval_failed": retrieval_failed,
     }
