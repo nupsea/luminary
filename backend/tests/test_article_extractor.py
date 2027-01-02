@@ -446,6 +446,11 @@ class TestPageSpecificTitle:
         html = "<html><head><title>Ch 4 - The Builder&#x27;s Gita</title></head></html>"
         assert self._refine("The Builder's Gita", html) == "The Builder's Gita"
 
+    def test_a_catalogue_number_before_the_title_is_not_the_title(self):
+        """arXiv: no separator stands between the number and the paper's name."""
+        html = "<html><head><title>[1706.03762] Attention Is All You Need</title></head></html>"
+        assert self._refine("Attention Is All You Need", html) == "Attention Is All You Need"
+
     def test_a_page_with_no_title_tag_keeps_its_metadata(self):
         assert self._refine("Some Article", "<html><body>x</body></html>") == "Some Article"
 
@@ -802,3 +807,32 @@ class TestCommentThreads:
         assert parsed.extraction_report["serializer"] == "region"
         assert "Great post" not in parsed.raw_text
         assert "## Travel" in parsed.raw_text
+
+
+async def test_images_are_fetched_side_by_side(tmp_path, monkeypatch):
+    """One dead image host once held an import for 77 seconds, the rest queued behind it."""
+    import threading
+
+    import cloudscraper
+
+    from app.services import article_extractor
+
+    together = threading.Barrier(2, timeout=10)
+    timeouts = []
+
+    class Scraper:
+        def get(self, url, timeout, headers=None):
+            timeouts.append(timeout)
+            together.wait()  # raises unless a second fetch arrives while this one is open
+            raise OSError("dead host")
+
+    monkeypatch.setattr(cloudscraper, "create_scraper", Scraper)
+    monkeypatch.setattr(article_extractor, "library_root", lambda _settings: tmp_path)
+    images = {"T1": ("/a.png", "a"), "T2": ("/b.png", "b")}
+    protected: dict[str, str] = {}
+    failed = await ArticleExtractor()._mirror_images(
+        "T1 T2", images, protected, "doc", "https://example.test/post"
+    )
+    assert failed == 2 and not together.broken
+    assert protected["T1"] == "![a](https://example.test/a.png)"
+    assert all(connect <= 10 for connect, _read in timeouts)

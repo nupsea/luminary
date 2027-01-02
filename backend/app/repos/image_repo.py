@@ -55,15 +55,37 @@ class ImageRepo:
         )
         return int(result.scalar_one())
 
+    async def undescribed_in(self, document_ids: Collection[str] | None) -> list[ImageModel]:
+        """Undescribed images of these documents, or of every document when None."""
+        query = select(ImageModel).where(ImageModel.description.is_(None))
+        if document_ids is not None:
+            query = query.where(ImageModel.document_id.in_(list(document_ids)))
+        result = await self.session.execute(query)
+        return list(result.scalars().all())
+
+    async def undescribed_among(self, image_ids: Collection[str]) -> set[str]:
+        result = await self.session.execute(
+            select(ImageModel.id).where(
+                ImageModel.id.in_(list(image_ids)), ImageModel.description.is_(None)
+            )
+        )
+        return set(result.scalars().all())
+
     async def describe(
         self, image_id: str, document_id: str, image_type: str, description: str
-    ) -> None:
-        """Store the description and index it; commit both together or neither."""
-        await self.session.execute(
+    ) -> bool:
+        """Store the description and index it; commit both together or neither.
+
+        False, changing nothing, when the image already has one: a question and the
+        background job can both have read it.
+        """
+        updated = await self.session.execute(
             update(ImageModel)
-            .where(ImageModel.id == image_id)
+            .where(ImageModel.id == image_id, ImageModel.description.is_(None))
             .values(image_type=image_type, description=description)
         )
+        if not updated.rowcount:
+            return False
         await self.session.execute(
             text(
                 "INSERT INTO images_fts(image_id, document_id, body) "
@@ -71,6 +93,7 @@ class ImageRepo:
             ),
             {"image_id": image_id, "document_id": document_id, "body": description},
         )
+        return True
 
     async def described(self, document_id: str, image_types: Sequence[str]) -> list[ImageModel]:
         result = await self.session.execute(

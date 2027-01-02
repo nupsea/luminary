@@ -172,7 +172,7 @@ async def test_an_unlocatable_card_keeps_everything_with_its_seams_marked(db, la
 def test_a_new_card_records_the_window_it_was_written_from():
     """`source_chunk_ids` was the whole batch's sampled list on every card of a
     call. The quote picks the window out, exactly as grading does."""
-    from app.services.flashcard_generators import _card_chunk_ids
+    from app.services.flashcard_pipeline import _card_chunk_ids
 
     chunks = [
         make_chunk(id=f"c{i}", document_id="d", text=_TEXT[i], chunk_index=i)
@@ -193,7 +193,7 @@ def test_a_new_card_records_the_window_it_was_written_from():
 def test_an_unlocatable_new_card_keeps_the_whole_batch(label, excerpt):
     """Claiming too much is the safe direction: every reader of this column
     treats a wider passage as more permissive, never less."""
-    from app.services.flashcard_generators import _card_chunk_ids
+    from app.services.flashcard_pipeline import _card_chunk_ids
 
     chunks = [
         make_chunk(id=f"c{i}", document_id="d", text=_TEXT[i], chunk_index=i)

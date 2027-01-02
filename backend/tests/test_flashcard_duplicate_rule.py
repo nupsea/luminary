@@ -26,11 +26,8 @@ import pytest
 from sqlalchemy import select
 
 from app.models import FlashcardModel
-from app.services.flashcard import (
-    FlashcardService,
-    _is_near_duplicate,
-    _repeats_this_call,
-)
+from app.services.flashcard import FlashcardService
+from app.services.flashcard_dedup import _is_near_duplicate, _repeats_this_call
 from tests.factories import make_chunk, make_document
 
 

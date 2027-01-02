@@ -86,6 +86,8 @@ export interface ChatMessage {
   // Non-fatal routing notice, e.g. answered locally because the cloud provider
   // was unreachable. Shown inline above the answer.
   notice?: string
+  // What the answer is waiting for, shown until its first words.
+  progress?: string
   // Set when the server cut the answer short because the model began repeating itself.
   stopped?: "repetition"
   // The answer's general-knowledge part, set apart from its citations (#443);

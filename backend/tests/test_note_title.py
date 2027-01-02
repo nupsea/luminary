@@ -1,11 +1,14 @@
 """NoteModel.title + title_auto_generated -- manual edit must not be overwritten."""
 
+import asyncio
 import uuid
 
 import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app.main import app
+from app.routers import notes as notes_router
+from app.services import llm_admission
 from tests.factories import make_note
 
 
@@ -174,3 +177,21 @@ async def test_patch_other_fields_does_not_touch_title(test_db):
         ).json()
         assert after["title"] == "Pinned"
         assert after["title_auto_generated"] is False
+
+
+async def test_a_note_is_described_once_it_is_left_alone(monkeypatch):
+    described: list[str] = []
+    paced: list[bool] = []
+
+    async def describe(_note_id: str, content: str) -> None:
+        described.append(content)
+        paced.append(llm_admission._is_paced())
+
+    monkeypatch.setattr(notes_router, "_generate_and_store_description", describe)
+    monkeypatch.setattr(notes_router, "_DESCRIBE_AFTER_SECONDS", 0.05)
+    drafts = [f"Draft {n} of a note that is long enough to be described." for n in range(4)]
+    for draft in drafts:
+        notes_router._schedule_description("n1", draft)
+    await asyncio.sleep(0.2)
+    assert described == [drafts[-1]]
+    assert paced == [True]

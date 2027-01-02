@@ -19,7 +19,7 @@ from app.repos.document_repo import ChunkLocation, DocumentRepo, fetch_chunk_loc
 from app.repos.image_repo import ImageRepo
 from app.runtime.chat_nodes._shared import _get_system_prompt
 from app.services import graph as _graph_module  # indirect: get_graph_service is patched
-from app.services.context_packer import pack_context_indexed, resolve_context_budget
+from app.services.context_packer import pack_context_indexed, resolve_context_budget, token_estimate
 from app.services.qa import (
     CITATION_MIN_SCORE,
     CITATION_REL_RATIO,
@@ -36,20 +36,23 @@ logger = logging.getLogger(__name__)
 
 
 def _cap_text_tokens(text: str, token_cap: int) -> str:
-    """Trim *text* to roughly *token_cap* tokens on a word boundary.
+    """Trim *text* to *token_cap* tokens on a word boundary.
 
-    Same ~1.3 tokens-per-word approximation the section-context cap has always
-    used. Applied to the OPTIONAL prompt injections only -- never to the packed
-    chunk context, because an `[S3]` marker the model is told to cite must still
-    have its passage present when the citation is resolved (I-33).
+    Counted, not estimated from words: a screenshot of a script runs to three tokens a
+    word. Applied to the OPTIONAL prompt injections only -- never to the packed chunk
+    context, because an `[S3]` marker the model is told to cite must still have its
+    passage present when the citation is resolved (I-33).
     """
     if token_cap <= 0 or not text:
         return text
-    words = text.split()
-    cap_words = int(token_cap / 1.3)
-    if len(words) <= cap_words:
+    count = token_estimate(text)
+    if count <= token_cap:
         return text
-    return " ".join(words[:cap_words]) + " ..."
+    words = text.split()
+    while words and count > token_cap:
+        words = words[: min(len(words) - 1, int(len(words) * token_cap / count))]
+        count = token_estimate(" ".join(words))
+    return " ".join(words) + " ..."
 
 
 def _retrieval_confidence(chunks: list[dict]) -> str:
@@ -161,352 +164,298 @@ async def _fetch_contradiction_context(doc_ids: list[str]) -> str:
         return ""
 
 
-async def synthesize_node(state: ChatState) -> dict:
-    """Prepare LLM prompt for stream_answer() to call streaming.
+_CONTEXT_SEPARATOR = "\n\n---\n\n"
+# ~500 tokens, so the conversation cannot crowd out the retrieved context.
+_HISTORY_WORD_CAP = 385
 
-    Pass-through: if a strategy node already set a non-empty answer (e.g. summary_node
-    with a cached executive summary), returns {} so stream_answer() uses that answer.
-    No-context: if both chunks and section_context are absent, returns {"not_found": True}.
+_LIBRARY_ATTRIBUTION_INSTRUCTION = (
+    "\n\nThe user is asking about their entire library. "
+    "Answer using only the provided passages. "
+    "If the passages come from multiple documents, synthesise across them. "
+    "Be explicit about which document each point comes from."
+)
+_VERSION_MISMATCH_INSTRUCTION = (
+    "\n\nSome context comes from web sources labeled [Web: ...]. "
+    "If the web source mentions a newer version than the local content "
+    "(e.g. 'Python 3.12' vs 'Python 3.9'), explicitly note the discrepancy: "
+    "'Your book covers X [Local]. The current recommendation is Y [Web: domain].' "
+    "In the citations JSON, add version_mismatch=true to any citation where "
+    "a version discrepancy is detected between local and web content."
+)
 
-    True streaming design: synthesize_node prepares the prompt and system_prompt, stores
-    them in state as _llm_prompt and _system_prompt, and returns WITHOUT calling the LLM.
-    stream_answer() calls the LLM streaming and yields tokens progressively to the SSE
-    client as they are generated, rather than buffering the full response first.
+
+def _cap_injection(text: str) -> str:
+    return _cap_text_tokens(text, get_settings().QA_SUMMARY_INJECTION_TOKEN_CAP)
+
+
+def _image_ids(state: ChatState) -> list[str]:
+    """The images the question asked about, then the ones retrieval matched."""
+    return list(
+        dict.fromkeys((state.get("asked_image_ids") or []) + (state.get("image_ids") or []))
+    )
+
+
+async def _with_image_context(context: str, state: ChatState, chunks: list[dict]) -> str:
+    """Append figure descriptions, so diagrams inform the answer and not only retrieval."""
+    image_ids = _image_ids(state)
+    if not image_ids:
+        return context
+    try:
+        image_context = await _fetch_image_context(
+            image_ids, await _fetch_doc_titles_for_chunks(chunks)
+        )
+        if not image_context:
+            return context
+        image_context = _cap_injection(image_context)
+        logger.info("synthesize_node: injected image context (%d chars)", len(image_context))
+        return f"{context}{_CONTEXT_SEPARATOR}{image_context}" if context else image_context
+    except Exception:
+        logger.debug("synthesize_node: image context fetch failed", exc_info=True)
+        return context
+
+
+async def _with_document_summary(context: str, state: ChatState) -> str:
+    """Prepend the cached executive summary when one document is asked a summary-like question."""
+    doc_ids = state.get("doc_ids")
+    if (
+        state.get("intent") == "summary"
+        or state.get("scope", "all") != "single"
+        or not doc_ids
+        or not _should_use_summary(state["question"])
+    ):
+        return context
+    try:
+        summary = await get_summarization_service()._fetch_cached(doc_ids[0], "executive")
+        if not summary:
+            return context
+        return f"[Document Summary]\n{_cap_injection(summary.content)}{_CONTEXT_SEPARATOR}{context}"
+    except Exception:
+        logger.warning("synthesize_node: failed to fetch executive summary", exc_info=True)
+        return context
+
+
+async def _with_contradictions(context: str, state: ChatState) -> str:
+    """Prepend cross-source contradictions for a library-wide question."""
+    doc_ids = state.get("doc_ids")
+    if state.get("scope", "all") != "all" or not doc_ids:
+        return context
+    try:
+        contradictions = await _fetch_contradiction_context(doc_ids)
+        if not contradictions:
+            return context
+        contradictions = _cap_injection(contradictions)
+        logger.info(
+            "synthesize_node: injected contradiction context (%d chars)", len(contradictions)
+        )
+        return contradictions + _CONTEXT_SEPARATOR + context
+    except Exception:
+        logger.debug("synthesize_node: contradiction context fetch failed", exc_info=True)
+        return context
+
+
+def _history_block(history: list[dict]) -> str:
+    """The most recent turns that fit the word cap, oldest first; "" when none do."""
+    kept: list[str] = []
+    word_count = 0
+    for msg in reversed(history):
+        label = "User" if msg.get("role", "") == "user" else "Assistant"
+        line = f"{label}: {msg.get('content', '')}"
+        word_count += len(line.split())
+        if word_count > _HISTORY_WORD_CAP:
+            break
+        kept.append(line)
+    if not kept:
+        return ""
+    return "Prior conversation (most recent last):\n" + "\n".join(reversed(kept))
+
+
+def _system_prompt_additions(state: ChatState) -> str:
+    additions = ""
+    if state.get("scope", "all") == "all" and state.get("intent") in ("factual", "exploratory"):
+        additions += _LIBRARY_ATTRIBUTION_INSTRUCTION
+    if any(s.get("version_info") for s in state.get("web_snippets") or []):
+        additions += _VERSION_MISMATCH_INSTRUCTION
+    return additions
+
+
+def _log_prompt_size(prompt: str, system_prompt: str, context: str, token_budget: int) -> None:
+    # Approximate (~1.3 tokens/word): an exact count costs a tokenizer pass per answer.
+    approx_tokens = int(len((prompt + system_prompt).split()) * 1.3)
+    ceiling = get_settings().QA_PROMPT_TOKEN_CEILING
+    if ceiling and approx_tokens > ceiling:
+        logger.warning(
+            "synthesize_node: prompt ~%d tokens exceeds ceiling %d (context %d chars, "
+            "budget %d) -- an injection is outgrowing the context budget",
+            approx_tokens,
+            ceiling,
+            len(context),
+            token_budget,
+        )
+    else:
+        logger.info("synthesize_node: prompt ~%d tokens", approx_tokens)
+
+
+def _citation_dedup_key(chunk_id: str, location: ChunkLocation) -> str:
+    """One citation per section, or per page of it in a PDF; an unlinked chunk is its own."""
+    if not location.section_id:
+        return chunk_id
+    if location.pdf_page is not None:
+        return f"{location.section_id}:{location.pdf_page}"
+    return location.section_id
+
+
+def _source_citation(
+    chunk: dict, location: ChunkLocation, doc_titles: dict[str, str], question: str
+) -> dict:
+    doc_id = chunk.get("document_id", "")
+    doc_title = doc_titles.get(doc_id, "")
+    # `own_text` is this chunk alone. `text` can carry a generated summary (I-33), and
+    # `source_text` can be joined to a neighbour from the previous section.
+    chunk_text = chunk.get("own_text") or chunk.get("source_text") or chunk.get("text", "") or ""
+    return {
+        "chunk_id": chunk.get("chunk_id", ""),
+        "document_id": doc_id,
+        "document_title": doc_title,
+        "section_id": location.section_id,
+        # From the section row first: embed_node writes an empty heading into every vector row.
+        "section_heading": (location.heading or chunk.get("section_heading", "") or "").strip(),
+        "pdf_page_number": location.pdf_page,
+        # The printed page, shown on the chip; navigation uses pdf_page_number.
+        "pdf_page_label": location.pdf_page_label,
+        "start_time": location.start_time,
+        # The reader's highlight fuzzy-matches these words, so they must be the sentence
+        # that answers the question, verbatim, not the chunk's opening.
+        "section_preview_snippet": _excerpt_from_chunk(
+            chunk_text, hint=question, doc_title=doc_title
+        ),
+    }
+
+
+async def _collect_source_citations(chunks: list[dict], question: str) -> tuple[list[dict], int]:
+    """(citations best-first, distinct sections across all the chunks).
+
+    Chunks scoring far below the best are dropped, but the best source is always kept.
     """
-    existing_answer = state.get("answer", "")
-    if existing_answer:
-        logger.info("synthesize_node: answer already set — pass-through, skipping LLM call")
-        return {}
+    if not chunks:
+        return [], 0
+    ranked = sorted(chunks, key=lambda c: c.get("score", 0.0), reverse=True)
+    floor = max(CITATION_MIN_SCORE, ranked[0].get("score", 0.0) * CITATION_REL_RATIO)
 
-    chunks_dicts = state.get("chunks") or []
+    locations = await _fetch_section_ids_and_pages_for_chunks(
+        [c["chunk_id"] for c in ranked if c.get("chunk_id")]
+    )
+    doc_titles = await _fetch_doc_titles_for_chunks(ranked)
+
+    citations: list[dict] = []
+    seen: set[str] = set()
+    for chunk in ranked:
+        if len(citations) >= MAX_CITATIONS:
+            break
+        if citations and chunk.get("score", 0.0) < floor:
+            continue
+        chunk_id = chunk.get("chunk_id", "")
+        location = locations.get(chunk_id) or ChunkLocation(None, None, None, None, None)
+        key = _citation_dedup_key(chunk_id, location)
+        if key in seen:
+            continue
+        seen.add(key)
+        citations.append(_source_citation(chunk, location, doc_titles, question))
+
+    section_count = len({loc[0] for loc in locations.values() if loc[0] is not None})
+    return citations, section_count
+
+
+def _transparency_info(state: ChatState, chunk_count: int, section_count: int) -> TransparencyInfo:
+    """What the retrieval panel shows; stream_answer() adds confidence_level after streaming."""
+    augmented = state.get("transparency_augmented", False)
+    by_strategy = {"graph_node": "graph_traversal", "comparative_node": "comparative"}
+    if state.get("from_summary"):
+        strategy_used = "executive_summary" if state.get("scope") == "single" else "library_summary"
+    elif augmented:
+        strategy_used = "augmented_hybrid"
+    else:
+        strategy_used = by_strategy.get(state.get("primary_strategy") or "", "hybrid_retrieval")
+    return {
+        "strategy_used": strategy_used,
+        "chunk_count": chunk_count,
+        "section_count": section_count,
+        "augmented": augmented,
+    }
+
+
+async def synthesize_node(state: ChatState) -> dict:
+    """Prepare the LLM prompt for stream_answer(), which makes the streaming call itself.
+
+    Pass-through ({}) when a strategy node already set an answer; {"not_found": True} when
+    there are neither chunks nor section_context.
+    """
+    if state.get("answer", ""):
+        logger.info("synthesize_node: answer already set — pass-through, skipping LLM call")
+        if not state.get("from_summary"):
+            return {}
+        return {"confidence": "unknown", "transparency": _transparency_info(state, 0, 0)}
+
+    chunks = state.get("chunks") or []
     section_context = state.get("section_context")
     question = state["question"]
-    scope = state.get("scope", "all")
     intent = state.get("intent")
 
-    if not chunks_dicts and not section_context:
+    if not chunks and not section_context:
         logger.info("synthesize_node: no context available — returning not_found")
         return {"not_found": True}
 
-    # Resolved before the first log line, not after it: this used to print the
-    # configured QA_CONTEXT_TOKEN_BUDGET while the pack below ran at the
-    # slow-host one, so the two `synthesize_node:` lines disagreed about the
-    # budget on exactly the hosts the profile exists for -- and both are what
-    # scripts/diagnose-slow-host.sh pastes.
     token_budget, budget_reason = resolve_context_budget()
-
     logger.info(
         "synthesize_node: intent=%s chunks=%d section_context=%s budget=%d (%s)",
         intent,
-        len(chunks_dicts),
+        len(chunks),
         "yes" if section_context else "no",
         token_budget,
         budget_reason,
     )
 
-    # Assemble chunk context using the pure context packer (dedup + section grouping).
-    # Indexed: each chunk carries an [S<n>] marker so a citation can name the chunk
-    # it came from and have its excerpt filled in from that chunk (I-33).
+    # Each chunk carries an [S<n>] marker, so a citation's excerpt comes from it (I-33).
     chunks_context, cited_chunks = (
-        pack_context_indexed(chunks_dicts, token_budget=token_budget) if chunks_dicts else ("", [])
+        pack_context_indexed(chunks, token_budget=token_budget) if chunks else ("", [])
     )
     logger.info(
         "synthesize_node: packed %d/%d passages into %d chars at budget %d (%s)",
         len(cited_chunks),
-        len(chunks_dicts),
+        len(chunks),
         len(chunks_context),
         token_budget,
         budget_reason,
     )
 
-    # section_context (graph results, executive summary): the same cap as every
-    # other optional injection, through the same helper. It was an open-coded
-    # copy of _cap_text_tokens against a literal 1000, which is the number
-    # QA_SUMMARY_INJECTION_TOKEN_CAP was chosen to match -- two places to change
-    # for one decision.
-    context_parts: list[str] = []
-    if section_context:
-        section_context = _cap_text_tokens(
-            section_context, get_settings().QA_SUMMARY_INJECTION_TOKEN_CAP
-        )
-        context_parts.append(section_context)
+    context = _CONTEXT_SEPARATOR.join(
+        part for part in (_cap_injection(section_context or ""), chunks_context) if part
+    )
+    context = await _with_image_context(context, state, chunks)
+    context = await _with_document_summary(context, state)
+    context = await _with_contradictions(context, state)
 
-    if chunks_context:
-        context_parts.append(chunks_context)
-
-    context = "\n\n---\n\n".join(context_parts) if context_parts else ""
-
-    # Inject vision-analyzed figure descriptions so diagrams/charts/code
-    # screenshots inform the answer, not just retrieval. Must happen before the
-    # prompt is assembled below.
-    image_ids = state.get("image_ids") or []
-    if image_ids:
-        try:
-            image_doc_titles = await _fetch_doc_titles_for_chunks(chunks_dicts)
-            image_context = await _fetch_image_context(image_ids, image_doc_titles)
-            if image_context:
-                image_context = _cap_text_tokens(
-                    image_context, get_settings().QA_SUMMARY_INJECTION_TOKEN_CAP
-                )
-                context = f"{context}\n\n---\n\n{image_context}" if context else image_context
-                logger.info(
-                    "synthesize_node: injected image context (%d chars)", len(image_context)
-                )
-        except Exception:
-            logger.debug("synthesize_node: image context fetch failed", exc_info=True)
-
-    # For summary intent with scope=single: also prepend executive summary if chunks present
-    if (
-        intent != "summary"
-        and scope == "single"
-        and state.get("doc_ids")
-        and _should_use_summary(question)
-    ):
-        try:
-            exec_summary = await get_summarization_service()._fetch_cached(
-                state["doc_ids"][0], "executive"
-            )
-            if exec_summary:
-                # Uncapped until 2026-08-27: `_should_use_summary` is a keyword
-                # match, so this fires on exactly the questions asked of long
-                # documents and prepended a whole cached summary past the context
-                # budget. The budget bounded chunks_context only.
-                summary_text = _cap_text_tokens(
-                    exec_summary.content, get_settings().QA_SUMMARY_INJECTION_TOKEN_CAP
-                )
-                context = f"[Document Summary]\n{summary_text}\n\n---\n\n{context}"
-        except Exception:
-            logger.warning("synthesize_node: failed to fetch executive summary", exc_info=True)
-
-    # Inject conversation history before retrieval context.
-    # Cap at ~385 words (~500 tokens) to protect the retrieval context budget.
-    # Most-recent messages are kept when trimming is needed.
-    conversation_history = state.get("conversation_history") or []
-    history_block = ""
-    if conversation_history:
-        all_lines: list[str] = []
-        for msg in conversation_history:
-            role = msg.get("role", "")
-            content = msg.get("content", "")
-            label = "User" if role == "user" else "Assistant"
-            all_lines.append(f"{label}: {content}")
-        # Keep as many lines as fit within the word cap, prioritising recent turns.
-        lines_to_include: list[str] = []
-        word_count = 0
-        for line in reversed(all_lines):
-            words = len(line.split())
-            if word_count + words > 385:
-                break
-            lines_to_include.insert(0, line)
-            word_count += words
-        if lines_to_include:
-            history_block = "Prior conversation (most recent last):\n" + "\n".join(lines_to_include)
-
-    # Inject SAME_CONCEPT contradiction context for scope=all. Must happen before
-    # the prompt is assembled below, or it never reaches the LLM.
-    if scope == "all" and state.get("doc_ids"):
-        try:
-            contradiction_ctx = await _fetch_contradiction_context(state["doc_ids"])
-            if contradiction_ctx:
-                contradiction_ctx = _cap_text_tokens(
-                    contradiction_ctx, get_settings().QA_SUMMARY_INJECTION_TOKEN_CAP
-                )
-                context = contradiction_ctx + "\n\n---\n\n" + context
-                logger.info(
-                    "synthesize_node: injected contradiction context (%d chars)",
-                    len(contradiction_ctx),
-                )
-        except Exception:
-            logger.debug("synthesize_node: contradiction context fetch failed", exc_info=True)
-
+    history_block = _history_block(state.get("conversation_history") or [])
+    prompt = f"Context:\n\n{context}\n\nQuestion: {question}"
     if history_block:
-        prompt = f"{history_block}\n\nContext:\n\n{context}\n\nQuestion: {question}"
-    else:
-        prompt = f"Context:\n\n{context}\n\nQuestion: {question}"
+        prompt = f"{history_block}\n\n{prompt}"
     system_prompt = (
         QA_NOTES_RECENT_SYSTEM_PROMPT if state.get("notes_recent") else _get_system_prompt(intent)
     )
+    _log_prompt_size(prompt, system_prompt, context, token_budget)
 
-    # Prefill is ~linear in prompt size and is the whole wait on a CPU-only host,
-    # yet nothing reported what the prompt actually weighed -- only what the chunk
-    # packer contributed, which is one of five additive sources. Approximate
-    # (~1.3 tokens/word) on purpose: an exact count costs a tokenizer pass on every
-    # answer to inform a log line.
-    _approx_prompt_tokens = int(len((prompt + system_prompt).split()) * 1.3)
-    _ceiling = get_settings().QA_PROMPT_TOKEN_CEILING
-    if _ceiling and _approx_prompt_tokens > _ceiling:
-        logger.warning(
-            "synthesize_node: prompt ~%d tokens exceeds ceiling %d (context %d chars, "
-            "budget %d) -- an injection is outgrowing the context budget",
-            _approx_prompt_tokens,
-            _ceiling,
-            len(context),
-            token_budget,
-        )
-    else:
-        logger.info("synthesize_node: prompt ~%d tokens", _approx_prompt_tokens)
+    source_citations, section_count = await _collect_source_citations(chunks, question)
 
-    # For library-wide factual/exploratory queries, instruct the LLM to attribute sources
-    if scope == "all" and intent in ("factual", "exploratory"):
-        system_prompt = (
-            system_prompt + "\n\nThe user is asking about their entire library. "
-            "Answer using only the provided passages. "
-            "If the passages come from multiple documents, synthesise across them. "
-            "Be explicit about which document each point comes from."
-        )
-
-    # Inject version-mismatch detection instruction when web snippets are present
-    web_snippets = state.get("web_snippets") or []
-    if web_snippets:
-        web_versions = [s.get("version_info", "") for s in web_snippets if s.get("version_info")]
-        if web_versions:
-            system_prompt = (
-                system_prompt + "\n\nSome context comes from web sources labeled [Web: ...]. "
-                "If the web source mentions a newer version than the local content "
-                "(e.g. 'Python 3.12' vs 'Python 3.9'), explicitly note the discrepancy: "
-                "'Your book covers X [Local]. The current recommendation is Y [Web: domain].' "
-                "In the citations JSON, add version_mismatch=true to any citation where "
-                "a version discrepancy is detected between local and web content."
-            )
-
-    # collect SourceCitations from context chunks for post-stream emission.
-    # Deduplicate by section_id (first occurrence wins); when section_id is None,
-    # fall back to chunk_id so each unlinked chunk gets its own citation entry.
-    chunk_meta: dict = {}  # chunk_id -> (section_id, pdf_page, pdf_page_label, heading)
-    source_citations_out: list[dict] = []
-    if chunks_dicts:
-        # Rank by retrieval score so the best sources lead and the cap keeps the
-        # strongest. Gate out weakly-related chunks (relative to the best, with a
-        # small absolute floor) but always keep the single best source.
-        ranked = sorted(chunks_dicts, key=lambda c: c.get("score", 0.0), reverse=True)
-        top_score = ranked[0].get("score", 0.0)
-        floor = max(CITATION_MIN_SCORE, top_score * CITATION_REL_RATIO)
-
-        chunk_ids = [c["chunk_id"] for c in ranked if c.get("chunk_id")]
-        chunk_meta = await _fetch_section_ids_and_pages_for_chunks(chunk_ids)
-        doc_titles_map = await _fetch_doc_titles_for_chunks(ranked)
-
-        seen_dedup_keys: set[str] = set()
-        for c in ranked:
-            if len(source_citations_out) >= MAX_CITATIONS:
-                break
-            # Always keep the best source; gate the rest on relevance.
-            if source_citations_out and c.get("score", 0.0) < floor:
-                continue
-            cid = c.get("chunk_id", "")
-            meta = chunk_meta.get(cid) or ChunkLocation(None, None, None, None, None)
-            section_id, pdf_page, pdf_page_label, db_heading = (
-                meta.section_id,
-                meta.pdf_page,
-                meta.pdf_page_label,
-                meta.heading,
-            )
-            doc_id = c.get("document_id", "")
-            doc_title = doc_titles_map.get(doc_id, "")
-            # The retrieved chunk's heading is always empty: embed_node writes
-            # `"section_heading": ""` into every vector row, so the field exists
-            # in the index and never carries anything. Measured on a real
-            # answer, that left four citations on one page indistinguishable --
-            # same title, same number, nothing to tell them apart. The section
-            # row is the only place the heading actually lives.
-            section_heading = (db_heading or c.get("section_heading", "") or "").strip()
-
-            # Dedup key: (section_id, page) for PDFs so different pages in the same
-            # section produce separate citations; section_id alone for non-PDFs.
-            if pdf_page is not None and section_id:
-                dedup_key = f"{section_id}:{pdf_page}"
-            elif section_id:
-                dedup_key = section_id
-            else:
-                dedup_key = cid
-            if dedup_key in seen_dedup_keys:
-                continue
-            seen_dedup_keys.add(dedup_key)
-
-            # Never the packed `text` (a generated section summary can ride in
-            # front of it, I-33) and never `source_text` alone (search_node's
-            # neighbour expansion joins it across a section boundary by
-            # chunk_index, which does not reset per section -- an excerpt cut
-            # from the join can quote real prose from the PREVIOUS section
-            # under this one's heading). `own_text` is this chunk alone; only
-            # chunks without it (graph_node, comparative_node) fall through.
-            chunk_text = c.get("own_text") or c.get("source_text") or c.get("text", "") or ""
-            source_citations_out.append(
-                {
-                    "chunk_id": cid,
-                    "document_id": doc_id,
-                    "document_title": doc_title,
-                    "section_id": section_id,
-                    "section_heading": section_heading,
-                    "pdf_page_number": pdf_page,
-                    # What the sheet is printed as, when the book numbers its
-                    # front matter separately. The chip shows this; it still
-                    # navigates by pdf_page_number, which is what the viewer
-                    # scrolls to.
-                    "pdf_page_label": pdf_page_label,
-                    # Seconds into a recording, null for everything else: what a
-                    # citation into a lecture points at is a moment, not a page.
-                    "start_time": meta.start_time,
-                    # This drives more than a tooltip: the reader's citation-click
-                    # highlight fuzzy-matches these words against the rendered
-                    # prose (frontend/src/lib/citation/target.ts). A chunk is
-                    # sized for the embedder, so the sentence bearing the user's
-                    # answer sits anywhere in it -- chunk_text[:150] used to land
-                    # on whatever came first, which reads as a random highlight
-                    # next to a question about something three sentences later.
-                    # _excerpt_from_chunk (already proven in qa.py's marker
-                    # citations, I-33) scores every sentence by overlap with the
-                    # question and windows around the best one, verbatim.
-                    "section_preview_snippet": _excerpt_from_chunk(
-                        chunk_text, hint=question, doc_title=doc_title
-                    ),
-                }
-            )
-
-    # build TransparencyInfo for the retrieval transparency panel.
-    # strategy_used is inferred from primary_strategy and retry state.
-    # confidence_level is not known here (determined by _split_response after streaming);
-    # stream_answer() fills it in before emitting the 'transparency' SSE event.
-    primary_strategy = state.get("primary_strategy") or ""
-    transparency_augmented = state.get("transparency_augmented", False)
-    if transparency_augmented:
-        strategy_used = "augmented_hybrid"
-    elif primary_strategy == "graph_node":
-        strategy_used = "graph_traversal"
-    elif primary_strategy == "comparative_node":
-        strategy_used = "comparative"
-    else:
-        strategy_used = "hybrid_retrieval"
-
-    # Count unique sections across context chunks (using already-fetched chunk_meta).
-    section_count = 0
-    if chunks_dicts:
-        section_count = len({meta[0] for meta in chunk_meta.values() if meta[0] is not None})
-
-    transparency_info: TransparencyInfo = {
-        "strategy_used": strategy_used,
-        "chunk_count": len(chunks_dicts),
-        "section_count": section_count,
-        "augmented": transparency_augmented,
-    }
-
-    retrieval_confidence = _retrieval_confidence(chunks_dicts)
-
-    # Return prompt fields for stream_answer() to call the LLM streaming directly.
-    # This enables true token-by-token streaming: the first SSE token event is sent
-    # as the LLM generates it, not after all tokens are buffered.
     return {
         "_llm_prompt": prompt,
-        "_system_prompt": system_prompt,
-        "confidence": retrieval_confidence,
-        "source_citations": source_citations_out,
+        "_system_prompt": system_prompt + _system_prompt_additions(state),
+        # No passages were looked for, so there are none to judge or to look for again.
+        "confidence": "unknown" if state.get("from_summary") else _retrieval_confidence(chunks),
+        "image_ids": _image_ids(state),
+        "source_citations": source_citations,
         "cited_chunks": cited_chunks,
-        "transparency": transparency_info,
-        # What the answer cost and what was sent for it, carried out so the stream
-        # can put it under the answer. The budget and its reason travel with it
-        # because `resolve_context_budget` halves the context on a host it measured
-        # slow (#100): that changes what the reader receives, and until now said so
-        # only in a log line nobody sees.
+        "transparency": _transparency_info(state, len(chunks), section_count),
+        # Shown under the answer: the budget is halved on a slow host (#100), and the
+        # reader is told.
         "_context_budget": token_budget,
         "_budget_reason": budget_reason,
         "_passages_sent": len(cited_chunks),

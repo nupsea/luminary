@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { CompletionContext } from "@codemirror/autocomplete"
 import { EditorState, type TransactionSpec } from "@codemirror/state"
 import type { EditorView } from "@codemirror/view"
@@ -44,6 +44,26 @@ describe("slashCommandSource", () => {
     expect(source()(ctxAt("text\n/he"))).not.toBeNull()
     expect(source()(ctxAt("and/or"))).toBeNull()
     expect(source()(ctxAt("a /he"))).toBeNull()
+  })
+
+  it("offers a date after a space once it is named, and never the blocks", () => {
+    const labels = (doc: string) => source()(ctxAt(doc))?.options.map((o) => o.label)
+    expect(labels("Met Ana /date")).toEqual(["Date", "Date and time"])
+    expect(labels("Met Ana /now")).toEqual(["Date and time"])
+    expect(labels("Met Ana /")).toBeUndefined()
+    expect(labels("either /or")).toBeUndefined()
+    expect(labels("up/date")).toBeUndefined()
+    expect(labels("/date")?.[0]).toBe("Date")
+  })
+
+  it("writes today's date, with the time for /now", () => {
+    vi.useFakeTimers({ now: new Date(2027, 0, 2, 21, 5) })
+    try {
+      expect(applyOption("Met Ana /date", 13, "Date").doc).toBe("Met Ana Sat, 2 Jan 2027")
+      expect(applyOption("/now", 4, "Date and time")).toEqual({ doc: "Sat, 2 Jan 2027, 21:05", anchor: 22 })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("returns null when suspended (no config)", () => {

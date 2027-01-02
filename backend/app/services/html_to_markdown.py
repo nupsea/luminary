@@ -54,6 +54,15 @@ def _clean(text: str) -> str:
     return _collapse(text).strip()
 
 
+def _wrap(text: str, opening: str, closing: str) -> str:
+    """Mark up the words and leave their edge spaces outside: `** bold**` is not bold."""
+    words = text.strip()
+    if not words:
+        return text
+    start = text.index(words)
+    return f"{text[:start]}{opening}{words}{closing}{text[start + len(words) :]}"
+
+
 class MarkdownSerializer:
     """DOM -> Markdown. Stateless apart from the footnote table it accumulates."""
 
@@ -88,29 +97,32 @@ class MarkdownSerializer:
             src = node.get("src") or ""
             return f"![{_clean(node.get('alt') or '')}]({src})" if src else ""
         if name == "a":
-            text = self._children_inline(node)
+            text = self._run(node)
             href = node.get("href") or ""
             # An anchor whose whole text is "#" is a deep-link affordance, not content.
-            if _ANCHOR_ONLY.match(text) or not text:
+            if _ANCHOR_ONLY.match(text):
                 return ""
-            return f"[{text}]({href})" if href and not href.startswith("javascript:") else text
+            linked = href and not href.startswith("javascript:")
+            return _wrap(text, "[", f"]({href})") if linked else text
         if name in _INLINE_WRAP:
-            text = self._children_inline(node)
             mark = _INLINE_WRAP[name]
-            return f"{mark}{text}{mark}" if text else ""
+            return _wrap(self._run(node), mark, mark)
         if name == "sup":
             # `[^6]` is a footnote *reference*, and it needs a definition to be
             # anything but literal text in the reading view. Most <sup> in a
             # technical article is an exponent or an ordinal -- 10<sup>6</sup>,
             # 1<sup>st</sup> -- so the tag is kept, which MarkdownRenderer
             # renders through rehype-raw.
-            text = self._children_inline(node)
-            return f"<sup>{text}</sup>" if text else ""
-        return self._children_inline(node)
+            return _wrap(self._run(node), "<sup>", "</sup>")
+        return self._run(node)
+
+    def _run(self, node: Tag) -> str:
+        """An element inside a line: its edge spaces part it from its neighbours."""
+        return _collapse("".join(self._inline(child) for child in node.children))
 
     def _children_inline(self, node: Tag) -> str:
-        parts = [self._inline(child) for child in node.children]
-        return _clean("".join(parts))
+        """A whole line: trimmed."""
+        return self._run(node).strip()
 
     # -- blocks ---------------------------------------------------------------
 

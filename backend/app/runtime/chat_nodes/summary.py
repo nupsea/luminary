@@ -1,8 +1,7 @@
 """summary_node and its DB helpers.
 
-intent='summary' path: serve cached executive summaries (per-doc or library-wide)
-as section_context, so synthesize_node still tailors them to the actual question
-rather than replaying the same cached text at every question.
+intent='summary' path: a plain request for the summary gets the stored one as it is, with no
+model call. Any other (a length, a form, an angle) has synthesize_node write its answer from it.
 
 When the cached summary is missing, both paths fall through to retrieval
 (intent='factual', which _route_after_strategy sends to search_node) instead of
@@ -14,9 +13,12 @@ import asyncio
 import logging
 
 from app.database import get_session_factory
+from app.repos.document_repo import DocumentRepo
 from app.repos.summary_repo import SummaryRepo
 from app.runtime.chat_nodes._shared import _background_tasks
+from app.services.intent import asks_about_the_whole, wants_the_summary_as_it_is
 from app.services.library_summary import get_library_summary_service
+from app.services.llm_admission import unattended
 from app.types import ChatState
 
 logger = logging.getLogger(__name__)
@@ -27,6 +29,11 @@ async def _fetch_single_doc_executive_summary(doc_id: str) -> str | None:
     async with get_session_factory()() as session:
         summary = await SummaryRepo(session).latest(doc_id, "executive")
         return summary.content if summary else None
+
+
+async def _title(doc_id: str) -> str:
+    async with get_session_factory()() as session:
+        return (await DocumentRepo(session).titles([doc_id])).get(doc_id, "")
 
 
 async def _fetch_all_doc_executive_summaries() -> list[tuple[str, str]]:
@@ -61,11 +68,23 @@ async def _generate_library_summary_task() -> None:
         logger.warning("_generate_library_summary_task: failed", exc_info=True)
 
 
+def _from_summary(state: ChatState, content: str, label: str, title: str = "") -> dict:
+    question = state["question"]
+    found = {
+        "section_context": f"[{label}]\n{content}",
+        "chunks": [],
+        "from_summary": asks_about_the_whole(question, title),
+    }
+    follow_up = bool(state.get("conversation_history"))
+    if not state.get("styled") and wants_the_summary_as_it_is(question, title, follow_up):
+        found["answer"] = content
+    return found
+
+
 async def summary_node(state: ChatState) -> dict:
     """Fetch executive summary from DB; fall through to search if absent.
 
-    scope='single': fetch this document's executive summary and set answer directly
-                    (no LLM call — the cached summary IS the answer).
+    scope='single': this document's executive summary (`_from_summary`).
     scope='all':    fetch per-document executive summaries for ALL docs in parallel,
                     format them as section_context so synthesize_node calls the LLM
                     to synthesize a cross-library answer with proper citations.
@@ -78,6 +97,7 @@ async def summary_node(state: ChatState) -> dict:
     if scope == "single" and doc_ids:
         try:
             summary_content = await _fetch_single_doc_executive_summary(doc_ids[0])
+            title = await _title(doc_ids[0])
         except Exception:
             logger.warning("summary_node: single-doc DB lookup failed", exc_info=True)
             summary_content = None
@@ -90,16 +110,10 @@ async def summary_node(state: ChatState) -> dict:
             return {"intent": "factual"}
 
         logger.info(
-            "summary_node: passing cached summary (%d chars) as context for LLM tailoring",
+            "summary_node: serving the stored summary (%d chars)",
             len(summary_content),
         )
-        # Pass as section_context rather than answer so synthesize_node calls the LLM
-        # to answer the specific question.  Returning the full executive summary as
-        # `answer` bypasses the LLM and gives every question the same cached text.
-        return {
-            "section_context": f"[Document Summary]\n{summary_content}",
-            "chunks": [],
-        }
+        return _from_summary(state, summary_content, "Document Summary", title)
 
     # scope='all': use pre-computed LibrarySummaryModel if available
     try:
@@ -110,13 +124,10 @@ async def summary_node(state: ChatState) -> dict:
 
     if library_summary:
         logger.info(
-            "summary_node: passing cached library summary (%d chars) as context for LLM tailoring",
+            "summary_node: serving the stored library summary (%d chars)",
             len(library_summary),
         )
-        return {
-            "section_context": f"[Library Summary]\n{library_summary}",
-            "chunks": [],
-        }
+        return _from_summary(state, library_summary, "Library Summary", "my library")
 
     # No library summary yet — check how many docs exist before deciding what to do
     try:
@@ -132,14 +143,12 @@ async def summary_node(state: ChatState) -> dict:
             "summary_node: single-doc library — serving '%s' summary as section_context",
             title,
         )
-        return {
-            "section_context": f"[Document Summary: {title}]\n{content}",
-            "chunks": [],
-        }
+        return _from_summary(state, content, f"Document Summary: {title}", title)
 
     # Multiple docs but no cached library summary yet — fire background generation
     logger.info("summary_node: no library summary found — firing background generation")
-    task = asyncio.create_task(_generate_library_summary_task())
+    with unattended():
+        task = asyncio.create_task(_generate_library_summary_task())
     _background_tasks.add(task)
     task.add_done_callback(_background_tasks.discard)
 

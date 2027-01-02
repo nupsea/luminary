@@ -2,11 +2,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Loader2, PanelLeftClose, PanelLeftOpen } from "lucide-react"
 import { MarkdownRenderer } from "@/components/MarkdownRenderer"
-import { apiGet, apiPost, apiUrl } from "@/lib/apiClient"
+import { apiGet, apiPost, apiUrl, detailFromError } from "@/lib/apiClient"
 import { renderPage } from "@/lib/pageRender"
 import { cn } from "@/lib/utils"
 import { Button, IconButton } from "@/components/ui/button"
 import type { components } from "@/types/api"
+import { useIngestionTracker } from "@/hooks/ingestionTrackerCore"
 import { useResizablePanel } from "@/hooks/useResizablePanel"
 import { PanelResizer } from "./PanelResizer"
 import { ReaderSettings } from "./ReaderSettings"
@@ -1052,6 +1053,7 @@ interface ReparseResponse {
  */
 function ReimportAction({ documentId, sourceUrl }: { documentId: string; sourceUrl?: string | null }) {
   const queryClient = useQueryClient()
+  const { track } = useIngestionTracker()
   const [preview, setPreview] = useState<ReparseResponse | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -1070,12 +1072,13 @@ function ReimportAction({ documentId, sourceUrl }: { documentId: string; sourceU
       })
       if (confirm) {
         setPreview(null)
-        await queryClient.invalidateQueries({ queryKey: ["document", documentId] })
+        // The page shows the import's progress while it is tracked, then the new text.
+        track(documentId, queryClient.getQueryData<{ title: string }>(["document", documentId])?.title ?? "Document")
       } else {
         setPreview(res)
       }
-    } catch {
-      setError("Could not start the re-import.")
+    } catch (err) {
+      setError(detailFromError(err, "Could not start the re-import.").message)
     } finally {
       setBusy(false)
     }

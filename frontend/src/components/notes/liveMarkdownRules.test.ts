@@ -102,8 +102,12 @@ describe("isImageBlock", () => {
     expect(isImageBlock("![](x.png)")).toBe(true)
   })
 
-  it("leaves a diagram a figure", () => {
-    expect(isImageBlock(buildExcalidrawDiagramMarkdown(svg, scene))).toBe(false)
+  it("treats a diagram the same way, so a click offers its size and not its source", () => {
+    expect(isImageBlock(buildExcalidrawDiagramMarkdown(svg, scene))).toBe(true)
+  })
+
+  it("leaves text beside an image to the caret", () => {
+    expect(isImageBlock(`see ${buildExcalidrawDiagramMarkdown(svg, scene)}`)).toBe(false)
   })
 })
 

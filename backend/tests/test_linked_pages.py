@@ -87,8 +87,23 @@ class TestContentsLinks:
         html = _contents_html(["/manual/a/", "/manual/b/"])
         assert contents_links(html, START) == []
 
+    def test_an_articles_comment_links_do_not_make_it_a_contents_page(self):
+        """A Substack post links each comment beneath its own path."""
+        post = "https://example.test/p/a-post"
+        html = _contents_html(
+            ["/p/a-post/comment/1", "/p/a-post/comment/2", "/p/a-post/comments", "/p/a-post/feed"]
+        )
+        assert contents_links(html, post) == []
+
+    def test_a_manual_keeps_its_comments_chapter(self):
+        html = _contents_html(["/manual/a/", "/manual/b/", "/manual/c/", "/manual/comments/"])
+        assert len(contents_links(html, START)) == 4
+
 
 class TestRepeatedBlocks:
+    def test_a_page_on_its_own_keeps_every_block(self):
+        assert drop_repeated_blocks(["# A\n\nOne.\n\nTwo."]) == ["# A\n\nOne.\n\nTwo."]
+
     def test_a_sidebar_on_every_page_leaves_every_page(self):
         pages = [f"{SIDEBAR}\n\n# Page {i}\n\nBody {i}." for i in range(4)]
         cleaned = drop_repeated_blocks(pages)
@@ -111,6 +126,32 @@ class TestRepeatedBlocks:
 
 def _page(label: str, text: str) -> LinkedPage:
     return LinkedPage(ContentsLink(f"u-{label}", label), "imported", _parsed(text))
+
+
+class TestWhatIsAManual:
+    def _links(self, *paths: str) -> str:
+        return "".join(f'<a href="{path}">{path}</a>' for path in paths)
+
+    def test_a_contents_page_named_index_html_lists_its_siblings(self):
+        html = self._links("appetite.html", "interpreter.html", "introduction.html")
+        links = contents_links(html, "https://docs.example.org/3/tutorial/index.html")
+        assert [link.url for link in links] == [
+            "https://docs.example.org/3/tutorial/appetite.html",
+            "https://docs.example.org/3/tutorial/interpreter.html",
+            "https://docs.example.org/3/tutorial/introduction.html",
+        ]
+
+    def test_a_site_root_index_html_still_lists_nothing(self):
+        html = self._links("/a", "/b", "/c")
+        assert contents_links(html, "https://example.org/index.html") == []
+
+    def test_a_repository_page_is_not_a_manual_of_its_issues_and_pulls(self):
+        html = self._links("/pallets/flask/issues", "/pallets/flask/pulls", "/pallets/flask/tags")
+        assert contents_links(html, "https://github.com/pallets/flask") == []
+
+    def test_a_repositorys_wiki_is_a_manual(self):
+        html = self._links("/o/r/wiki/Install", "/o/r/wiki/Use", "/o/r/wiki/FAQ")
+        assert len(contents_links(html, "https://github.com/o/r/wiki")) == 3
 
 
 class TestCompose:
@@ -137,6 +178,11 @@ class TestCompose:
         assert compose(start, pages).endswith(
             "# Setup\n\nRun this:\n\n```sh\n# install\nmake\n```\n"
         )
+
+    def test_the_start_page_survives_when_no_linked_page_imports(self):
+        start = _parsed("# Welcome\n\nHello.")
+        pages = [LinkedPage(ContentsLink("u1", "Gone"), "empty")]
+        assert compose(start, pages) == "# Welcome\n\nHello.\n"
 
 
 class TestCombinedReport:

@@ -156,11 +156,68 @@ function MermaidBlock({ chart }: { chart: string }) {
   )
 }
 
+interface ImageMenuAt {
+  src: string
+  x: number
+  y: number
+}
+
+/** The sizes, and Annotate where it applies, at the point an image was clicked. */
+function ImageMenu({
+  at,
+  onClose,
+  onSetImageSize,
+  onAnnotateImage,
+}: {
+  at: ImageMenuAt
+  onClose: () => void
+  onSetImageSize?: (src: string, size: ImageSize) => void
+  onAnnotateImage?: (src: string) => void
+}) {
+  return (
+    <>
+      <div className="fixed inset-0 z-40" onClick={onClose} />
+      <div
+        className="fixed z-50 flex gap-1 rounded-md border border-border bg-popover p-1 shadow-md not-prose"
+        style={{ left: at.x, top: at.y }}
+      >
+        {onSetImageSize && (["small", "medium", "large"] as const).map((s) => (
+          <button
+            key={s}
+            type="button"
+            onClick={() => {
+              onSetImageSize(at.src, s)
+              onClose()
+            }}
+            className="rounded px-2 py-0.5 text-xs capitalize text-foreground hover:bg-accent"
+          >
+            {s}
+          </button>
+        ))}
+        {onAnnotateImage && isAnnotatableSrc(at.src) && (
+          <button
+            type="button"
+            onClick={() => {
+              onAnnotateImage(at.src)
+              onClose()
+            }}
+            className="flex items-center gap-1 rounded px-2 py-0.5 text-xs text-foreground hover:bg-accent"
+          >
+            <Highlighter size={11} />
+            Annotate
+          </button>
+        )}
+      </div>
+    </>
+  )
+}
+
 const ExcalidrawDiagramPreview = memo(function ExcalidrawDiagramPreview({
   diagram,
   source,
   index,
   onEdit,
+  onSetImageSize,
   sourceLine,
   onImageLoad,
 }: {
@@ -168,16 +225,18 @@ const ExcalidrawDiagramPreview = memo(function ExcalidrawDiagramPreview({
   source: string
   index: number
   onEdit?: (diagram: ExcalidrawNoteDiagramRef) => void
+  onSetImageSize?: (src: string, size: ImageSize) => void
   sourceLine?: number
   onImageLoad?: () => void
 }) {
+  const [menu, setMenu] = useState<ImageMenuAt | null>(null)
   return (
     <figure
       {...(sourceLine != null ? { [SOURCE_LINE_ATTR]: String(sourceLine) } : {})}
       {...copySource(source)}
-      className="not-prose my-5 overflow-hidden rounded-lg border border-border bg-background shadow-sm"
+      className="not-prose mx-auto my-5 w-fit max-w-full overflow-hidden rounded-lg border border-border bg-background shadow-sm"
     >
-      <div className="flex items-center justify-between border-b border-border bg-muted/35 px-3 py-2">
+      <div className="flex items-center justify-between gap-4 border-b border-border bg-muted/35 px-3 py-2">
         <figcaption className="text-xs font-medium text-muted-foreground">
           Diagram {index + 1}
         </figcaption>
@@ -199,9 +258,17 @@ const ExcalidrawDiagramPreview = memo(function ExcalidrawDiagramPreview({
           alt={`Diagram ${index + 1}`}
           decoding="async"
           onLoad={onImageLoad}
-          className="mx-auto block max-h-[600px] max-w-[800px] object-contain"
+          onClick={
+            onSetImageSize
+              ? (e) => setMenu({ src: diagram.svgPath, x: e.clientX, y: e.clientY })
+              : undefined
+          }
+          title={onSetImageSize ? "Click to set display size" : undefined}
+          className={cn("mx-auto block", onSetImageSize && "cursor-pointer")}
+          style={IMAGE_SIZE_STYLE[diagram.size ?? "large"]}
         />
       </div>
+      {menu && <ImageMenu at={menu} onClose={() => setMenu(null)} onSetImageSize={onSetImageSize} />}
     </figure>
   )
 })
@@ -413,7 +480,7 @@ function MarkdownBody({
   const dollars = bracketMath ? bracketMathToDollars(children) : children
   // Wrapping a formula adds lines, which would shift the editor's line map.
   const processed = preprocessLinks(trackSourceLines ? dollars : rescueOrphanMath(dollars))
-  const [sizeMenu, setSizeMenu] = useState<{ src: string; x: number; y: number } | null>(null)
+  const [sizeMenu, setSizeMenu] = useState<ImageMenuAt | null>(null)
 
   const rehypePlugins: PluggableList = useMemo(
     () =>
@@ -459,40 +526,12 @@ function MarkdownBody({
           {processed}
         </ReactMarkdown>
         {sizeMenu && (onSetImageSize || onAnnotateImage) && (
-          <>
-            <div className="fixed inset-0 z-40" onClick={() => setSizeMenu(null)} />
-            <div
-              className="fixed z-50 flex gap-1 rounded-md border border-border bg-popover p-1 shadow-md not-prose"
-              style={{ left: sizeMenu.x, top: sizeMenu.y }}
-            >
-              {onSetImageSize && (["small", "medium", "large"] as const).map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => {
-                    onSetImageSize(sizeMenu.src, s)
-                    setSizeMenu(null)
-                  }}
-                  className="rounded px-2 py-0.5 text-xs capitalize text-foreground hover:bg-accent"
-                >
-                  {s}
-                </button>
-              ))}
-              {onAnnotateImage && isAnnotatableSrc(sizeMenu.src) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onAnnotateImage(sizeMenu.src)
-                    setSizeMenu(null)
-                  }}
-                  className="flex items-center gap-1 rounded px-2 py-0.5 text-xs text-foreground hover:bg-accent"
-                >
-                  <Highlighter size={11} />
-                  Annotate
-                </button>
-              )}
-            </div>
-          </>
+          <ImageMenu
+            at={sizeMenu}
+            onClose={() => setSizeMenu(null)}
+            onSetImageSize={onSetImageSize}
+            onAnnotateImage={onAnnotateImage}
+          />
         )}
       </div>
     </MarkdownRendererContext.Provider>
@@ -572,6 +611,7 @@ export function MarkdownRenderer({
               source={children.substring(diagram.start, diagram.end)}
               index={index}
               onEdit={onEditExcalidrawDiagram}
+              onSetImageSize={onSetImageSize}
               onImageLoad={onImageLoad}
               sourceLine={
                 trackSourceLines ? lineOffsetAt(children, diagram.start) + 1 : undefined

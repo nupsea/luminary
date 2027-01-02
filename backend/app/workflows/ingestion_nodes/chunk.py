@@ -19,6 +19,10 @@ populate `state["chunks"]` with dicts that have `id`, `document_id`,
 import asyncio
 import logging
 import uuid
+from collections.abc import Iterator
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_session_factory
 from app.models import ChunkModel, CodeSnippetModel, SectionModel
@@ -135,152 +139,45 @@ def _chunk_code_file(raw_text: str, file_path: str, doc_id: str) -> tuple[list[d
     return chunks, chunk_metas
 
 
-async def _chunk_book(state: IngestionState, pd: dict | None, doc_id: str) -> IngestionState:
-    """Book-specific chunking: process each section independently with context injection.
+def _parsed_sections(pd: dict | None) -> list[dict]:
+    """The parsed sections, or the whole text as one when the parser found none."""
+    if pd and pd["sections"]:
+        return pd["sections"]
+    return [
+        {
+            "heading": "Full Text",
+            "level": 1,
+            "text": pd["raw_text"] if pd else "",
+            "page_start": 0,
+            "page_end": 0,
+        }
+    ]
 
-    Implements Hybrid Contextual strategy:
-    1. Structural Splitting: Paragraph-first, then sentence, then characters.
-    2. Context Injection: Prepend [Book Title > Chapter] to every chunk text.
-    3. Cross-Boundary Protection: No chunk crosses a section (chapter) boundary.
-    """
-    cfg = chunk_config_for_form("prose")
-    # Smart splitting: try paragraphs, then sentences, then words.
-    splitter = _splitter_cls()(
-        chunk_size=cfg["chunk_size"],
-        chunk_overlap=cfg["chunk_overlap"],
-        separators=["\n\n", "\n", ". ", " ", ""],
-    )
 
-    async with get_session_factory()() as session:
-        book_title = await DocumentRepo(session).title(doc_id) or "Unknown Book"
-
-        raw_sections = pd["sections"] if pd else []
-        if not raw_sections:
-            raw_text = pd["raw_text"] if pd else ""
-            raw_sections = [
-                {
-                    "heading": "Full Text",
-                    "level": 1,
-                    "text": raw_text,
-                    "page_start": 0,
-                    "page_end": 0,
-                }
-            ]
-
-        section_models: list[SectionModel] = []
-        for s_idx, s in enumerate(raw_sections):
-            section_model = SectionModel(
+async def _store_sections(
+    session: AsyncSession, doc_id: str, raw_sections: list[dict], default_level: int = 1
+) -> list[SectionModel]:
+    """One flushed SectionModel per parsed section, in order."""
+    sections = []
+    for order, raw in enumerate(raw_sections):
+        body = raw.get("text", "")
+        sections.append(
+            SectionModel(
                 id=str(uuid.uuid4()),
                 document_id=doc_id,
-                heading=s.get("heading", ""),
-                level=s.get("level", 1),
-                page_start=s.get("page_start", 0),
-                page_end=s.get("page_end", 0),
-                section_order=s_idx,
-                body=s.get("text", ""),
-                preview=s.get("text", "")[:PREVIEW_CHARS],
+                heading=raw.get("heading", ""),
+                level=raw.get("level", default_level),
+                page_start=raw.get("page_start", 0),
+                page_end=raw.get("page_end", 0),
+                section_order=order,
+                body=body,
+                preview=body[:PREVIEW_CHARS],
+                admonition_type=raw.get("admonition_type"),
             )
-            session.add(section_model)
-            section_models.append(section_model)
-
-        await session.flush()
-
-        chunks: list[dict] = []
-        chunk_idx = 0
-        chunk_models: list[ChunkModel] = []
-        is_pdf = state.get("format", "").lower() == "pdf"
-        for section_model, s in zip(section_models, raw_sections, strict=False):
-            section_text = s.get("text", "")
-            if not section_text.strip():
-                continue
-
-            section_heading = section_model.heading
-            context_header = _context_header(book_title, section_heading)
-
-            # populate pdf_page_number for PDF-format documents (1-based page).
-            # Use \f (form feed) markers inserted by book_parser to compute per-chunk
-            # page numbers instead of assigning the section start page to every chunk.
-            section_page_start = s.get("page_start", 0) or (1 if is_pdf else 0)
-            book_page_labels: dict = (pd.get("page_labels") if pd else None) or {}
-
-            # Strip \f from the text used for splitting (it's a control char, not content),
-            # but first compute page-break positions in clean-text coordinates.
-            if is_pdf and "\f" in section_text:
-                # Convert \f positions from original-text coords to clean-text coords.
-                # Original pos `fp` maps to clean pos `fp - n` where n = count of \f before it.
-                ff_clean_positions: list[int] = []
-                for i, ch in enumerate(section_text):
-                    if ch == "\f":
-                        ff_clean_positions.append(i - len(ff_clean_positions))
-                clean_section_text = section_text.replace("\f", "")
-            else:
-                # No form feeds: this section came from DocumentParser, which
-                # records page starts as offsets instead of inserting markers.
-                # They are already in this text's coordinates, so they slot
-                # straight into the same counting below. Without this the book
-                # path degrades exactly like the technical one used to -- every
-                # chunk claiming the page its section opened on, measured as 26
-                # sections over 26 distinct pages across 3,425 chunks.
-                ff_clean_positions = list(s.get("page_breaks") or [])
-                clean_section_text = section_text
-
-            # Track search position to handle overlapping chunks correctly
-            search_start = 0
-            for raw_chunk_text in splitter.split_text(clean_section_text):
-                # Compute per-chunk PDF page from \f positions
-                chunk_pdf_page: int | None = None
-                if is_pdf:
-                    pos = clean_section_text.find(raw_chunk_text[:80], search_start)
-                    if pos >= 0:
-                        # Count how many page breaks occur before this chunk's start
-                        ff_before = sum(1 for fp in ff_clean_positions if fp <= pos)
-                        chunk_pdf_page = section_page_start + ff_before
-                        search_start = pos  # allow overlap
-                    else:
-                        chunk_pdf_page = section_page_start
-
-                # text stays clean; the header rides in context_header (FTS +
-                # display), never the embedding -- see ChunkModel.context_header.
-                chunk_id = str(uuid.uuid4())
-                chunk_models.append(
-                    ChunkModel(
-                        id=chunk_id,
-                        document_id=doc_id,
-                        section_id=section_model.id,
-                        text=raw_chunk_text,
-                        token_count=len(raw_chunk_text.split()),
-                        page_number=s.get("page_start", 0),
-                        speaker=None,
-                        chunk_index=chunk_idx,
-                        pdf_page_number=chunk_pdf_page,
-                        pdf_page_label=_printed_label_for(book_page_labels, chunk_pdf_page),
-                        context_header=context_header,
-                    )
-                )
-                chunks.append(
-                    {
-                        "id": chunk_id,
-                        "document_id": doc_id,
-                        "text": raw_chunk_text,
-                        "index": chunk_idx,
-                    }
-                )
-                chunk_idx += 1
-
-        session.add_all(chunk_models)
-        await DocumentRepo(session).update_fields(doc_id, chapter_count=len(section_models))
-        await session.commit()
-
-    logger.info(
-        "Hybrid Book chunking complete",
-        extra={
-            "doc_id": doc_id,
-            "num_chunks": len(chunks),
-            "context_injected": True,
-            "chapter_count": len(section_models),
-        },
-    )
-    return {**state, "chunks": chunks, "status": "embedding"}
+        )
+    session.add_all(sections)
+    await session.flush()
+    return sections
 
 
 class _SectionPageCursor:
@@ -326,187 +223,208 @@ def _printed_label_for(page_labels: dict, page: int | None) -> str | None:
     return str(label) if label else None
 
 
+class _ChunkWriter:
+    """Numbers a document's chunks as they are added, as rows and as the pipeline's dicts."""
+
+    def __init__(self, state: IngestionState, pd: dict | None, doc_id: str) -> None:
+        self._doc_id = doc_id
+        self._is_pdf = state.get("format", "").lower() == "pdf"
+        self._page_labels: dict = (pd.get("page_labels") if pd else None) or {}
+        self.rows: list[ChunkModel] = []
+        self.chunks: list[dict] = []
+
+    def add(
+        self, text: str, *, chunk_id: str | None = None, extra: dict | None = None, **columns: Any
+    ) -> ChunkModel:
+        """*columns* go on the row; *extra* goes to the later pipeline nodes."""
+        row = ChunkModel(
+            **{
+                "id": chunk_id or str(uuid.uuid4()),
+                "document_id": self._doc_id,
+                "text": text,
+                "token_count": len(text.split()),
+                "page_number": 0,
+                "chunk_index": len(self.rows),
+                **columns,
+            }
+        )
+        self.rows.append(row)
+        self.chunks.append(
+            {
+                "id": row.id,
+                "document_id": self._doc_id,
+                "text": text,
+                "index": row.chunk_index,
+                **(extra or {}),
+            }
+        )
+        return row
+
+    def pages(self, raw: dict, text: str, breaks: list[int] | None = None) -> _SectionPageCursor:
+        """Finds each chunk's page in *text*; a document that is not a PDF has none."""
+        start = (raw.get("page_start", 0) or 1) if self._is_pdf else None
+        return _SectionPageCursor(
+            text, start, (raw.get("page_breaks") or []) if breaks is None else breaks
+        )
+
+    def add_in_section(
+        self,
+        text: str,
+        section: SectionModel,
+        raw: dict,
+        pages: _SectionPageCursor,
+        **columns: Any,
+    ) -> ChunkModel:
+        page = pages.page_for(text)
+        return self.add(
+            text,
+            section_id=section.id,
+            page_number=raw.get("page_start", 0),
+            pdf_page_number=page,
+            pdf_page_label=_printed_label_for(self._page_labels, page),
+            **columns,
+        )
+
+
+def _with_text(
+    sections: list[SectionModel], raw_sections: list[dict]
+) -> Iterator[tuple[SectionModel, dict, str]]:
+    for section, raw in zip(sections, raw_sections, strict=True):
+        text = raw.get("text", "")
+        if text.strip():
+            yield section, raw, text
+
+
+def _without_form_feeds(text: str) -> tuple[str, list[int]]:
+    """book_parser marks page breaks with form feeds: the text without them, and where they fell."""
+    positions: list[int] = []
+    for i, ch in enumerate(text):
+        if ch == "\f":
+            positions.append(i - len(positions))
+    return text.replace("\f", ""), positions
+
+
+async def _chunk_book(state: IngestionState, pd: dict | None, doc_id: str) -> IngestionState:
+    """Prose read start to finish: split by paragraph, then sentence, never across a section."""
+    cfg = chunk_config_for_form("prose")
+    splitter = _splitter_cls()(
+        chunk_size=cfg["chunk_size"],
+        chunk_overlap=cfg["chunk_overlap"],
+        separators=["\n\n", "\n", ". ", " ", ""],
+    )
+    raw_sections = _parsed_sections(pd)
+    out = _ChunkWriter(state, pd, doc_id)
+    is_pdf = state.get("format", "").lower() == "pdf"
+
+    async with get_session_factory()() as session:
+        book_title = await DocumentRepo(session).title(doc_id) or "Unknown Book"
+        sections = await _store_sections(session, doc_id, raw_sections)
+
+        for section, raw, body in _with_text(sections, raw_sections):
+            # DocumentParser records page starts as offsets; only book_parser inserts markers.
+            marked = is_pdf and "\f" in body
+            text, breaks = _without_form_feeds(body) if marked else (body, None)
+            pages = out.pages(raw, text, breaks)
+            # The header rides in its own column (FTS and display), never in the embedded text.
+            header = _context_header(book_title, section.heading)
+            for piece in splitter.split_text(text):
+                out.add_in_section(piece, section, raw, pages, context_header=header)
+
+        session.add_all(out.rows)
+        await DocumentRepo(session).update_fields(doc_id, chapter_count=len(sections))
+        await session.commit()
+
+    logger.info(
+        "Hybrid Book chunking complete",
+        extra={
+            "doc_id": doc_id,
+            "num_chunks": len(out.chunks),
+            "context_injected": True,
+            "chapter_count": len(sections),
+        },
+    )
+    return {**state, "chunks": out.chunks, "status": "embedding"}
+
+
 async def _chunk_tech_book(state: IngestionState, pd: dict | None, doc_id: str) -> IngestionState:
-    """Tech-book chunking: prose splits normally; code blocks are atomic (never sub-split).
-
-    For each section:
-    1. Detect fenced (```) and indented code blocks.
-    2. Emit each code block as one atomic ChunkModel with has_code=True.
-    3. Split surrounding prose with RecursiveCharacterTextSplitter.
-    4. Store extracted code blocks in CodeSnippetModel with language and AST signature.
-    """
-
+    """Reference and article: prose splits normally, a code block is one chunk and one snippet."""
     profile = profile_of_state(state)
     cfg = profile.chunk_config
+    raw_sections = _parsed_sections(pd)
+    assign_parent_headings_dicts(raw_sections)
+    for raw in raw_sections:
+        raw["admonition_type"] = detect_admonition(raw.get("text", ""))
+
+    out = _ChunkWriter(state, pd, doc_id)
+    snippets: list[CodeSnippetModel] = []
 
     async with get_session_factory()() as session:
         doc_title = await DocumentRepo(session).title(doc_id) or "Unknown"
-
-        raw_sections = pd["sections"] if pd else []
-        if not raw_sections:
-            raw_text = pd["raw_text"] if pd else ""
-            raw_sections = [
-                {
-                    "heading": "Full Text",
-                    "level": 1,
-                    "text": raw_text,
-                    "page_start": 0,
-                    "page_end": 0,
-                }
-            ]
-
-        # Enrich section dicts with level, parent_heading, and admonition_type
-        assign_parent_headings_dicts(raw_sections)
-        for s in raw_sections:
-            s["admonition_type"] = detect_admonition(s.get("text", ""))
-
-        section_models: list[SectionModel] = []
-        for s_idx, s in enumerate(raw_sections):
-            section_model = SectionModel(
-                id=str(uuid.uuid4()),
-                document_id=doc_id,
-                heading=s.get("heading", ""),
-                level=s.get("level", 2),
-                page_start=s.get("page_start", 0),
-                page_end=s.get("page_end", 0),
-                section_order=s_idx,
-                body=s.get("text", ""),
-                preview=s.get("text", "")[:PREVIEW_CHARS],
-                admonition_type=s.get("admonition_type"),
-                parent_section_id=None,  # resolved after flush below
-            )
-            session.add(section_model)
-            section_models.append(section_model)
-
-        await session.flush()
-
+        sections = await _store_sections(session, doc_id, raw_sections, default_level=2)
         # By index: headings repeat ("Summary"), so a heading map picks the wrong parent.
-        for s, sm in zip(raw_sections, section_models, strict=True):
-            if s.get("parent_index") is not None:
-                sm.parent_section_id = section_models[s["parent_index"]].id
+        for section, raw in zip(sections, raw_sections, strict=True):
+            if raw.get("parent_index") is not None:
+                section.parent_section_id = sections[raw["parent_index"]].id
         await session.flush()
 
-        chunks: list[dict] = []
-        chunk_idx = 0
-        chunk_models: list[ChunkModel] = []
-        snippet_models: list[CodeSnippetModel] = []
-
-        # populate pdf_page_number for PDF-format documents (1-based page)
-        tech_fmt = state.get("format", "").lower()
-
-        for section_model, s in zip(section_models, raw_sections, strict=False):
-            section_text = s.get("text", "")
-            if not section_text.strip():
-                continue
-
-            context_header = _context_header(doc_title, section_model.heading)
-            # pdf_page_number for this section (None for non-PDF)
-            section_pdf_page: int | None = None
-            if tech_fmt == "pdf":
-                section_pdf_page = s.get("page_start", 0) or 1  # ensure at least page 1
-            # Offsets recorded by the parser where each later page begins. The
-            # book path already computes a per-chunk page; this path assigned the
-            # section's start page to every chunk in it, which on one library
-            # meant every section of every PDF reported one page -- 2,329 chunks
-            # all claiming p167 -- so a citation landed wherever the chapter
-            # began rather than where its sentence is.
-            page_breaks: list[int] = s.get("page_breaks") or []
-            page_search_start = 0
-            # Sheet -> printed page. Keyed by string after a round trip through
-            # the pipeline state, which JSON-encodes integer keys.
-            page_labels: dict = (pd.get("page_labels") if pd else None) or {}
-
-            for chunk_dict in chunk_mixed_content(
-                section_text,
-                section_model.id,
-                doc_id,
-                cfg["chunk_size"],
-                cfg["chunk_overlap"],
+        for section, raw, text in _with_text(sections, raw_sections):
+            pages = out.pages(raw, text)
+            header = _context_header(doc_title, section.heading)
+            for piece in chunk_mixed_content(
+                text, section.id, doc_id, cfg["chunk_size"], cfg["chunk_overlap"]
             ):
-                chunk_id = str(uuid.uuid4())
-                # text stays clean; header rides in context_header (FTS/display),
-                # kept out of the embedding -- see ChunkModel.context_header.
-                clean_text = chunk_dict["text"]
-                chunk_pdf_page = section_pdf_page
-                if section_pdf_page is not None and page_breaks:
-                    probe = clean_text[:80]
-                    pos = section_text.find(probe, page_search_start) if probe else -1
-                    if pos >= 0:
-                        # Falls back to the section's page when the chunk cannot be
-                        # located -- mixed-content chunking rewrites some text, and
-                        # a wrong page is worse than an imprecise one.
-                        chunk_pdf_page = section_pdf_page + sum(
-                            1 for offset in page_breaks if offset <= pos
-                        )
-                        page_search_start = pos
-                chunk_page_label = _printed_label_for(page_labels, chunk_pdf_page)
-                chunk_model = ChunkModel(
-                    id=chunk_id,
-                    document_id=doc_id,
-                    section_id=section_model.id,
-                    text=clean_text,
-                    token_count=len(clean_text.split()),
-                    page_number=s.get("page_start", 0),
-                    speaker=None,
-                    chunk_index=chunk_idx,
-                    has_code=chunk_dict["has_code"],
-                    code_language=chunk_dict["code_language"],
-                    code_signature=chunk_dict["code_signature"],
-                    pdf_page_number=chunk_pdf_page,
-                    pdf_page_label=chunk_page_label,
-                    context_header=context_header,
+                row = out.add_in_section(
+                    piece["text"],
+                    section,
+                    raw,
+                    pages,
+                    has_code=piece["has_code"],
+                    code_language=piece["code_language"],
+                    code_signature=piece["code_signature"],
+                    context_header=header,
                 )
-                chunk_models.append(chunk_model)
-                chunks.append(
-                    {
-                        "id": chunk_id,
-                        "document_id": doc_id,
-                        "text": clean_text,
-                        "index": chunk_idx,
-                    }
-                )
-                chunk_idx += 1
-
-                if chunk_dict["is_code_block"]:
-                    snippet_models.append(
+                if piece["is_code_block"]:
+                    snippets.append(
                         CodeSnippetModel(
                             id=str(uuid.uuid4()),
                             document_id=doc_id,
-                            chunk_id=chunk_id,
-                            section_id=section_model.id,
-                            language=chunk_dict["code_language"],
-                            signature=chunk_dict["code_signature"],
-                            content=chunk_dict.get("code_content", chunk_dict["text"]),
+                            chunk_id=row.id,
+                            section_id=section.id,
+                            language=piece["code_language"],
+                            signature=piece["code_signature"],
+                            content=piece.get("code_content", piece["text"]),
                         )
                     )
 
-        session.add_all(chunk_models)
+        session.add_all(out.rows)
         await session.flush()
-        session.add_all(snippet_models)
-        await DocumentRepo(session).update_fields(doc_id, chapter_count=len(section_models))
+        session.add_all(snippets)
+        await DocumentRepo(session).update_fields(doc_id, chapter_count=len(sections))
         await session.commit()
 
-    # Fire-and-forget objective extraction for qualifying sections
-    qualifying_sections = [
-        (sm.id, sm.heading, s.get("text", ""))
-        for sm, s in zip(section_models, raw_sections, strict=False)
-        if is_objective_candidate(s.get("text", ""))
-    ]
-    if qualifying_sections:
-        task = asyncio.create_task(_run_objective_extraction(doc_id, qualifying_sections))
-        _background_tasks.add(task)
-        task.add_done_callback(_background_tasks.discard)
-
+    _start_objective_extraction(
+        doc_id, [(s.id, s.heading, text) for s, _raw, text in _with_text(sections, raw_sections)]
+    )
     logger.info(
         "Tech-book chunking complete",
         extra={
             "doc_id": doc_id,
-            "num_chunks": len(chunks),
-            "num_snippets": len(snippet_models),
+            "num_chunks": len(out.chunks),
+            "num_snippets": len(snippets),
             "form": profile.form,
         },
     )
-    return {**state, "chunks": chunks, "status": "embedding"}
+    return {**state, "chunks": out.chunks, "status": "embedding"}
+
+
+def _start_objective_extraction(doc_id: str, sections: list[tuple[str, str, str]]) -> None:
+    """Extract learning objectives in the background for the sections that may state some."""
+    qualifying = [s for s in sections if is_objective_candidate(s[2])]
+    if not qualifying:
+        return
+    task = asyncio.create_task(_run_objective_extraction(doc_id, qualifying))
+    _background_tasks.add(task)
+    task.add_done_callback(_background_tasks.discard)
 
 
 def _owners_by_position(chunk_chars: list[int], section_chars: list[int]) -> list[int]:
@@ -529,231 +447,120 @@ def _owners_by_position(chunk_chars: list[int], section_chars: list[int]) -> lis
     return owners
 
 
+_NO_SPEAKERS = {
+    "speakers": [],
+    "total_turns": 0,
+    "has_timestamps": False,
+    "first_timestamp": None,
+    "last_timestamp": None,
+}
+
+
+def _add_speaker_turns(
+    out: _ChunkWriter, chunker: ConversationChunker, raw_text: str, sections: list[SectionModel]
+) -> dict:
+    """Chunk by speaker turn; returns the document's roster and timeline."""
+    turns = chunker.chunk(raw_text)
+    owners = _owners_by_position(
+        [len(t.text) for t in turns], [len(s.body or "") for s in sections]
+    )
+    for turn, owner in zip(turns, owners, strict=True):
+        out.add(
+            turn.text,
+            section_id=sections[owner].id,
+            token_count=len(turn.text) // 4,
+            speaker=turn.speaker,
+        )
+    return {**chunker.extract_roster(turns), **chunker.extract_timeline(raw_text)}
+
+
+def _add_plain_dialogue(out: _ChunkWriter, raw_text: str, sections: list[SectionModel]) -> dict:
+    cfg = chunk_config_for_form("dialogue")
+    splitter = _splitter_cls()(chunk_size=cfg["chunk_size"], chunk_overlap=cfg["chunk_overlap"])
+    pieces = [
+        (section.id, text)
+        for section in sections
+        if section.body
+        for text in splitter.split_text(section.body)
+    ] or [(sections[0].id, text) for text in splitter.split_text(raw_text)]
+    for section_id, text in pieces:
+        out.add(text, section_id=section_id)
+    return dict(_NO_SPEAKERS)
+
+
 async def _chunk_conversation(
     state: IngestionState, pd: dict | None, doc_id: str
 ) -> IngestionState:
-    """Conversation-specific chunking: speaker-turn chunks with speaker field populated.
-
-    Uses ConversationChunker.detect() to decide whether to use speaker-aware
-    chunking or fall back to RecursiveCharacterTextSplitter.  After chunking,
-    extracts roster + timeline and writes them to DocumentModel.conversation_metadata.
-
-    Creates SectionModel rows so the Read view can display conversation content.
-    """
-
+    """Dialogue: one chunk per speaker turn, or plain splitting when no speakers are found."""
     raw_text = (pd["raw_text"] if pd else "") or ""
-    raw_sections = pd["sections"] if pd else []
+    raw_sections = (pd["sections"] if pd else []) or [{"heading": "Conversation", "text": raw_text}]
     chunker = ConversationChunker()
+    out = _ChunkWriter(state, pd, doc_id)
 
-    chunks: list[dict] = []
     async with get_session_factory()() as session:
-        chunk_models: list[ChunkModel] = []
-
-        # -- Create SectionModel rows from parsed sections so the Read view works --
-        section_models: list[SectionModel] = []
-        if raw_sections:
-            for s_idx, s in enumerate(raw_sections):
-                section_model = SectionModel(
-                    id=str(uuid.uuid4()),
-                    document_id=doc_id,
-                    heading=s.get("heading", ""),
-                    level=s.get("level", 1),
-                    page_start=s.get("page_start", 0),
-                    page_end=s.get("page_end", 0),
-                    section_order=s_idx,
-                    body=s.get("text", ""),
-                    preview=s.get("text", "")[:PREVIEW_CHARS],
-                )
-                session.add(section_model)
-                section_models.append(section_model)
-        else:
-            # No parsed sections -- create a single section from raw_text
-            section_model = SectionModel(
-                id=str(uuid.uuid4()),
-                document_id=doc_id,
-                heading="Conversation",
-                level=1,
-                page_start=0,
-                page_end=0,
-                section_order=0,
-                body=raw_text,
-                preview=raw_text[:PREVIEW_CHARS],
-            )
-            session.add(section_model)
-            section_models.append(section_model)
-
-        await session.flush()
-
+        sections = await _store_sections(session, doc_id, raw_sections)
         if chunker.detect(raw_text):
-            conv_chunks = chunker.chunk(raw_text)
-            owners = _owners_by_position(
-                [len(cc.text) for cc in conv_chunks],
-                [len(sm.body or "") for sm in section_models],
-            )
-            for idx, cc in enumerate(conv_chunks):
-                chunk_id = str(uuid.uuid4())
-                chunk_models.append(
-                    ChunkModel(
-                        id=chunk_id,
-                        document_id=doc_id,
-                        section_id=section_models[owners[idx]].id,
-                        text=cc.text,
-                        token_count=len(cc.text) // 4,
-                        page_number=0,
-                        speaker=cc.speaker,
-                        chunk_index=idx,
-                    )
-                )
-                chunks.append(
-                    {"id": chunk_id, "document_id": doc_id, "text": cc.text, "index": idx}
-                )
-            # Extract metadata
-            roster = chunker.extract_roster(conv_chunks)
-            timeline = chunker.extract_timeline(raw_text)
-            conversation_metadata = {**roster, **timeline}
+            metadata = _add_speaker_turns(out, chunker, raw_text, sections)
         else:
-            # Fallback: plain text splitter (no speaker detection)
-            cfg = chunk_config_for_form("dialogue")
-            splitter = _splitter_cls()(
-                chunk_size=cfg["chunk_size"], chunk_overlap=cfg["chunk_overlap"]
-            )
-            pieces = [
-                (sm.id, text)
-                for sm in section_models
-                if sm.body
-                for text in splitter.split_text(sm.body)
-            ] or [(section_models[0].id, text) for text in splitter.split_text(raw_text)]
-            for idx, (section_id, text) in enumerate(pieces):
-                chunk_id = str(uuid.uuid4())
-                chunk_models.append(
-                    ChunkModel(
-                        id=chunk_id,
-                        document_id=doc_id,
-                        section_id=section_id,
-                        text=text,
-                        token_count=len(text.split()),
-                        page_number=0,
-                        speaker=None,
-                        chunk_index=idx,
-                    )
-                )
-                chunks.append({"id": chunk_id, "document_id": doc_id, "text": text, "index": idx})
-            conversation_metadata = {
-                "speakers": [],
-                "total_turns": 0,
-                "has_timestamps": False,
-                "first_timestamp": None,
-                "last_timestamp": None,
-            }
-        session.add_all(chunk_models)
-
-        await DocumentRepo(session).update_fields(
-            doc_id, conversation_metadata=conversation_metadata
-        )
+            metadata = _add_plain_dialogue(out, raw_text, sections)
+        session.add_all(out.rows)
+        await DocumentRepo(session).update_fields(doc_id, conversation_metadata=metadata)
         await session.commit()
 
     logger.info(
         "Conversation chunked",
         extra={
             "doc_id": doc_id,
-            "num_chunks": len(chunks),
-            "num_sections": len(section_models),
-            "speaker_count": len(conversation_metadata.get("speakers", [])),
+            "num_chunks": len(out.chunks),
+            "num_sections": len(sections),
+            "speaker_count": len(metadata.get("speakers", [])),
         },
     )
-    return {**state, "chunks": chunks, "status": "embedding"}
+    return {**state, "chunks": out.chunks, "status": "embedding"}
 
 
 async def _chunk_transcript(state: IngestionState, pd: dict | None, doc_id: str) -> IngestionState:
     """The transcript windows transcribe_node built, one section each."""
-    audio_chunks = state.get("_audio_chunks") or []
-    chunks = []
+    windows = state.get("_audio_chunks") or []
+    out = _ChunkWriter(state, pd, doc_id)
     async with get_session_factory()() as session:
-        # A transcript needs sections like any other document, or the reader shows
-        # "No content available" for text that retrieval can find. The heading stays
-        # empty: nobody wrote one (I-30).
-        section_models: list[SectionModel] = []
-        for order, c in enumerate(audio_chunks):
-            section_models.append(
-                SectionModel(
-                    id=str(uuid.uuid4()),
-                    document_id=doc_id,
-                    heading="",
-                    level=1,
-                    page_start=0,
-                    page_end=0,
-                    section_order=order,
-                    body=c["text"],
-                    preview=c["text"][:PREVIEW_CHARS],
-                )
+        # Without sections the reader shows "No content available" for text that retrieval can
+        # find. The heading stays empty: nobody wrote one (I-30).
+        sections = await _store_sections(
+            session, doc_id, [{"heading": "", "text": w["text"]} for w in windows]
+        )
+        for window, section in zip(windows, sections, strict=True):
+            times = {"start_time": window["start_time"], "end_time": window["end_time"]}
+            out.add(
+                window["text"],
+                chunk_id=window["id"],
+                extra=times,
+                section_id=section.id,
+                chunk_index=window["index"],
+                **times,
             )
-        session.add_all(section_models)
-        await session.flush()
-
-        chunk_models: list[ChunkModel] = []
-        for c, section in zip(audio_chunks, section_models, strict=True):
-            chunk_models.append(
-                ChunkModel(
-                    id=c["id"],
-                    document_id=doc_id,
-                    section_id=section.id,
-                    text=c["text"],
-                    token_count=len(c["text"].split()),
-                    page_number=0,
-                    speaker=None,
-                    chunk_index=c["index"],
-                    start_time=c["start_time"],
-                    end_time=c["end_time"],
-                )
-            )
-            chunks.append(
-                {
-                    "id": c["id"],
-                    "document_id": doc_id,
-                    "text": c["text"],
-                    "index": c["index"],
-                    "start_time": c["start_time"],
-                    "end_time": c["end_time"],
-                }
-            )
-        session.add_all(chunk_models)
+        session.add_all(out.rows)
         await session.commit()
-    logger.info("transcript chunked", extra={"doc_id": doc_id, "num_chunks": len(chunks)})
-    return {**state, "chunks": chunks, "status": "embedding"}
+    logger.info("transcript chunked", extra={"doc_id": doc_id, "num_chunks": len(out.chunks)})
+    return {**state, "chunks": out.chunks, "status": "embedding"}
 
 
 async def _chunk_code(state: IngestionState, pd: dict | None, doc_id: str) -> IngestionState:
     raw_text = pd["raw_text"] if pd else ""
-    raw_chunks, code_metas = _chunk_code_file(raw_text, state["file_path"], doc_id)
-    chunks = []
+    raw_chunks, metas = _chunk_code_file(raw_text, state["file_path"], doc_id)
+    out = _ChunkWriter(state, pd, doc_id)
+    for raw, meta in zip(raw_chunks, metas, strict=True):
+        out.add(
+            raw["text"],
+            chunk_id=raw["id"],
+            extra={k: v for k, v in meta.items() if k != "chunk_id"},
+            page_number=meta.get("start_line", 0),
+        )
     async with get_session_factory()() as session:
-        chunk_models: list[ChunkModel] = []
-        for idx, (rc, meta) in enumerate(zip(raw_chunks, code_metas, strict=False)):
-            chunk_models.append(
-                ChunkModel(
-                    id=rc["id"],
-                    document_id=doc_id,
-                    section_id=None,
-                    text=rc["text"],
-                    token_count=len(rc["text"].split()),
-                    page_number=meta.get("start_line", 0),
-                    speaker=None,
-                    chunk_index=idx,
-                )
-            )
-            chunks.append(
-                {
-                    "id": rc["id"],
-                    "document_id": doc_id,
-                    "text": rc["text"],
-                    "index": idx,
-                    **{k: v for k, v in meta.items() if k != "chunk_id"},
-                }
-            )
-        session.add_all(chunk_models)
+        session.add_all(out.rows)
         await session.commit()
-    logger.info("Code chunked document", extra={"doc_id": doc_id, "num_chunks": len(chunks)})
-    return {**state, "chunks": chunks, "status": "embedding"}
+    logger.info("Code chunked document", extra={"doc_id": doc_id, "num_chunks": len(out.chunks)})
+    return {**state, "chunks": out.chunks, "status": "embedding"}
 
 
 def route_chunker(state: IngestionState) -> str:
@@ -787,18 +594,12 @@ def _chunker_node(chunker):
 
 
 async def _chunk_paper(state: IngestionState, pd: dict | None, doc_id: str) -> IngestionState:
-    """Research-paper chunking: captions atomic, figure internals and reference
-    lists kept out of the index, prose split sentence-aware.
+    """A paper: captions atomic, figure internals and reference lists kept out of the index.
 
-    Falls back to generic chunking when the document does not present recognisable
-    paper structure, or on any failure -- a paper that ingests imperfectly beats
-    one that does not ingest at all.
+    Falls back to generic chunking when there is no recognisable paper structure, or on any
+    failure: a paper that ingests imperfectly beats one that does not ingest at all.
     """
-    from app.services.paper_chunker import (  # noqa: PLC0415
-        chunk_paper_section,
-        is_references_heading,
-        looks_like_paper,
-    )
+    from app.services.paper_chunker import looks_like_paper  # noqa: PLC0415
 
     raw_sections = (pd["sections"] if pd else []) or []
     if not looks_like_paper(raw_sections):
@@ -807,98 +608,8 @@ async def _chunk_paper(state: IngestionState, pd: dict | None, doc_id: str) -> I
             extra={"doc_id": doc_id, "num_sections": len(raw_sections)},
         )
         return await _chunk_generic(state, pd, doc_id)
-
     try:
-        cfg = chunk_config_for_form("paper")
-        chunks: list[dict] = []
-        async with get_session_factory()() as session:
-            paper_title = await DocumentRepo(session).title(doc_id) or "Unknown Paper"
-
-            section_models: list[SectionModel] = []
-            for s_idx, s in enumerate(raw_sections):
-                section_model = SectionModel(
-                    id=str(uuid.uuid4()),
-                    document_id=doc_id,
-                    heading=s.get("heading", ""),
-                    level=s.get("level", 1),
-                    page_start=s.get("page_start", 0),
-                    page_end=s.get("page_end", 0),
-                    section_order=s_idx,
-                    body=s.get("text", ""),
-                    preview=s.get("text", "")[:PREVIEW_CHARS],
-                )
-                session.add(section_model)
-                section_models.append(section_model)
-            await session.flush()
-
-            chunk_models: list[ChunkModel] = []
-            chunk_idx = 0
-            is_pdf = state.get("format", "").lower() == "pdf"
-            skipped_reference_sections = 0
-
-            for section_model, s in zip(section_models, raw_sections, strict=False):
-                section_text = s.get("text", "")
-                if not section_text.strip():
-                    continue
-
-                # Reference lists stay readable as a section but are not indexed:
-                # they are author/venue strings that dilute both vector and BM25
-                # results without ever being the answer to a question.
-                if is_references_heading(section_model.heading):
-                    skipped_reference_sections += 1
-                    continue
-
-                context_header = _context_header(paper_title, section_model.heading)
-                pages = _SectionPageCursor(
-                    section_text,
-                    (s.get("page_start", 0) or 1) if is_pdf else None,
-                    s.get("page_breaks") or [],
-                )
-                paper_page_labels: dict = (pd.get("page_labels") if pd else None) or {}
-
-                for text in chunk_paper_section(
-                    section_text, cfg["chunk_size"], cfg["chunk_overlap"]
-                ):
-                    chunk_pdf_page = pages.page_for(text)
-                    chunk_id = str(uuid.uuid4())
-                    chunk_models.append(
-                        ChunkModel(
-                            id=chunk_id,
-                            document_id=doc_id,
-                            section_id=section_model.id,
-                            text=text,
-                            token_count=len(text.split()),
-                            page_number=s.get("page_start", 0),
-                            speaker=None,
-                            chunk_index=chunk_idx,
-                            pdf_page_number=chunk_pdf_page,
-                            pdf_page_label=_printed_label_for(paper_page_labels, chunk_pdf_page),
-                            context_header=context_header,
-                        )
-                    )
-                    chunks.append(
-                        {
-                            "id": chunk_id,
-                            "document_id": doc_id,
-                            "text": text,
-                            "index": chunk_idx,
-                        }
-                    )
-                    chunk_idx += 1
-
-            session.add_all(chunk_models)
-            await session.commit()
-
-        logger.info(
-            "Paper chunking complete",
-            extra={
-                "doc_id": doc_id,
-                "num_chunks": len(chunks),
-                "num_sections": len(section_models),
-                "skipped_reference_sections": skipped_reference_sections,
-            },
-        )
-        return {**state, "chunks": chunks, "status": "embedding"}
+        return await _chunk_paper_sections(state, pd, doc_id, raw_sections)
     except Exception as exc:
         logger.warning(
             "Paper chunking failed; falling back to generic chunking",
@@ -906,6 +617,44 @@ async def _chunk_paper(state: IngestionState, pd: dict | None, doc_id: str) -> I
             extra={"doc_id": doc_id},
         )
         return await _chunk_generic(state, pd, doc_id)
+
+
+async def _chunk_paper_sections(
+    state: IngestionState, pd: dict | None, doc_id: str, raw_sections: list[dict]
+) -> IngestionState:
+    from app.services.paper_chunker import (  # noqa: PLC0415
+        chunk_paper_section,
+        is_references_heading,
+    )
+
+    cfg = chunk_config_for_form("paper")
+    out = _ChunkWriter(state, pd, doc_id)
+    skipped_reference_sections = 0
+    async with get_session_factory()() as session:
+        paper_title = await DocumentRepo(session).title(doc_id) or "Unknown Paper"
+        sections = await _store_sections(session, doc_id, raw_sections)
+        for section, raw, text in _with_text(sections, raw_sections):
+            # Readable as a section, but author and venue strings never answer a question.
+            if is_references_heading(section.heading):
+                skipped_reference_sections += 1
+                continue
+            pages = out.pages(raw, text)
+            header = _context_header(paper_title, section.heading)
+            for piece in chunk_paper_section(text, cfg["chunk_size"], cfg["chunk_overlap"]):
+                out.add_in_section(piece, section, raw, pages, context_header=header)
+        session.add_all(out.rows)
+        await session.commit()
+
+    logger.info(
+        "Paper chunking complete",
+        extra={
+            "doc_id": doc_id,
+            "num_chunks": len(out.chunks),
+            "num_sections": len(sections),
+            "skipped_reference_sections": skipped_reference_sections,
+        },
+    )
+    return {**state, "chunks": out.chunks, "status": "embedding"}
 
 
 async def _chunk_generic(state: IngestionState, pd: dict | None, doc_id: str) -> IngestionState:
@@ -916,87 +665,18 @@ async def _chunk_generic(state: IngestionState, pd: dict | None, doc_id: str) ->
     """
     cfg = profile_of_state(state).chunk_config
     splitter = _splitter_cls()(chunk_size=cfg["chunk_size"], chunk_overlap=cfg["chunk_overlap"])
-    chunks = []
+    raw_sections = _parsed_sections(pd)
+    out = _ChunkWriter(state, pd, doc_id)
     async with get_session_factory()() as session:
-        raw_sections = pd["sections"] if pd else []
-        if not raw_sections:
-            raw_text = pd["raw_text"] if pd else ""
-            raw_sections = [
-                {
-                    "heading": "Full Text",
-                    "level": 1,
-                    "text": raw_text,
-                    "page_start": 0,
-                    "page_end": 0,
-                }
-            ]
-
-        section_models: list[SectionModel] = []
-        for s_idx, s in enumerate(raw_sections):
-            section_model = SectionModel(
-                id=str(uuid.uuid4()),
-                document_id=doc_id,
-                heading=s.get("heading", ""),
-                level=s.get("level", 1),
-                page_start=s.get("page_start", 0),
-                page_end=s.get("page_end", 0),
-                section_order=s_idx,
-                body=s.get("text", ""),
-                preview=s.get("text", "")[:PREVIEW_CHARS],
-            )
-            session.add(section_model)
-            section_models.append(section_model)
-        await session.flush()
-
-        chunk_models: list[ChunkModel] = []
-        chunk_idx = 0
-        fmt = state.get("format", "").lower()
-
-        for section_model, s in zip(section_models, raw_sections, strict=False):
-            section_text = s.get("text", "")
-            if not section_text.strip():
-                continue
-
-            pages = _SectionPageCursor(
-                section_text,
-                (s.get("page_start", 0) or 1) if fmt == "pdf" else None,
-                s.get("page_breaks") or [],
-            )
-            generic_page_labels: dict = (pd.get("page_labels") if pd else None) or {}
-
-            for text in splitter.split_text(section_text):
-                chunk_pdf_page = pages.page_for(text)
-                chunk_id = str(uuid.uuid4())
-                chunk_models.append(
-                    ChunkModel(
-                        id=chunk_id,
-                        document_id=doc_id,
-                        section_id=section_model.id,
-                        text=text,
-                        token_count=len(text.split()),
-                        page_number=s.get("page_start", 0),
-                        speaker=None,
-                        chunk_index=chunk_idx,
-                        pdf_page_number=chunk_pdf_page,
-                        pdf_page_label=_printed_label_for(generic_page_labels, chunk_pdf_page),
-                    )
-                )
-                chunks.append(
-                    {
-                        "id": chunk_id,
-                        "document_id": doc_id,
-                        "text": text,
-                        "index": chunk_idx,
-                    }
-                )
-                chunk_idx += 1
-        session.add_all(chunk_models)
+        sections = await _store_sections(session, doc_id, raw_sections)
+        for section, raw, text in _with_text(sections, raw_sections):
+            pages = out.pages(raw, text)
+            for piece in splitter.split_text(text):
+                out.add_in_section(piece, section, raw, pages)
+        session.add_all(out.rows)
         await session.commit()
-    logger.info(
-        "Chunked document",
-        extra={"doc_id": doc_id, "num_chunks": len(chunks)},
-    )
-    return {**state, "chunks": chunks, "status": "embedding"}
+    logger.info("Chunked document", extra={"doc_id": doc_id, "num_chunks": len(out.chunks)})
+    return {**state, "chunks": out.chunks, "status": "embedding"}
 
 
 chunk_transcript_node = _chunker_node(_chunk_transcript)

@@ -13,9 +13,9 @@
 import tiktoken
 
 from app.services.context_packer import (
-    _token_estimate,
     pack_context,
     pack_context_indexed,
+    token_estimate,
 )
 
 # (a) test_sections_ordered_by_relevance
@@ -94,7 +94,7 @@ def test_token_budget_enforced():
         for i in range(30)
     ]
     result = pack_context(chunks, token_budget=budget)
-    actual_tokens = _token_estimate(result)
+    actual_tokens = token_estimate(result)
     tolerance = int(budget * 1.1)
     assert actual_tokens <= tolerance, (
         f"Token estimate {actual_tokens} exceeds budget {budget} * 1.1 = {tolerance}"
@@ -187,7 +187,7 @@ def test_dedup_ratio_1_includes_all():
 
 
 def test_token_count_accuracy_vs_tiktoken():
-    """_token_estimate() via litellm.token_counter is within 5% of tiktoken cl100k_base.
+    """token_estimate() via litellm.token_counter is within 5% of tiktoken cl100k_base.
 
     Uses a ~500-word English passage.  litellm delegates to tiktoken for
     gpt-3.5-turbo (cl100k_base), so counts should match exactly.
@@ -220,7 +220,7 @@ def test_token_count_accuracy_vs_tiktoken():
         "The mountain waited, patient and indifferent, as it always had."
     )
     model = "gpt-3.5-turbo"
-    litellm_count = _token_estimate(passage, model=model)
+    litellm_count = token_estimate(passage, model=model)
 
     enc = tiktoken.get_encoding("cl100k_base")
     tiktoken_count = len(enc.encode(passage))

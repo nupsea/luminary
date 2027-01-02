@@ -21,12 +21,15 @@ import { toast } from "sonner"
 import { MarkdownRenderer } from "@/components/MarkdownRenderer"
 import {
   annotationTarget,
+  findMarkdownImage,
   isAnnotatedImage,
   soleBlockImageSrc,
   type AnnotationTarget,
   type ExcalidrawNoteDiagramRef,
+  type ImageSize,
 } from "@/lib/noteDiagrams"
 import { mathRanges } from "./mathSource"
+import { ImageSizeButtons } from "./ImageSizeButtons"
 import { moveBlockOrLineSpec, setImageSizeInMarkdown } from "./markdownEditorCommands"
 import { apiBaseUrl } from "@/lib/apiClient"
 import { cn } from "@/lib/utils"
@@ -312,13 +315,18 @@ function RenderedBlockContent({
   const handleEdit = () => {
     const blockPos = view.posAtDOM(host)
     const line = view.state.doc.lineAt(blockPos)
-    if (isImageBlock(source)) {
-      view.dispatch({ selection: { anchor: Math.min(line.from + 2, line.to) } })
-    } else {
-      const offset = firstEditableLine(delimited)
-      const targetLine = view.state.doc.line(Math.min(line.number + offset, view.state.doc.lines))
-      view.dispatch({ selection: { anchor: targetLine.to } })
-    }
+    const offset = firstEditableLine(delimited)
+    const targetLine = view.state.doc.line(Math.min(line.number + offset, view.state.doc.lines))
+    view.dispatch({ selection: { anchor: targetLine.to } })
+    view.focus()
+  }
+
+  const setImageSize = (src: string, size: ImageSize) => {
+    const startLine = view.state.doc.lineAt(view.posAtDOM(host))
+    const lastLine = view.state.doc.line(Math.min(startLine.number + lines - 1, view.state.doc.lines))
+    const newBlockText = setImageSizeInMarkdown(source, src, size, apiBaseUrl())
+    if (newBlockText === source) return
+    view.dispatch({ changes: { from: startLine.from, to: lastLine.to, insert: newBlockText } })
     view.focus()
   }
 
@@ -329,8 +337,9 @@ function RenderedBlockContent({
     onAnnotateImage({ ...target, start: target.start + base, end: target.end + base })
   }
   // The block's own image gets its drawing action in this toolbar, so the figure needs no Edit button.
-  const blockSrc = onAnnotateImage ? soleBlockImageSrc(source) : null
-  const blockTarget = blockSrc ? annotationTarget(source, blockSrc) : null
+  const blockSrc = soleBlockImageSrc(source)
+  const blockTarget = blockSrc && onAnnotateImage ? annotationTarget(source, blockSrc) : null
+  const sizedImage = blockSrc ? findMarkdownImage(source, blockSrc) : null
   const blockAction =
     blockTarget === null
       ? null
@@ -385,9 +394,15 @@ function RenderedBlockContent({
           <ChevronDown />
         </IconButton>
         <div aria-hidden className="mx-0.5 h-3 w-px bg-hairline" />
-        <IconButton label="Edit markdown source" tooltip={false} title="Edit markdown source" onClick={handleEdit} className={BLOCK_TOOL}>
-          <Pencil />
-        </IconButton>
+        {sizedImage && (
+          <ImageSizeButtons alt={sizedImage.alt} className={BLOCK_TOOL} onSetSize={(size) => setImageSize(sizedImage.url, size)} />
+        )}
+        {/* An image's or a drawing's source is a link: a pencil beside its drawing tool read as a second pen. */}
+        {!blockSrc && (
+          <IconButton label="Edit markdown source" tooltip={false} title="Edit markdown source" onClick={handleEdit} className={BLOCK_TOOL}>
+            <Pencil />
+          </IconButton>
+        )}
         {blockSrc && blockAction && (
           <IconButton label={blockAction.title} tooltip={false} title={blockAction.title} onClick={() => annotateImage(blockSrc)} className={BLOCK_TOOL}>
             <blockAction.Icon />
@@ -418,17 +433,7 @@ function RenderedBlockContent({
             : undefined
         }
         onAnnotateImage={onAnnotateImage && annotateImage}
-        onSetImageSize={tools ? (src, size) => {
-          const blockPos = view.posAtDOM(host)
-          const startLine = view.state.doc.lineAt(blockPos)
-          const lineCount = source.split("\n").length
-          const lastLine = view.state.doc.line(Math.min(startLine.number + lineCount - 1, view.state.doc.lines))
-          const newBlockText = setImageSizeInMarkdown(source, src, size, apiBaseUrl())
-          if (newBlockText !== source) {
-            view.dispatch({ changes: { from: startLine.from, to: lastLine.to, insert: newBlockText } })
-            view.focus()
-          }
-        } : undefined}
+        onSetImageSize={tools ? setImageSize : undefined}
       >
         {shown}
       </MarkdownRenderer>
@@ -535,17 +540,6 @@ class RenderedBlock extends WidgetType {
       this.startDrag(view, anchor, event)
     })
 
-    host.addEventListener("dblclick", (event) => {
-      const target = event.target as HTMLElement | null
-      if (target?.closest("button, a, input, select, textarea")) return
-      if (isImageBlock(this.source)) {
-        event.preventDefault()
-        const from = view.posAtDOM(host)
-        const firstLine = view.state.doc.lineAt(from)
-        view.focus()
-        view.dispatch({ selection: { anchor: Math.min(firstLine.from + 2, firstLine.to) } })
-      }
-    })
     return host
   }
 

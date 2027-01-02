@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { AlertTriangle, ArrowLeft, History, PanelLeft, PanelLeftClose, PenLine, RefreshCw, Send, Settings, Sparkles, Trash2, WifiOff, X, Zap } from "lucide-react"
+import { AlertTriangle, ArrowLeft, History, Info, PanelLeft, PanelLeftClose, PenLine, RefreshCw, Send, Settings, Sparkles, Trash2, X, Zap } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import { useBackNavigation } from "@/hooks/useBackNavigation"
@@ -602,9 +602,10 @@ export function ChatConversation({
             // Offline / routing notice — non-fatal, shown inline above the answer.
             if (payload["type"] === "notice" && typeof payload["message"] === "string") {
               const noticeText = payload["message"] as string
+              const noticeField = payload["level"] === "progress" ? "progress" : "notice"
               setMessages((m) =>
                 m.map((msg) =>
-                  msg.id === assistantId ? { ...msg, notice: noticeText } : msg,
+                  msg.id === assistantId ? { ...msg, [noticeField]: noticeText } : msg,
                 ),
               )
             }
@@ -1080,7 +1081,7 @@ export function ChatConversation({
                     ) : (<>
                     {msg.notice && msg.role === "assistant" && (
                       <div className="mb-2 flex items-center gap-1.5 rounded-md border border-caution/40 bg-caution-soft px-2.5 py-1.5 text-caption text-caution-fg">
-                        <WifiOff size={12} className="shrink-0" />
+                        <Info size={12} className="shrink-0" />
                         <span>{msg.notice}</span>
                       </div>
                     )}
@@ -1122,6 +1123,7 @@ export function ChatConversation({
                         <span className="lum-typing-dot h-2 w-2 rounded-full bg-ink-2" />
                         <span className="lum-typing-dot h-2 w-2 rounded-full bg-ink-2" />
                         <span className="lum-typing-dot h-2 w-2 rounded-full bg-ink-2" />
+                        {msg.progress && <span className="text-caption text-ink-2">{msg.progress}</span>}
                       </div>
                     ) : (
                       <div className="[&_p]:text-body [&_p]:my-1

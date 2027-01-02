@@ -5,6 +5,7 @@ import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { apiDelete } from "@/lib/apiClient"
 import { fetchIngestionStatus, type IngestionStatus } from "@/lib/ingestionApi"
+import { refreshDocument } from "@/lib/refreshDocument"
 import { pauseNote, stageLabel } from "@/lib/ingestionStatus"
 import { Button } from "@/components/ui/button"
 import { Notice } from "@/components/ui/notice"
@@ -64,11 +65,7 @@ export function IngestingPlaceholder({
   // When ingestion completes, invalidate the documents list so the parent
   // gate picks up the new readiness on its next render.
   useEffect(() => {
-    if (isComplete) {
-      void queryClient.invalidateQueries({ queryKey: ["documents"] })
-      void queryClient.invalidateQueries({ queryKey: ["documents-recent"] })
-      void queryClient.invalidateQueries({ queryKey: ["document", documentId] })
-    }
+    if (isComplete) refreshDocument(queryClient, documentId)
   }, [isComplete, documentId, queryClient])
 
   const deleteMutation = useMutation({

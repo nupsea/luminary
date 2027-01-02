@@ -9,6 +9,7 @@ import {
 } from "react"
 import { toast } from "sonner"
 import { logger } from "@/lib/logger"
+import { refreshDocument } from "@/lib/refreshDocument"
 import { ApiError } from "@/lib/apiClient"
 import { fetchIngestionStatus } from "@/lib/ingestionApi"
 import {
@@ -125,8 +126,7 @@ export function IngestionTrackerProvider({ children }: { children: ReactNode }) 
             elapsed_ms: Date.now() - job.startedAt,
           })
           toast.success(`${job.filename}: ready`, { id: job.docId })
-          void queryClient.invalidateQueries({ queryKey: ["documents"] })
-          void queryClient.invalidateQueries({ queryKey: ["documents-recent"] })
+          refreshDocument(queryClient, job.docId)
         }
 
         next[job.docId] = updated

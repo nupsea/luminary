@@ -18,7 +18,7 @@ import litellm
 
 from app.config import Settings, get_settings
 from app.model_registry import context_window_for
-from app.services.llm_admission import admit
+from app.services.llm_admission import admit, run_admitted
 from app.telemetry import trace_llm_call
 
 logger = logging.getLogger(__name__)
@@ -531,8 +531,11 @@ class LLMService:
             attempt = 0
             while True:
                 try:
-                    async with admit(effective_model, background=background):
-                        response = await litellm.acompletion(**kwargs)
+                    response = await run_admitted(
+                        effective_model,
+                        lambda: litellm.acompletion(**kwargs),
+                        background=background,
+                    )
                     break
                 except Exception as exc:
                     refusal = provider_refusal(exc) if is_cloud_model(effective_model) else None
@@ -601,8 +604,9 @@ class LLMService:
         )
         response = None
         try:
-            async with admit(retry["model"], background=background):
-                response = await litellm.acompletion(**retry)
+            response = await run_admitted(
+                retry["model"], lambda: litellm.acompletion(**retry), background=background
+            )
         except Exception:
             logger.warning("local model %s failed too", retry["model"], exc_info=True)
         if response is None:

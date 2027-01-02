@@ -643,7 +643,7 @@ Choosing the sentences in code before the model writes a card (#191, `FLASHCARD_
 beat that prompt in every document type on two blind runs over 19 library documents, 0.69 and 0.73
 to 0.84 and 0.88, and is on by default since 0.14.4. Moved to 0.16.0 (#222): the unit path ignores
 the difficulty choice, stores it on the card anyway, and gives no Bloom level
-(`backend/app/services/flashcard_generators.py`, `_unit_cards`). "Hard" as worded today asks for
+(`backend/app/services/flashcard_document.py`, `_unit_cards`). "Hard" as worded today asks for
 analysis the sentence does not state, so it needs its own design and a graded run. The remaining misses
 are speakers the source mislabels (the Gita's chapter headings name the wrong speaker) and misread
 text.
@@ -1255,13 +1255,13 @@ duplication ≤ 3%, coverage ≥ 80% on new code).
 
 | Metric | Tool | Now | 1.0 target |
 |---|---|---|---|
-| Functions over 120 lines | `ast` | 36 (was 57) | 0. Exempt: `db_init.create_all_tables` (787, frozen by I-23) |
-| Cyclomatic complexity over 20 | `radon cc` | 44 (was 58; worst: `synthesize_node` 71, `flashcard_generators.generate` 59, `parser._parse_pdf` 54) | 0 |
+| Functions over 120 lines | `ast` | 19 (was 57) | 0. Exempt: `db_init.create_all_tables` (787, frozen by I-23) |
+| Cyclomatic complexity over 20 | `radon cc` | 28 (was 58) | 0 |
 | Cyclomatic complexity over 10 | `radon cc` | 208 of 2,933 (7.1%; was 10.9%) | under 5% |
-| Maintainability index below A | `radon mi` | 4 files: `routers/documents.py`, `routers/evals.py`, `flashcard_generators.py`, `parser.py` (was 6) | 0 |
+| Maintainability index below A | `radon mi` | 2 files: `routers/documents.py`, `routers/evals.py` (was 6) | 0 |
 | SQL outside `repos/` | `grep` for `select(` and `session.execute` | 0 in `app/` outside `repos/` (was 310 in routers and 629 in the rest); the ratchet holds it at 0 | Met |
 | Duplicated lines | `jscpd`, 8-line clones | 1.11% (96 clones) | ≤ 3%, held |
-| Dead Python | `vulture` ≥ 80% confidence, plus unreferenced symbols | 8 unused imports/variables, ~11 unused functions/classes | 0 |
+| Dead Python | `vulture` ≥ 80% confidence, plus unreferenced symbols | 4 unused parameters, all fixed by a SQLAlchemy or Alembic callback signature | 0 |
 | Dead TypeScript | `knip` (`frontend/knip.json`) | 0 unused files, exports or dependencies (was 12, 29 and 1); 115 unused exported types | 0 files, 0 dependencies |
 | Test coverage | `pytest --cov`, `vitest --coverage` | backend 77.26% of statements; frontend 15.97% of lines (16.33 statements, 13.9 branches). Both floors are in `make ci` | Floors only rise; ≥ 80% on changed lines |
 | Quarantined / skipped tests | markers | 0 `unstable` and 0 GitHub-only skips (was 23 and 5); the ratchet fails on either. The remaining `skipif`s name a platform, tool or corpus | 0 `unstable`; every `skip` names what re-enables it |

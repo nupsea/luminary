@@ -32,6 +32,10 @@ USER_AGENTS = [
     ),
 ]
 
+# Wikimedia's robot policy: a client gives its name and a contact address, or gets a 403.
+# The project's public address, never anything about the person importing.
+_NAMED_CLIENT = {"User-Agent": "Luminary (+https://github.com/nupsea/luminary)"}
+
 
 _BOILERPLATE_CONTAINERS = ("nav", "header", "footer", "aside")
 
@@ -62,6 +66,10 @@ _MIN_ARTICLE_WORDS_FOR_VISUAL_WARNING = 200
 # article: a claude.ai artifact's viewer yields 5, the shortest article in a real
 # library is 517.
 _MIN_PAGE_WORDS = 50
+
+_IMAGE_FETCH_WIDTH = 4
+# Seconds to connect, then between bytes: a dead host is given up on, a slow large image is not.
+_IMAGE_TIMEOUT = (5.0, 30.0)
 
 # Parents in which an <img> sits inside running text.
 _INLINE_PARENTS = frozenset(
@@ -276,8 +284,11 @@ def _title_specific_to_this_page(title: str, html: str) -> str:
     if len(document_title) <= len(metadata_title):
         return title
 
-    head = document_title[: len(document_title) - len(metadata_title)]
-    head = head.strip().strip(_TITLE_SEPARATORS).strip()
+    head = document_title[: len(document_title) - len(metadata_title)].rstrip()
+    # "[1706.03762] Attention Is All You Need": no separator, so the suffix is the title itself.
+    if not head.endswith(tuple(_TITLE_SEPARATORS.strip())):
+        return title
+    head = head.strip(_TITLE_SEPARATORS)
     return head if len(head) >= _MIN_RECOVERED_TITLE_CHARS else title
 
 
@@ -315,6 +326,8 @@ class ArticleExtractor:
 
         async with httpx.AsyncClient(timeout=300.0, follow_redirects=True) as client:
             resp = await client.get(url, headers={"User-Agent": USER_AGENTS[0]})
+            if resp.status_code == 403:
+                resp = await client.get(url, headers=_NAMED_CLIENT)
             resp.raise_for_status()
             return resp.text
 
@@ -328,7 +341,8 @@ class ArticleExtractor:
         # 2. Extract metadata
         metadata = trafilatura.metadata.extract_metadata(html_content)
         title = (metadata.title if metadata and metadata.title else "Untitled Article").strip()
-        title = _title_specific_to_this_page(title, html_content)
+        # Sphinx ends a heading with a pilcrow that links to it.
+        title = _title_specific_to_this_page(title, html_content).rstrip("¶").rstrip()
         # Mirror images under the caller's document_id so image_extract_handler
         # (which scans images/{document_id}) finds them. Fall back to a URL hash
         # only when called outside the ingestion flow.
@@ -857,15 +871,22 @@ class ArticleExtractor:
 
         images_dir = library_root(get_settings()) / "images" / doc_id
         scraper = cloudscraper.create_scraper()
-        stored: dict[str, str | None] = {}
+        # Root- and protocol-relative srcs need the article's scheme and host.
+        wanted = {
+            token: (urljoin(base_url, src), alt)
+            for token, (src, alt) in images.items()
+            if token in markdown and not src.startswith("data:")
+        }
+        gate = asyncio.Semaphore(_IMAGE_FETCH_WIDTH)
+
+        async def fetch(url: str) -> str | None:
+            async with gate:
+                return await self._download_image(scraper, url, images_dir)
+
+        urls = list(dict.fromkeys(url for url, _ in wanted.values()))
+        stored = dict(zip(urls, await asyncio.gather(*map(fetch, urls)), strict=True))
         failed = 0
-        for token, (src, alt) in images.items():
-            if token not in markdown or src.startswith("data:"):
-                continue
-            # Root- and protocol-relative srcs need the article's scheme and host.
-            url = urljoin(base_url, src)
-            if url not in stored:
-                stored[url] = await self._download_image(scraper, url, images_dir)
+        for token, (url, alt) in wanted.items():
             name = stored[url]
             if name is None:
                 failed += 1
@@ -878,7 +899,14 @@ class ArticleExtractor:
     async def _download_image(scraper, url: str, images_dir) -> str | None:
         """The stored file's name, or None when the URL gave no image we can store."""
         try:
-            resp = await asyncio.to_thread(scraper.get, url, timeout=300.0, headers=_IMAGE_ACCEPT)
+            resp = await asyncio.to_thread(
+                scraper.get, url, timeout=_IMAGE_TIMEOUT, headers=_IMAGE_ACCEPT
+            )
+            if resp.status_code == 403:
+                named = {**_IMAGE_ACCEPT, **_NAMED_CLIENT}
+                resp = await asyncio.to_thread(
+                    scraper.get, url, timeout=_IMAGE_TIMEOUT, headers=named
+                )
         except Exception as exc:
             logger.warning("Failed to mirror image %s: %s", url, exc)
             return None

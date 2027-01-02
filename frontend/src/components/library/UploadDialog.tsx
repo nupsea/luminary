@@ -465,14 +465,14 @@ export function UploadDialog({ open, onClose }: UploadDialogProps) {
   const progress = mode === "success" ? 100 : trackedJob?.progressPct ?? 0
   const currentStage = trackedJob?.stage ?? ""
   const stageLabel = useMemo(() => {
-    if (mode === "uploading") return "Uploading..."
+    if (mode === "uploading") return tab === "url" ? "Fetching the page..." : "Uploading..."
     if (mode === "success") return "Complete!"
     if (currentStage) {
       const label = STAGE_LABELS[currentStage]
       return label ? withStagePct(label, trackedJob?.stagePct) : `Processing (${progress}%)...`
     }
     return ""
-  }, [mode, currentStage, progress, trackedJob?.stagePct])
+  }, [mode, tab, currentStage, progress, trackedJob?.stagePct])
 
   function timeEstimate(): string {
     if (mode !== "tracking" || progress >= 95) return ""
@@ -710,7 +710,7 @@ export function UploadDialog({ open, onClose }: UploadDialogProps) {
             </div>
             <p className="text-center text-caption text-ink-2">
               {mode === "uploading"
-                ? "Uploading file — please wait"
+                ? tab === "url" ? "Reading the page and its images" : "Uploading file — please wait"
                 : "Processing runs in the background. You can close this dialog and keep working."}
             </p>
           </div>

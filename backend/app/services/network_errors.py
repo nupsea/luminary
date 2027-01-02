@@ -71,6 +71,18 @@ _SENTENCES = {
 }
 
 
+def explain_page_status(code: int) -> str:
+    """What a site's refusal of an article link means to the person who pasted it."""
+    if code in (401, 402, 403, 429, 451):
+        return (
+            f"This site does not let an app read that page ({code}). Open it in your browser, "
+            "save it as a web page, and attach the saved page to this link."
+        )
+    if code in (404, 410):
+        return f"There is no page at that address ({code}). Check the link."
+    return f"The site answered with an error ({code}). Try again later."
+
+
 # The one case the person can fix without IT changing the network: give the app a
 # manual proxy, which both it and Ollama read at launch (#155).
 PAC_ONLY = (

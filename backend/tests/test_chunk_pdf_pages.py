@@ -9,7 +9,7 @@ than absent.
 
 import pytest
 
-from app.services.parser import _block_start_offsets
+from app.services.pdf_parser import _block_start_offsets
 from app.types import Section
 
 
@@ -162,7 +162,7 @@ class TestPrintedNumbersFromText:
 
     @staticmethod
     def _scan(pages):
-        from app.services.parser import _printed_numbers_from_text
+        from app.services.pdf_parser import _printed_numbers_from_text
 
         return _printed_numbers_from_text(_StubDoc(pages))
 

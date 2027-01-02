@@ -158,8 +158,7 @@ at `MEASURED_AT_NUM_CTX`: re-measure with `scripts/model_footprint.py`, never ed
 `OLLAMA_NUM_PARALLEL` is the width; a wider app semaphore only moves the wait into Ollama's queue,
 against the caller's timeout. Admission caps background calls at the width and admits in arrival
 order; `awaited()` puts a background-routed call someone is waiting on first (`background=True`
-decides routing, not priority). Only work with a real fallback may yield to a waiting question
-(`run_yielding_to_interactive`). Every install path sizes the width from physical RAM (`>= 24 -> 2,
+decides routing, not priority). Every install path sizes the width from physical RAM (`>= 24 -> 2,
 else 1`), and `supervisor.rs` passes the same number to both processes. Reach for fewer calls before
 more width. `test_installer_models.py`, `test_background_yields_the_slot_to_a_waiting_question.py`
 and `test_llm_admission.py` guard it.
@@ -190,8 +189,19 @@ Fans follow sustained power. Resting as long as a call ran halves it only for on
 that ends releases every waiter together, so a two-slot runtime ran them in pairs, and an exempt
 job filled the other slot. One 31-page PDF held the GPU 96% busy for 9 minutes with Quiet on.
 Waiters keep tickets through the rest; `ahead()` orders a new book's first chapters first.
+A job is marked where its task is made: an import dispatches its own, and a mark on the poll
+alone left every new document unpaced (`::test_a_job_an_import_starts_itself_is_paced`).
 `tests/test_background_settings.py::test_concurrent_unattended_callers_run_one_at_a_time_and_keep_the_pace`
 (width 2) and `::test_a_new_books_first_chapters_rest_but_go_first` fail CI if this regresses.
+
+**I-94. Background work nobody waits on is out of the runtime from the moment a question is asked until its answer ends.**
+Holding back the next call is not enough: Ollama has no preemption, so an image read admitted 20
+seconds before a question ran beside it and pushed the chat model out of memory. `run_admitted`
+drops that call and makes it again afterwards, so it must be a whole call: a stream cannot be asked
+again. The hold covers retrieval too, so a background-routed call the question itself makes runs
+under `answering()`, or it waits for its own question. A question waits only for an image it asks
+about (`runtime/question_figures.py`). `tests/test_questions_come_first.py` fails CI if this
+regresses.
 
 ## Flashcards and practice
 

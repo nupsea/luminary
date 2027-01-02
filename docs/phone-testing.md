@@ -187,5 +187,6 @@ app, with the step that fixes each.
 | 59 | On the computer, create a space, import one document and pair the phone into it (**Forget, keep documents** first) | Only that space's document is listed; the footer names the space and says the first library's documents stay here |
 | 60 | Forget (keep documents) and pair back into the first library | Its saved documents are "on this phone" at once, at the place you left them; the held line is gone |
 | 61 | Footer: **Delete them** > **Delete all N** while paired with the second space | The held line goes, and the count of documents on this phone drops |
+| 62 | Notes > New note; tap the calendar in the note bar; hide the keyboard; tap the date, pick another day, then set a time | Today's date is written; the calendar opens under it with the keyboard still down; the new day and the time replace it |
 
 Report each row's result, the text of any unexpected error, and the phone model and OS version.

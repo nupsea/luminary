@@ -12,7 +12,7 @@ on the running head, so both real cases are tested and both must keep
 passing if the thresholds ever move.
 """
 
-from app.services.parser import _merge_same_row_blocks
+from app.services.pdf_parser import _merge_same_row_blocks
 
 # Coordinates and gaps are the real ones measured on the Attention paper PDF
 # this bug was diagnosed on (see the comments beside `_MIN_ROW_OVERLAP_FRAC`

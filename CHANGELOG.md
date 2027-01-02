@@ -6,6 +6,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`/date` puts today's date in a note, and `/now` the date and time**, at the start of a line or after a space; Cmd/Ctrl+Shift+D does too. Click the date to pick another day or set a time. It is plain text, `Sat, 2 Jan 2027`, so search, exports and the phone read it; the phone's note bar has a date button and the same calendar.
+
+### Changed
+- **Background work waits while a question is answered.** Image analysis and other model jobs stop when you ask and start again afterwards; a question waits only for an image it asks about, and says so.
+- **A note image's toolbar sets its size.** S, M and L replace the pencil that opened the image's Markdown, which read as a second drawing tool beside Annotate; double-clicking an image no longer opens it either.
+
+### Fixed
+- **"What is this about?" shows the document summary at once**, with no model call, and says so; "give a brief about <title>" counts too. Asked for a length, a form or an angle, the model still writes the answer from it.
+- **"What is my library about?" answers from the library's summary.** It searched for passages that mention libraries.
+- **A question about a page with screenshots starts sooner**: 18 seconds to the first word, from 28, on a 14B model. Text read from images was capped by words, and a script runs to three tokens a word; the cap now counts tokens.
+- **Quiet background work covers a new import.** Only jobs resumed after a restart rested between model calls; a new document's ran back to back for minutes.
+- **A diagram can be set to small, medium or large**, and is drawn at the size its note names. A click on it no longer opens its Markdown.
+- **A note is described once you stop editing it**, not after every save.
+- **A Substack article imports with its text.** Its comment links made it read as a contents page, and with no linked page to import every block of the article was dropped as repeated furniture, leaving an empty document.
+- **Words beside bold, italic or linked text keep their space in an imported article.** Substack and similar pages read "learninghow to think"; re-import an article to repair it.
+- **Re-importing shows its progress and then the new text.** The reader kept the old page, blank for an empty article, until it was reloaded; a re-import that cannot start now says why.
+- **One dead image host no longer holds up an import.** A page's images are fetched side by side and an unreachable host is given up on: one page went from 77 seconds to 9.
+- **A link that cannot be imported says what to do.** A site that refuses automated reading, a missing page and a file with no text each get a plain message; an empty file used to finish as an empty document.
+- **A Wikipedia link imports.** A site that refuses the first request is asked once more by name, with the project's public address as the contact its robot policy asks for.
+- **A GitHub repository page imports as itself**, not with its issues and pulls as chapters, and a contents page ending in `index.html` brings its pages.
+- **Two notes started with the same text stay two notes.** A new note within five seconds of an edited one opened the edited note.
+
 ## [0.24.1] - 2027-01-02
 
 The phone keeps what it saved, and saves what you keep. An update, a re-pair at another address or another Luminary answering at the paired one no longer deletes the documents on the phone; only a revoke does. Favorites and recently opened documents are saved without being opened, another space's copies wait for the phone's return, and a sync reads a day of changes in a few requests. There is no database migration.

@@ -3,6 +3,7 @@ import { EditorView } from "@codemirror/view"
 import {
   ArrowLeft,
   Bold,
+  CalendarDays,
   Code,
   Copy,
   Heading2,
@@ -32,7 +33,7 @@ import { dropDraft, keepDraft } from "./draft"
 import { useHeldImages } from "./heldImages"
 import { imagePathsIn, NOTE_IMAGES } from "./images"
 import { liveNoteExtensions, type MakeEdit, redoEdit, runEdit, undoEdit } from "./liveNote"
-import { type Block, type Inline, insertLink, toggleBlock, toggleInline } from "./markdownEdit"
+import { type Block, type Inline, insertDate, insertLink, toggleBlock, toggleInline } from "./markdownEdit"
 import { openLink } from "./native"
 import type { Attachment } from "./Notes"
 import { copy, noteStatus } from "./noteText"
@@ -288,6 +289,7 @@ const TOOLS: Tool[] = [
   ["Quote", <Quote key="q" />, block("quote")],
   ["Code", <Code key="c" />, inline("code")],
   ["Link", <Link key="a" />, insertLink],
+  ["Today's date", <CalendarDays key="d" />, insertDate],
 ]
 
 /**

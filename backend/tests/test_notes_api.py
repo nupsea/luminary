@@ -29,6 +29,18 @@ def test_create_note(client):
     assert isinstance(data["created_at"], str)
 
 
+def test_a_double_submit_is_one_note_but_an_edited_note_is_not_handed_back(client):
+    """A second note with the first one's opening text used to open the first, edits and all."""
+    opening = {"content": "same opening text", "tags": []}
+    first = client.post("/notes", json=opening).json()
+    assert client.post("/notes", json=opening).json()["id"] == first["id"]
+
+    client.patch(f"/notes/{first['id']}", json={"content": "edited since"})
+    second = client.post("/notes", json=opening).json()
+    assert second["id"] != first["id"]
+    assert second["content"] == "same opening text"
+
+
 def test_list_notes(client):
     """GET /notes returns all created notes."""
     import uuid

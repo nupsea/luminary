@@ -5,16 +5,15 @@ models does nothing for an Ask that arrives while ingestion holds the only slot:
 measured on a 36GB host, interactive TTFT under ingest load was 75-115s against
 0.56s idle. Left alone, that trades a crash for a stall.
 
-Ollama exposes no preemption primitive, so the finest yield granularity is one
-completed call (I-31). A background call therefore checks interactive pressure
-before issuing its *next* call and waits for the pressure to clear; interactive
-work never waits here, it goes straight to the runtime.
+Ollama has no preemption, but cancelling the client's request frees the slot. So a
+background call nobody waits on is held while someone is being served, and one already
+running when they ask is dropped and asked again afterwards (`run_admitted`, I-94).
+Interactive work never waits here, it goes straight to the runtime.
 
 Three properties are load-bearing:
 
-- **The reserve comes from the serving width, not from a new knob.** At one slot
-  there is no slot to give, so background suspends outright; at two or more, one
-  slot stays free for interactive work and the rest keep serving ingestion.
+- **Only a call someone waits on runs beside a question** (`awaited`), and only in a
+  slot the question leaves free: none at one slot, `width - 1` above that.
 - **The grace window keeps a multi-turn chat ahead of the queue.** Without it a
   background call is admitted between a user's turns and the next question waits
   behind it.
@@ -36,6 +35,7 @@ import itertools
 import logging
 import time
 import weakref
+from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 
@@ -88,6 +88,10 @@ _awaited: contextvars.ContextVar[bool] = contextvars.ContextVar("llm_awaited", d
 # after a document is readable. Inherited by the tasks it spawns.
 _unattended: contextvars.ContextVar[bool] = contextvars.ContextVar("llm_unattended", default=False)
 
+# Set while a question's context is gathered: a background-routed call made there is part of
+# the question, and would otherwise wait for the question to end.
+_answering: contextvars.ContextVar[bool] = contextvars.ContextVar("llm_answering", default=False)
+
 # Set on unattended work a reader reaches first: a new book's first chapters (#231).
 _ahead: contextvars.ContextVar[bool] = contextvars.ContextVar("llm_ahead", default=False)
 
@@ -109,6 +113,7 @@ class AdmissionState:
     # call behind twenty could wait indefinitely.
     queue: list[tuple[int, int]] = field(default_factory=list)
     arrivals: itertools.count = field(default_factory=itertools.count)
+    last_interactive_start: float = 0.0
     last_interactive_end: float = 0.0
     # Unattended calls wait until then: see `_paced_turn`.
     rest_until: float = 0.0
@@ -171,10 +176,9 @@ def admission_enabled() -> bool:
 
 
 def background_reserve() -> int:
-    """How many background calls may stay in flight while interactive work is live.
+    """How many `awaited` background calls may run while interactive work is live.
 
-    One slot is held back for interactive work; at a single slot that leaves
-    zero, which is the hard suspend a low-memory host needs.
+    One slot is held back for interactive work. Background work nobody waits on gets none.
     """
     return max(0, enrichment_concurrency() - 1)
 
@@ -266,13 +270,12 @@ async def _wait_for_slot(state: AdmissionState, awaited: bool) -> None:
     ticket = (0 if awaited else 1, next(state.arrivals))
     state.queue.append(ticket)
     try:
-        await _wait_in_queue(state, ticket)
+        await _wait_in_queue(state, ticket, background_reserve() if awaited else 0)
     finally:
         state.queue.remove(ticket)
 
 
-async def _wait_in_queue(state: AdmissionState, ticket: tuple[int, int]) -> None:
-    reserve = background_reserve()
+async def _wait_in_queue(state: AdmissionState, ticket: tuple[int, int], reserve: int) -> None:
     width = enrichment_concurrency()
     forced = False
 
@@ -318,6 +321,7 @@ async def interactive_call():
     started = time.monotonic()
     entry = [started]
     state.interactive_activity.append(entry)
+    state.last_interactive_start = started
     try:
         yield entry
     finally:
@@ -326,6 +330,26 @@ async def interactive_call():
         now = time.monotonic()
         state.last_interactive_end = now
         state.last_interactive_seconds = now - started
+
+
+@asynccontextmanager
+async def question(model: str):
+    """Hold background work from the moment a question is asked until its answer ends.
+
+    Yields a `keepalive`, as `admit` does. A question for a cloud model holds nothing.
+    """
+    async with admit(model, background=False) as keepalive:
+        yield keepalive
+
+
+@contextlib.contextmanager
+def answering():
+    """Serve the background-routed calls made inside as part of the question being answered."""
+    token = _answering.set(True)
+    try:
+        yield
+    finally:
+        _answering.reset(token)
 
 
 @contextlib.contextmanager
@@ -446,7 +470,7 @@ async def admit(model: str, *, background: bool):
     if is_cloud_model(model):
         yield _noop
         return
-    if background:
+    if background and not _part_of_question():
         async with background_call() as entry:
 
             def keepalive_background() -> None:
@@ -460,6 +484,63 @@ async def admit(model: str, *, background: bool):
             entry[0] = time.monotonic()
 
         yield keepalive
+
+
+def _part_of_question() -> bool:
+    return _answering.get() and not _unattended.get()
+
+
+def _gives_way(model: str) -> bool:
+    waited_on = _awaited.get() or _part_of_question()
+    return admission_enabled() and not waited_on and not is_cloud_model(model)
+
+
+async def run_admitted[T](
+    model: str, make_call: Callable[[], Awaitable[T]], *, background: bool
+) -> T:
+    """Run one whole (non-streaming) call through the gate.
+
+    Background work nobody waits on gives way: its call is dropped when someone asks
+    something, and made again once they are served, so the caller only sees it take longer.
+    """
+    if not (background and _gives_way(model)):
+        async with admit(model, background=background):
+            return await make_call()
+    while True:
+        async with background_call() as entry:
+            call = asyncio.ensure_future(make_call())
+            try:
+                while not call.done() and not _asked_since(entry[0]):
+                    await asyncio.wait({call}, timeout=_POLL_SECONDS)
+                if call.done():
+                    return call.result()
+            finally:
+                if not call.done():
+                    call.cancel()
+                    await asyncio.wait({call})
+        logger.info("background LLM call to %s gave way to a question; will ask again", model)
+
+
+def _asked_since(admitted: float) -> bool:
+    # Not pressure alone: a call admitted by the starvation bound starts under it.
+    state = _state()
+    return state.last_interactive_start > admitted and _answer_live(state)
+
+
+async def wait_while_answering() -> None:
+    """Hold the start of a background job, model call or not, while someone is served."""
+    if not admission_enabled() or not under_interactive_pressure():
+        return
+    state = _state()
+    started = time.monotonic()
+    state.background_waiting += 1
+    try:
+        while under_interactive_pressure():
+            if time.monotonic() - started >= _MAX_DEFER_CEILING_SECONDS:
+                break
+            await asyncio.sleep(_POLL_SECONDS)
+    finally:
+        state.background_waiting -= 1
 
 
 def _noop() -> None:

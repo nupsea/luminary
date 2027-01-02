@@ -9,7 +9,7 @@ import asyncio
 import logging
 import re
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from urllib.parse import SplitResult, urljoin, urlsplit, urlunsplit
 from urllib.robotparser import RobotFileParser
@@ -33,6 +33,11 @@ _NOT_A_PAGE = re.compile(
     r"\.(pdf|zip|gz|tgz|tar|dmg|exe|png|jpe?g|gif|svg|webp|mp3|mp4|webm|xml|json|txt|css|js)$",
     re.I,
 )
+# What a site hangs beneath every article: replies (Substack, WordPress), a feed, an AMP copy.
+# These alone do not make a contents page; a manual keeps a chapter that has such a name.
+_ARTICLE_EXTRA = re.compile(r"(comments?|comment-page-\d+|feed|amp|embed|trackback)(/|$)", re.I)
+# A repository page lists its own screens (issues, pulls, branches); only its wiki is a manual.
+_CODE_HOSTS = frozenset({"github.com", "gitlab.com", "bitbucket.org", "codeberg.org"})
 _FENCE = re.compile(r"^\s*(```|~~~)")
 
 
@@ -67,8 +72,9 @@ def contents_links(html: str, page_url: str) -> list[ContentsLink]:
     beneath it, lists nothing, so only a page that is an index for its section expands.
     """
     start = urlsplit(page_url)
-    prefix = start.path if start.path.endswith("/") else f"{start.path}/"
-    if prefix == "/":
+    path = re.sub(r"/index\.html?$", "/", start.path)
+    prefix = path if path.endswith("/") else f"{path}/"
+    if prefix == "/" or (start.netloc in _CODE_HOSTS and "/wiki/" not in prefix):
         return []
     labels: dict[str, str] = {}
     for anchor in BeautifulSoup(html, "html.parser").find_all("a", href=True):
@@ -78,9 +84,14 @@ def contents_links(html: str, page_url: str) -> list[ContentsLink]:
         url = urlunsplit((target.scheme, target.netloc, target.path, "", ""))
         if not labels.get(url):
             labels[url] = " ".join(anchor.get_text().split())
-    if len(labels) < MIN_CONTENTS_LINKS:
+    if _chapter_count(labels, prefix) < MIN_CONTENTS_LINKS:
         return []
     return [ContentsLink(url, label) for url, label in labels.items()]
+
+
+def _chapter_count(urls: Iterable[str], prefix: str) -> int:
+    below = (urlsplit(url).path.removeprefix(prefix) for url in urls)
+    return sum(not _ARTICLE_EXTRA.match(path) for path in below)
 
 
 def _beneath(target: SplitResult, start: SplitResult, prefix: str) -> bool:
@@ -182,7 +193,7 @@ def drop_repeated_blocks(pages: list[str]) -> list[str]:
     repeated = {
         block
         for block, n in counts.items()
-        if n > len(pages) / 2 and not block.lstrip().startswith("#")
+        if n > max(1, len(pages) / 2) and not block.lstrip().startswith("#")
     }
     return ["\n\n".join(b for b in blocks if b not in repeated) for blocks in split]
 

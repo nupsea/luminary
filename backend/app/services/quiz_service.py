@@ -45,6 +45,7 @@ from app.schemas.quiz import (
 from app.services import quiz_builder, quiz_recall
 from app.services.background import fire_and_forget, task_registry
 from app.services.flashcard_parsers import card_rejection, excerpt_is_verbatim, grounding_state
+from app.services.flashcard_pipeline import new_card
 from app.services.flashcard_units import bare_passage
 from app.services.fsrs_service import get_fsrs_service
 from app.services.quiz_results import needs_retake, summarise
@@ -159,7 +160,7 @@ class _Build:
 
     async def write(self, kind: QuizKind) -> QuizItemModel | None:
         """A new item from the model, or None when it refused this round or cannot be reached."""
-        from app.services.flashcard_generators import _generation_model  # noqa: PLC0415
+        from app.services.flashcard_pipeline import _generation_model  # noqa: PLC0415
         from app.services.llm import get_llm_service  # noqa: PLC0415
 
         before = len(self.candidates)
@@ -632,8 +633,8 @@ async def item_to_card(session: AsyncSession, item_id: str) -> QuizItemCardRespo
     right, chunks, passage = await _card_source(repo, item)
     quote = right.evidence_quote or ""
     home = next((c for c in chunks if excerpt_is_verbatim(quote, c.text or "")), None)
-    card = FlashcardModel(
-        id=str(uuid.uuid4()),
+    card = new_card(
+        datetime.now(UTC),
         document_id=item.document_id,
         chunk_id=(home or chunks[0]).id if chunks else None,
         question=item.stem,
@@ -641,12 +642,6 @@ async def item_to_card(session: AsyncSession, item_id: str) -> QuizItemCardRespo
         source_excerpt=quote,
         grounding=grounding_state(quote, passage),
         source_chunk_ids=list(item.source_chunk_ids),
-        fsrs_state="new",
-        fsrs_stability=0.0,
-        fsrs_difficulty=0.0,
-        due_date=datetime.now(UTC),
-        reps=0,
-        lapses=0,
     )
     session.add(card)
     await session.flush()

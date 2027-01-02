@@ -3,10 +3,9 @@
 import asyncio
 import logging
 import re
-import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,6 +17,7 @@ from app.models import (
 from app.repos.collection_repo import CollectionRepo
 from app.repos.document_repo import DocumentRepo
 from app.repos.flashcard_repo import FlashcardRepo
+from app.services import flashcard_document, flashcard_generators
 from app.services.flashcard_parsers import (
     _CLOZE_BLANK_RE,
     GROUNDING_UNVERIFIABLE,
@@ -28,6 +28,7 @@ from app.services.flashcard_parsers import (
     _parse_gap_flashcard,
     _parse_llm_response,
 )
+from app.services.flashcard_pipeline import _generation_model, add_cards, new_card
 from app.services.flashcard_prompts import (
     _BOOK_CONTENT_GUIDELINE,
     _DIFFICULTY_GUIDELINES,
@@ -92,24 +93,6 @@ __all__ = [
 ]
 
 logger = logging.getLogger(__name__)
-
-
-def _get_generation_model() -> str | None:
-    """The model generation runs on, resolved rather than read from config.
-
-    Reading `LITELLM_GENERATION_MODEL` here meant a model chosen in Settings
-    never reached flashcard generation. The router applies the override when one
-    is configured and Settings otherwise.
-    """
-    from app.services.model_router import resolve  # noqa: PLC0415
-
-    choice = resolve("generation")
-    # None when nothing overrides: LLMService then routes it itself, which is
-    # what supplies the API key the Settings UI stores and what keeps the
-    # offline reroute available. Returning a concrete id here pins the model and
-    # loses both -- in cloud mode with the key only in Settings, every
-    # generation would fail authentication while chat kept working.
-    return choice.model if choice.explicit else None
 
 
 # Keep well within mistral's 8K-token context (~4 chars/token, reserve ~2K for prompt+response)
@@ -554,73 +537,6 @@ async def _fetch_existing_embeddings(
         return [], None
 
 
-def _cosine_sims(candidate_vec: "Any", pool_vecs: "Any") -> "Any":
-    """Cosine similarity of one vector against every row of a pool."""
-    import numpy as np  # noqa: PLC0415
-
-    candidate_norm = candidate_vec / (np.linalg.norm(candidate_vec) + 1e-10)
-    pool_norms = pool_vecs / (np.linalg.norm(pool_vecs, axis=1, keepdims=True) + 1e-10)
-    return pool_norms @ candidate_norm
-
-
-def _is_near_duplicate(
-    candidate_vec: "Any",
-    existing_vecs: "Any",
-    threshold: float = 0.85,
-) -> bool:
-    """Return True if candidate_vec is within *threshold* cosine similarity of any existing_vec."""
-    import numpy as np  # noqa: PLC0415
-
-    return bool(np.any(_cosine_sims(candidate_vec, existing_vecs) >= threshold))
-
-
-# ONE CALL MAY NOT ASK THE SAME THING TWICE. A reader replaced a deck and got
-# three cards, two of which were one fact in two dresses: "Why does rambling
-# while prompting provide more value to an AI than concise input?" beside "What
-# advantage does providing continuous context via ramble offer...?" -- 0.8014 on
-# questions, under the 0.85 bar above, which across 221 real generation calls
-# (549 cards) has caught a within-call repeat exactly ZERO times.
-#
-# Adding the ANSWER as a second axis catches it, and the two bars are bracketed
-# by real cards from this library:
-#   refused  q=0.8014 a=0.7614  the ramble pair above
-#   kept     q=0.7890 a=0.7410  "Why do massive-scale corpora require hard
-#                               choices regarding storage costs?" against "Why
-#                               are lexical search and dense retrieval
-#                               considered complementary?"
-#
-# WITHIN ONE CALL ONLY, and that scope is the measured part. Applied against the
-# whole existing deck the same bars refuse a median of 19.1% of every document's
-# cards, including plainly distinct ones -- "Why is it necessary to define a
-# label for the nodes in an abstract syntax tree?" scores 0.785/0.809 against
-# "How does the `_backward` method enable automatic differentiation". A deck
-# accumulates legitimately similar cards over months of runs; one call reading
-# one passage does not. Within a call the same rule costs 21 of 549 cards
-# (3.8%). Do not widen this to the deck, and do not lower the 0.85 above to
-# reach these cases: 1,396 pairs in this library sit in [0.80, 0.85) on
-# questions alone and most are different cards.
-_SAME_FACT_QUESTION = 0.78
-_SAME_FACT_ANSWER = 0.75
-
-
-def _repeats_this_call(
-    q_vec: "Any",
-    a_vec: "Any",
-    call_q: "Any",
-    call_a: "Any",
-) -> bool:
-    """Return True if this card repeats one already accepted from the same call."""
-    import numpy as np  # noqa: PLC0415
-
-    q_sims = _cosine_sims(q_vec, call_q)
-    if bool(np.any(q_sims >= 0.85)):
-        return True
-    if a_vec is None or call_a is None:
-        return False
-    a_sims = _cosine_sims(a_vec, call_a)
-    return bool(np.any((q_sims >= _SAME_FACT_QUESTION) & (a_sims >= _SAME_FACT_ANSWER)))
-
-
 # What "Regenerate" asks for on a document with no deck yet. Same as the
 # Generate button's default, so the two produce comparably sized decks.
 _DEFAULT_REGENERATE_COUNT = 10
@@ -669,9 +585,7 @@ class FlashcardService(FlashcardSearchService):
         exclude_chunk_ids: set[str] | None = None,
         section_id: str | None = None,
     ) -> list[FlashcardModel]:
-        from app.services.flashcard_generators import generate as _gen  # noqa: PLC0415
-
-        return await _gen(
+        return await flashcard_document.generate(
             document_id,
             scope,
             section_heading,
@@ -751,55 +665,25 @@ class FlashcardService(FlashcardSearchService):
     ) -> "RegenerateResult":
         """Replace one source's deck with cards written from material it has not used.
 
-        Three things happen in this order and the order is the fix. The previous
-        deck is read first, so what it was written from can be excluded from the
-        new run -- chunks for a document, extracted concepts for a note. What a
-        run can ask about is decided by the material in its prompt, and re-reading
-        the same material returned the same questions however the deck was deleted
-        in between. Generation then runs while the old cards are still in the
-        table, so the near-duplicate filter has something to compare against;
-        deleting first left it comparing new cards to an empty deck, which is why
-        "replace" could return what it had just removed. The old cards are deleted
-        last, and only if new ones exist: a run that produces nothing must leave
-        the user their deck rather than an empty one.
+        The order is the fix. The old deck is read first, so its chunks can be excluded from the
+        run. Generation runs while the old cards are still stored, so the near-duplicate filter
+        has something to compare against. They are deleted last, and only if new ones exist.
 
-        One source per call. A collection replaces its sources one at a time, so a
-        source whose run fails costs that source's cards and no others.
-
-        `section_id` narrows every step of that to one section: the cards read,
-        the material generated from, and the cards deleted. A reader replacing
-        the questions on the chapter in front of them keeps the rest of the
-        book's deck, which is the difference between a scoped control and a
-        destructive one.
+        One source per call, so a failed run costs that source nothing. `section_id` narrows
+        every step to one section and leaves the rest of the book's deck alone.
         """
-        from app.repos.study_repo import StudyRepo  # noqa: PLC0415
-
         if bool(document_id) == bool(note_id):
             raise ValueError("regenerate takes exactly one of document_id, note_id")
         if section_id and not document_id:
             raise ValueError("regenerate: section_id needs a document_id")
 
-        if section_id and document_id:
-            # A card has no section column -- the section is its chunk's. Read the
-            # scope the same way GET /flashcards/{id}?section_id= reads it, so the
-            # deck the panel shows is exactly the deck this replaces.
-            rows = await FlashcardRepo(session).list_for_section(document_id, section_id)
-            previous = [(card.id, card.source_chunk_ids) for card, _sid in rows]
-        else:
-            previous = await FlashcardRepo(session).source_chunks_by_card(
-                document_id=document_id, note_id=note_id
-            )
-        previous_ids = [row[0] for row in previous]
+        previous_ids, used_chunk_ids = await self._deck_to_replace(
+            session, document_id, note_id, section_id
+        )
         requested = count if count is not None else len(previous_ids)
         requested = max(1, min(requested or _DEFAULT_REGENERATE_COUNT, 50))
 
         if document_id:
-            used_chunk_ids = {
-                chunk_id
-                for row in previous
-                for chunk_id in (row[1] or [])
-                if isinstance(chunk_id, str)
-            }
             cards = await self.generate(
                 document_id=document_id,
                 scope="section" if section_id or section_heading else "full",
@@ -829,21 +713,7 @@ class FlashcardService(FlashcardSearchService):
             )
             return RegenerateResult(cards=[], requested=requested, replaced=0, kept_previous=True)
 
-        for card_id in previous_ids:
-            await FlashcardRepo(session).delete_fts(card_id)
-        await FlashcardRepo(session).delete_by_ids(previous_ids)
-        # The runs those cards belonged to go with them. A run is only removed
-        # when the replacement left its plan holding nothing that still exists,
-        # so a section-scoped replace leaves the document's other runs alone.
-        # The deleted ids are passed as well because a collection-scoped run
-        # plans several documents' cards and this call never names a collection.
-        sessions_removed = (
-            await StudyRepo(session).purge_runs_without_live_cards(
-                document_ids=[document_id], deleted_card_ids=previous_ids
-            )
-            if document_id
-            else 0
-        )
+        sessions_removed = await self._delete_replaced(session, document_id, previous_ids)
         logger.info(
             "flashcard.regenerate: replaced deck",
             extra={
@@ -862,6 +732,41 @@ class FlashcardService(FlashcardSearchService):
             sessions_removed=sessions_removed,
         )
 
+    async def _deck_to_replace(
+        self,
+        session: AsyncSession,
+        document_id: str | None,
+        note_id: str | None,
+        section_id: str | None,
+    ) -> tuple[list[str], set[str]]:
+        """The ids of the cards being replaced, and the chunks they were written from."""
+        repo = FlashcardRepo(session)
+        if section_id and document_id:
+            # Scoped as GET /flashcards/{id}?section_id= is, so this is the deck the panel shows.
+            rows = await repo.list_for_section(document_id, section_id)
+            previous = [(card.id, card.source_chunk_ids) for card, _sid in rows]
+        else:
+            previous = await repo.source_chunks_by_card(document_id=document_id, note_id=note_id)
+        used = {cid for row in previous for cid in (row[1] or []) if isinstance(cid, str)}
+        return [row[0] for row in previous], used
+
+    async def _delete_replaced(
+        self, session: AsyncSession, document_id: str | None, card_ids: list[str]
+    ) -> int:
+        """Delete the old cards and the study runs left holding none; returns the runs removed."""
+        from app.repos.study_repo import StudyRepo  # noqa: PLC0415
+
+        repo = FlashcardRepo(session)
+        for card_id in card_ids:
+            await repo.delete_fts(card_id)
+        await repo.delete_by_ids(card_ids)
+        if not document_id:
+            return 0
+        # The ids go too: a collection run plans several documents, and this names no collection.
+        return await StudyRepo(session).purge_runs_without_live_cards(
+            document_ids=[document_id], deleted_card_ids=card_ids
+        )
+
     async def generate_from_notes(
         self,
         tag: str | None,
@@ -871,11 +776,7 @@ class FlashcardService(FlashcardSearchService):
         difficulty: Literal["easy", "medium", "hard"] = "medium",
         replacing_note_id: str | None = None,
     ) -> list[FlashcardModel]:
-        from app.services.flashcard_generators import (  # noqa: PLC0415
-            generate_from_notes as _gen,
-        )
-
-        return await _gen(
+        return await flashcard_generators.generate_from_notes(
             tag, note_ids, count, session, difficulty, replacing_note_id=replacing_note_id
         )
 
@@ -887,11 +788,9 @@ class FlashcardService(FlashcardSearchService):
         session: AsyncSession,
         force_regenerate: bool = False,
     ) -> dict:
-        from app.services.flashcard_generators import (  # noqa: PLC0415
-            generate_from_collection as _gen,
+        return await flashcard_generators.generate_from_collection(
+            collection_id, count_per_note, difficulty, session, force_regenerate
         )
-
-        return await _gen(collection_id, count_per_note, difficulty, session, force_regenerate)
 
     async def _run_gap_generation(
         self,
@@ -921,38 +820,24 @@ class FlashcardService(FlashcardSearchService):
                 raw = await llm.generate(
                     prompt,
                     system=GAP_FLASHCARD_SYSTEM,
-                    model=_get_generation_model(),
+                    model=_generation_model(),
                     stream=False,
                 )
                 item = _parse_gap_flashcard(raw, gap)
                 if item is None:
                     return None
-                now = datetime.now(UTC)
-                kwargs: dict[str, Any] = {}
-                if flashcard_type is not None:
-                    kwargs["flashcard_type"] = flashcard_type
-                return FlashcardModel(
-                    id=str(uuid.uuid4()),
-                    document_id=document_id if document_id else None,
-                    chunk_id=None,
+                typed = {} if flashcard_type is None else {"flashcard_type": flashcard_type}
+                return new_card(
+                    datetime.now(UTC),
+                    document_id=document_id or None,
                     source=source,
                     deck=deck,
                     question=item["front"].strip(),
                     answer=item["back"].strip(),
-                    # The gap phrase, not a passage: this path writes a card from a
-                    # named knowledge gap and never sees the document. Recorded as
-                    # unverifiable so the review UI stops presenting it as a source
-                    # quote, and so an audit does not mistake a label for a bad one.
+                    # The gap phrase, not a quote: this path never sees the document.
                     source_excerpt=gap,
                     grounding=GROUNDING_UNVERIFIABLE,
-                    fsrs_state="new",
-                    fsrs_stability=0.0,
-                    fsrs_difficulty=0.0,
-                    due_date=now,
-                    reps=0,
-                    lapses=0,
-                    created_at=now,
-                    **kwargs,
+                    **typed,
                 )
 
         await session.commit()  # Release read locks to prevent WAL deadlocks
@@ -966,15 +851,9 @@ class FlashcardService(FlashcardSearchService):
                 raise exc
             if isinstance(exc, BaseException):
                 logger.warning("%s: unexpected error for a gap, skipping: %s", log_prefix, exc)
-        results: list[FlashcardModel | None] = [
-            r for r in raw_results if not isinstance(r, BaseException)
-        ]
-        cards = [r for r in results if r is not None]
-        ids: list[str] = []
-        for card in cards:
-            session.add(card)
-            await FlashcardRepo(session).sync_fts(card)
-            ids.append(card.id)
+        cards = [r for r in raw_results if isinstance(r, FlashcardModel)]
+        ids = [card.id for card in cards]
+        await add_cards(cards, session)
         if cards:
             await session.commit()
             logger.info("%s: created %d flashcards from %d gaps", log_prefix, len(cards), len(gaps))
@@ -1032,11 +911,9 @@ class FlashcardService(FlashcardSearchService):
         session: AsyncSession,
         cards_per_pair: int = 1,
     ) -> list[FlashcardModel]:
-        from app.services.flashcard_generators import (  # noqa: PLC0415
-            generate_from_graph as _gen,
+        return await flashcard_generators.generate_from_graph(
+            document_id, k, session, cards_per_pair
         )
-
-        return await _gen(document_id, k, session, cards_per_pair)
 
     async def generate_technical(
         self,
@@ -1047,11 +924,9 @@ class FlashcardService(FlashcardSearchService):
         session: AsyncSession,
         model: str | None = None,
     ) -> list[FlashcardModel]:
-        from app.services.flashcard_generators import (  # noqa: PLC0415
-            generate_technical as _gen_technical,
+        return await flashcard_generators.generate_technical(
+            document_id, scope, section_heading, count, session, model
         )
-
-        return await _gen_technical(document_id, scope, section_heading, count, session, model)
 
     async def generate_cloze(
         self,
@@ -1059,11 +934,7 @@ class FlashcardService(FlashcardSearchService):
         count: int,
         session: AsyncSession,
     ) -> list[FlashcardModel]:
-        from app.services.flashcard_generators import (  # noqa: PLC0415
-            generate_cloze as _gen_cloze,
-        )
-
-        return await _gen_cloze(section_id, count, session)
+        return await flashcard_generators.generate_cloze(section_id, count, session)
 
 
 _flashcard_service: FlashcardService | None = None

@@ -114,7 +114,7 @@ def test_the_gate_verdict_is_counted_by_kind():
     followed the contract -- deictic questions, one-word answers and empty
     fields are all things the prompt forbids."""
     from app.services import llm_output_stats as stats
-    from app.services.flashcard_generators import _gate_cards
+    from app.services.flashcard_pipeline import _gate_cards
 
     before = dict(stats.snapshot()["counts"])
     kept = _gate_cards(

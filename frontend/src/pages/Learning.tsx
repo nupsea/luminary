@@ -31,6 +31,7 @@ import { SortSelect } from "@/components/library/SortSelect"
 import { ViewToggle } from "@/components/library/ViewToggle"
 import type { DocumentKind, SortOption } from "@/components/library/types"
 import { DocumentReader } from "@/components/reader/DocumentReader"
+import { useIngestionJob } from "@/hooks/ingestionTrackerCore"
 import { useSelectDocument } from "@/hooks/useSelectDocument"
 import { buildDocActionDetail } from "@/lib/docActionUtils"
 import type { DocAction } from "@/lib/docActionUtils"
@@ -76,6 +77,7 @@ const ACTIVE_TOGGLE = "border-action bg-action/10 text-ink-1"
 
 export default function Learning() {
   const activeDocumentId = useAppStore((s) => s.activeDocumentId)
+  const activeJob = useIngestionJob(activeDocumentId)
   const setActiveDocument = useAppStore((s) => s.setActiveDocument)
   const selectDocument = useSelectDocument()
   const setChatThread = useAppStore((s) => s.setChatThread)
@@ -415,12 +417,13 @@ export default function Learning() {
     // empty section/chunk/embedding data. Deep-link arrivals where the doc
     // isn't in any cached list fall through to DocumentReader, which renders
     // its own loading state and ultimately surfaces backend errors if any.
-    if (activeDoc && !isDocumentReady(activeDoc)) {
+    // A re-import is known to the tracker before any list says so.
+    if (activeJob?.status === "processing" || (activeDoc && !isDocumentReady(activeDoc))) {
       return (
         <IngestingPlaceholder
           documentId={activeDocumentId}
-          title={humanizeTitle(activeDoc.title)}
-          initialStage={activeDoc.stage}
+          title={humanizeTitle(activeDoc?.title ?? activeJob?.filename ?? "Document")}
+          initialStage={activeJob?.stage ?? activeDoc?.stage}
           onBack={returnToLibrary}
         />
       )

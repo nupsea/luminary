@@ -150,3 +150,22 @@ describe("MarkdownRenderer broken math from converted books", () => {
     expect(count(html, "katex-display")).toBe(0)
   })
 })
+
+describe("MarkdownRenderer diagram size", () => {
+  const diagram = (alt: string) =>
+    renderToStaticMarkup(
+      <MarkdownRenderer onSetImageSize={() => {}}>
+        {`![${alt}](__LUMINARY_IMG__/notes/a.svg)\n<!-- luminary:excalidraw=__LUMINARY_IMG__/notes/a.excalidraw.json -->`}
+      </MarkdownRenderer>,
+    )
+
+  it("draws a diagram at the size its markdown names, large when it names none", () => {
+    expect(diagram("Diagram|small")).toContain("max-width:min(240px, 100%)")
+    expect(diagram("Diagram|medium")).toContain("max-width:min(480px, 100%)")
+    expect(diagram("Diagram")).toContain("max-width:min(800px, 100%)")
+  })
+
+  it("offers the sizes on a click where the note can be changed", () => {
+    expect(diagram("Diagram|small")).toContain("Click to set display size")
+  })
+})

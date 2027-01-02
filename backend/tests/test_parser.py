@@ -1,7 +1,7 @@
 import pytest
 
-from app.services.parser import (
-    DocumentParser,
+from app.services.parser import DocumentParser
+from app.services.pdf_parser import (
     _heading_is_prose,
     _join_spans,
     _norm_ws,
@@ -305,7 +305,7 @@ class TestEpubDocumentSplitting:
     """
 
     def test_each_heading_starts_its_own_section(self):
-        from app.services.parser import _split_epub_document
+        from app.services.epub_html import _split_epub_document
 
         html_doc = (
             "<html><body>"
@@ -323,20 +323,20 @@ class TestEpubDocumentSplitting:
         assert out[0][2] == "Call me Ishmael."
 
     def test_paragraph_breaks_survive(self):
-        from app.services.parser import _epub_text
+        from app.services.epub_html import _epub_html_to_markdown
 
-        text = _epub_text("<p>First paragraph.</p><p>Second paragraph.</p>")
+        text = _epub_html_to_markdown("<p>First paragraph.</p><p>Second paragraph.</p>")
         assert text == "First paragraph.\n\nSecond paragraph."
 
     def test_no_line_is_indented_into_a_markdown_code_block(self):
-        from app.services.parser import _epub_text
+        from app.services.epub_html import _epub_html_to_markdown
 
         verse = "<blockquote><p>    Verse line one</p><p>    Verse line two</p></blockquote>"
-        text = _epub_text(verse)
+        text = _epub_html_to_markdown(verse)
         assert not any(line.startswith("    ") for line in text.split("\n"))
 
     def test_front_matter_before_the_first_heading_is_kept(self):
-        from app.services.parser import _split_epub_document
+        from app.services.epub_html import _split_epub_document
 
         doc = "<p>Front matter.</p><h1>Chapter One</h1><p>Body.</p>"
         out = _split_epub_document(doc, "Preface")
@@ -344,13 +344,13 @@ class TestEpubDocumentSplitting:
         assert out[1] == ("Chapter One", 1, "Body.")
 
     def test_a_document_without_headings_yields_one_section(self):
-        from app.services.parser import _split_epub_document
+        from app.services.epub_html import _split_epub_document
 
         out = _split_epub_document("<p>Only prose here.</p>", "Chapter File")
         assert out == [("Chapter File", 1, "Only prose here.")]
 
     def test_figure_caption_and_alt_text_survive(self):
-        from app.services.parser import _epub_text
+        from app.services.epub_html import _epub_html_to_markdown
 
         raw = (
             "<p>Introduction.</p>"
@@ -358,7 +358,7 @@ class TestEpubDocumentSplitting:
             "<figcaption>Figure 1-1. Basic RAG Architecture</figcaption></figure>"
             "<p>Next paragraph.</p>"
         )
-        text = _epub_text(raw)
+        text = _epub_html_to_markdown(raw)
         assert "[Figure: Basic RAG Architecture]" in text
         assert "Figure 1-1. Basic RAG Architecture" in text
         assert "Introduction." in text
@@ -372,22 +372,22 @@ class TestEpubDocumentSplitting:
         sign` and `Description ... generated](url)` landed as two stray
         paragraphs of literal bracket text, with no image at all.
         """
-        from app.services.parser import _epub_text
+        from app.services.epub_html import _epub_html_to_markdown
 
         raw = (
             "<figure><img src='fig.png' "
             "alt='A close up of a sign\n\nDescription automatically generated' />"
             "<figcaption>Figure 1-1. Tokenization example.</figcaption></figure>"
         )
-        text = _epub_text(raw)
+        text = _epub_html_to_markdown(raw)
         assert "![A close up of a sign Description automatically generated](fig.png)" in text
 
     def test_a_blank_line_inside_a_bare_img_alt_does_not_break_the_image(self):
         """Brackets the figure case above: a plain `<img>` outside any <figure>."""
-        from app.services.parser import _epub_text
+        from app.services.epub_html import _epub_html_to_markdown
 
         raw = "<p>See below.</p><img src='fig.png' alt='Line one\n\nLine two' />"
-        text = _epub_text(raw)
+        text = _epub_html_to_markdown(raw)
         assert "![Line one Line two](fig.png)" in text
 
 
@@ -409,7 +409,7 @@ class TestEpubSectionLevels:
     )
 
     def test_structural_sections_nest_and_boxes_stay_in_their_section(self):
-        from app.services.parser import _split_epub_document
+        from app.services.epub_html import _split_epub_document
 
         out = _split_epub_document(self.HTMLBOOK, "fallback")
         assert [(h, lv) for h, lv, _ in out] == [
@@ -423,7 +423,7 @@ class TestEpubSectionLevels:
         assert "Helper Functions" in vocabulary and "A side remark." in vocabulary
 
     def test_without_structural_sections_the_tags_decide(self):
-        from app.services.parser import _split_epub_document
+        from app.services.epub_html import _split_epub_document
 
         out = _split_epub_document("<h2>Ch</h2><p>a</p><h3>Sub</h3><p>b</p>", "f")
         assert [(h, lv) for h, lv, _ in out] == [("Ch", 2), ("Sub", 3)]
@@ -458,7 +458,7 @@ class TestEpubSectionLevels:
     def test_a_bundle_page_nests_under_its_manifest_level_with_an_empty_title(self):
         """The Python tutorial's chapter pages open with an <h1> that has no text of its own;
         its subsections must still sit one level under the page, not take its place."""
-        from app.services.parser import epub_chapter_sections
+        from app.services.epub_html import epub_chapter_sections
 
         page = "<h1>2. Using the Interpreter</h1><h2>2.1. Invoking</h2><p>" + "x " * 40 + "</p>"
         sections = epub_chapter_sections(page, "2. Using the Interpreter", top_level=1)

@@ -22,7 +22,7 @@ import pytest
 from app.config import get_settings
 from app.runtime.chat_nodes.synthesize import _cap_text_tokens
 from app.services import model_keepwarm
-from app.services.context_packer import resolve_context_budget
+from app.services.context_packer import resolve_context_budget, token_estimate
 
 
 @pytest.fixture(autouse=True)
@@ -67,6 +67,13 @@ def test_an_optional_injection_is_capped_on_a_word_boundary():
     capped = _cap_text_tokens(" ".join(["word"] * 5000), 100)
     assert capped.endswith(" ...")
     assert len(capped.split()) < 200
+
+
+@pytest.mark.parametrize("word", ["word", "omarchy-theme-set", "~/.config/hypr/hyprland.conf"])
+def test_the_cap_holds_in_tokens_whatever_the_words_are(word):
+    """1,000 tokens of script text once let 2,700 through, counted at 1.3 a word."""
+    capped = _cap_text_tokens(" ".join([word] * 2000), 1000)
+    assert 800 < token_estimate(capped) < 1010
 
 
 def test_capping_leaves_short_text_untouched():

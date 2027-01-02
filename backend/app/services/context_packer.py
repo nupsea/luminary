@@ -15,7 +15,7 @@ import litellm
 # Token count — exact via litellm.token_counter (wraps tiktoken, graceful fallback)
 
 
-def _token_estimate(text: str, model: str = "gpt-3.5-turbo") -> int:
+def token_estimate(text: str, model: str = "gpt-3.5-turbo") -> int:
     """Return exact token count for text using litellm.token_counter.
 
     Falls back gracefully for unknown/Ollama models via litellm's internal
@@ -168,7 +168,7 @@ def _pack(
             header_parts.append(summary)
         if header_parts:
             header = "\n".join(header_parts) + "\n"
-            header_tokens = _token_estimate(header, model=model)
+            header_tokens = token_estimate(header, model=model)
             if total_tokens + header_tokens <= token_budget:
                 parts.append(header)
                 total_tokens += header_tokens
@@ -186,7 +186,7 @@ def _pack(
 
             marker = f"[S{len(emitted_src) + 1}] " if with_markers else ""
             chunk_str = f"---\n{marker}{chunk_text}\n"
-            chunk_tokens = _token_estimate(chunk_str, model=model)
+            chunk_tokens = token_estimate(chunk_str, model=model)
 
             if total_tokens + chunk_tokens > token_budget:
                 # Enforce at least the first chunk (truncated if needed)

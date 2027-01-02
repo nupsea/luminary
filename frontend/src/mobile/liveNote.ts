@@ -12,6 +12,7 @@ import { EditorState, Prec, type Extension } from "@codemirror/state"
 import { EditorView, keymap, placeholder as cmPlaceholder } from "@codemirror/view"
 import { tags as t } from "@lezer/highlight"
 
+import { noteDateField } from "@/components/notes/dateField"
 import { liveMarkdown } from "@/components/notes/liveMarkdown"
 import { lineIsBeingEdited } from "@/components/notes/liveMarkdownRules"
 import { mdHighlight } from "@/components/notes/markdownHighlight"
@@ -101,6 +102,7 @@ export function liveNoteExtensions(options: LiveNoteOptions): Extension[] {
     syntaxHighlighting(mdHighlight),
     syntaxHighlighting(phoneLinks),
     mathSource(),
+    noteDateField({ touch: true }),
     liveMarkdown({
       revealOnFocusOnly: true,
       blockTools: false,

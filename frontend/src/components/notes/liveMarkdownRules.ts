@@ -6,7 +6,7 @@
  * the rendering.
  */
 
-import { isAnnotatedImage, soleBlockDiagram } from "@/lib/noteDiagrams"
+import { soleBlockImageSrc } from "@/lib/noteDiagrams"
 
 export interface TextRange {
   from: number
@@ -94,11 +94,9 @@ export function isImageOnlyParagraph(source: string): boolean {
   return /^!\[[^\]]*\]\([^)\s]+\)$/.test(source.trim())
 }
 
-/** An image-only paragraph, or an annotated image with its scene comment: both render as one image. */
+/** One image, or a drawing with its scene comment: selected, sized and deleted as a unit. */
 export function isImageBlock(source: string): boolean {
-  if (isImageOnlyParagraph(source)) return true
-  const diagram = soleBlockDiagram(source)
-  return diagram !== null && isAnnotatedImage(diagram)
+  return soleBlockImageSrc(source) !== null
 }
 
 /**

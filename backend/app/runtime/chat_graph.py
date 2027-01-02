@@ -33,8 +33,6 @@ from langgraph.graph import END, StateGraph
 from app.database import get_session_factory
 from app.repos.document_repo import DocumentRepo
 from app.runtime.chat_nodes.comparative import (
-    _decompose_comparison,  # noqa: F401  re-exported for back-compat
-    _resolve_side_to_docs,  # noqa: F401  re-exported for back-compat
     comparative_node,  # noqa: F401  re-exported for back-compat
 )
 from app.runtime.chat_nodes.confidence import (
@@ -47,7 +45,6 @@ from app.runtime.chat_nodes.direct import (
     direct_node,  # noqa: F401  re-exported for back-compat
 )
 from app.runtime.chat_nodes.graph import (
-    _extract_entities_from_question,  # noqa: F401  re-exported for back-compat
     graph_node,  # noqa: F401  re-exported for back-compat
 )
 from app.runtime.chat_nodes.notes import (
@@ -55,31 +52,23 @@ from app.runtime.chat_nodes.notes import (
     notes_node,  # noqa: F401  re-exported for back-compat
 )
 from app.runtime.chat_nodes.search import (
-    _fetch_neighbor_chunks,  # noqa: F401  re-exported for back-compat
-    _fetch_section_summaries,  # noqa: F401  re-exported for back-compat
     search_node,  # noqa: F401  re-exported for back-compat
 )
 from app.runtime.chat_nodes.summary import (
-    _fetch_all_doc_executive_summaries,  # noqa: F401  re-exported for back-compat
-    _fetch_library_executive_summary,  # noqa: F401  re-exported for back-compat
-    _fetch_single_doc_executive_summary,  # noqa: F401  re-exported for back-compat
-    _generate_library_summary_task,  # noqa: F401  re-exported for back-compat
     summary_node,  # noqa: F401  re-exported for back-compat
 )
 from app.runtime.chat_nodes.synthesize import (
-    _fetch_contradiction_context,  # noqa: F401  re-exported for back-compat
-    _fetch_doc_titles_for_chunks,  # noqa: F401  re-exported for back-compat
-    _fetch_section_ids_and_pages_for_chunks,  # noqa: F401  re-exported for back-compat
     synthesize_node,  # noqa: F401  re-exported for back-compat
 )
 from app.runtime.chat_nodes.teach_back import (
-    _TEACH_BACK_SYSTEM,  # noqa: F401  re-exported for back-compat
     teach_back_node,  # noqa: F401  re-exported for back-compat
 )
 from app.services.intent import (
     LLM_FALLBACK_BELOW,
     _llm_classify_fallback,
+    asks_about_the_whole,
     classify_intent_heuristic,
+    document_name,
     should_use_llm_fallback,
 )
 from app.services.qa import (
@@ -115,25 +104,12 @@ async def _resolve_targeted_document(question: str) -> str | None:
     max_match_len = 0
 
     _GENERIC = {"all", "doc", "docs", "book", "books", "notes", "summary", "summarize", "library"}
-    _EXTS = (".pdf", ".docx", ".txt", ".md", ".epub")
-    _SEPARATORS = (":", " - ", " – ")
 
     q_words = cleaned_q.split()
 
     for doc_id, raw_title in docs:
-        title = raw_title
-        for sep in _SEPARATORS:
-            if sep in title:
-                title = title.split(sep, 1)[0]
-                break
-
-        t_lower = title.lower()
-        for ext in _EXTS:
-            if t_lower.endswith(ext):
-                t_lower = t_lower[: -len(ext)]
-                break
-
-        t_clean = re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", t_lower)).strip()
+        name = document_name(raw_title)
+        t_clean = re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", name)).strip()
 
         if not t_clean or len(t_clean) < 3 or t_clean in _GENERIC:
             continue
@@ -200,6 +176,28 @@ def _strategy_for(intent: str, scope: str) -> str:
     return "search_node"
 
 
+async def _names_only_its_title(question: str, doc_ids: list[str]) -> bool:
+    """Whether the question asks what the document is about, calling it by its title."""
+    if len(doc_ids) != 1:
+        return False
+    try:
+        async with get_session_factory()() as session:
+            title = (await DocumentRepo(session).titles(doc_ids)).get(doc_ids[0], "")
+    except Exception:
+        logger.warning("classify_node: title lookup failed", exc_info=True)
+        return False
+    return asks_about_the_whole(question, title)
+
+
+async def _intent_without_a_model(
+    question: str, scope: str, doc_ids: list[str]
+) -> tuple[str, float, str]:
+    intent, confidence = classify_intent_heuristic(question)
+    if intent != "summary" and scope == "single" and await _names_only_its_title(question, doc_ids):
+        return "summary", 0.95, "title"
+    return intent, confidence, "heuristic"
+
+
 async def classify_node(state: ChatState) -> dict:
     """Detect intent (heuristic + optional LLM fallback) and rewrite vague queries."""
     if state.get("direct"):
@@ -231,8 +229,7 @@ async def classify_node(state: ChatState) -> dict:
         len(doc_ids),
     )
 
-    intent, confidence = classify_intent_heuristic(question)
-    source = "heuristic"
+    intent, confidence, source = await _intent_without_a_model(question, scope, doc_ids)
 
     use_llm, why = should_use_llm_fallback(confidence)
     if not use_llm and confidence < LLM_FALLBACK_BELOW:

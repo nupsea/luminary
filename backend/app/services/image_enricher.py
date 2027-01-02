@@ -25,6 +25,7 @@ from PIL import Image as _PILImage
 
 from app import config as _config_module  # indirect: get_settings is patched
 from app import database as _database_module  # indirect: get_session_factory is patched
+from app.models import ImageModel
 from app.repos.document_repo import DocumentRepo
 from app.repos.enrichment_repo import EnrichmentRepo
 from app.repos.image_repo import ImageRepo
@@ -346,6 +347,52 @@ async def _call_vision_llm(image_path: Path, settings: object, context: str = ""
     return parse_vision_reply(raw)
 
 
+async def _read_and_store(
+    img: ImageModel, abs_path: Path, settings: object, context: str
+) -> str | None:
+    """Describe one image and index it. Its type, or None when nothing usable was read.
+
+    An image left without a description is retried by the next image_analyze job.
+    """
+    pil_img = _PILImage.open(str(abs_path), formats=DOCUMENT_IMAGE_FORMATS)
+    if _is_decorative(pil_img):
+        image_type = "decorative"
+        description = "Decorative image"
+    else:
+        parsed = await _call_vision_llm(abs_path, settings, context)
+        image_type = parsed.get("image_type") or "other"
+        description = merge_labels(parsed)
+        if not description.strip():
+            logger.warning(
+                "image_enricher: no usable description for image_id=%s, leaving it for retry",
+                img.id,
+            )
+            return None
+
+    # Before any write, so a failure here leaves no described row without its index entry.
+    vector = _embedder_module.get_embedding_service().encode([description])[0]
+    async with _database_module.get_session_factory()() as session:
+        stored = await ImageRepo(session).describe(img.id, img.document_id, image_type, description)
+        await session.commit()
+    if stored:
+        # Outside the transaction: without it the image is still found by keyword.
+        _vector_store_module.get_lancedb_service().upsert_image_vector(
+            img.id, img.document_id, description, vector
+        )
+        logger.info("image_enricher: analyzed image_id=%s type=%s", img.id, image_type)
+    return image_type
+
+
+async def read_image(img: ImageModel) -> bool:
+    """Read one image now, for the question that asks about it. True when it has a description."""
+    settings = _config_module.get_settings()
+    abs_path = library_root(settings) / img.path
+    if not abs_path.exists():
+        return False
+    contexts = await _load_image_contexts(img.document_id, [img])
+    return await _read_and_store(img, abs_path, settings, contexts.get(img.id, "")) is not None
+
+
 class ImageEnricherService:
     """Processes un-described ImageModel rows for a document using a vision LLM."""
 
@@ -375,8 +422,6 @@ class ImageEnricherService:
 
         processed = 0
         consecutive_timeouts = 0
-        embedder = _embedder_module.get_embedding_service()
-        lancedb_svc = _vector_store_module.get_lancedb_service()
 
         for img in images:
             abs_path = data_dir / img.path
@@ -388,52 +433,19 @@ class ImageEnricherService:
 
             async with _get_enrich_sem():
                 try:
-                    pil_img = _PILImage.open(str(abs_path), formats=DOCUMENT_IMAGE_FORMATS)
-
-                    if _is_decorative(pil_img):
-                        image_type = "decorative"
-                        description = "Decorative image"
-                        logger.debug("image_enricher: decorative image_id=%s", img.id)
-                    else:
-                        parsed = await _call_vision_llm(
-                            abs_path, settings, contexts.get(img.id, "")
-                        )
-                        consecutive_timeouts = 0
-                        image_type = parsed.get("image_type") or "other"
-                        description = merge_labels(parsed) or ""
-                        if not description.strip():
-                            # Leaving description null keeps the image in the
-                            # un-described set, so the next image_analyze job
-                            # retries it instead of indexing an empty body.
-                            logger.warning(
-                                "image_enricher: no usable description for image_id=%s, "
-                                "leaving it for retry",
-                                img.id,
-                            )
-                            continue
-
-                    # Embed description before any DB writes so a CPU/OOM failure
-                    # does not leave the SQLite row updated without an FTS5 entry.
-                    vector = embedder.encode([description])[0]
-
-                    # Update SQLite (image_type + description) and insert FTS5 entry
-                    # in a single session/transaction so both succeed or both roll back.
-                    # If this commit fails, description stays null and the image will
-                    # be retried on the next image_analyze job.
+                    # A question may have had this one read since the list was made.
                     async with _database_module.get_session_factory()() as session:
-                        await ImageRepo(session).describe(
-                            img.id, document_id, image_type, description
-                        )
-                        await session.commit()
-
-                    # Store vector in LanceDB (outside SQLite transaction — LanceDB
-                    # has no cross-store atomicity with SQLite; failure here is logged
-                    # and caught below so the image is still keyword-searchable via FTS5).
-                    lancedb_svc.upsert_image_vector(img.id, document_id, description, vector)
+                        if not await ImageRepo(session).undescribed_among([img.id]):
+                            continue
+                    image_type = await _read_and_store(
+                        img, abs_path, settings, contexts.get(img.id, "")
+                    )
+                    if image_type != "decorative":
+                        consecutive_timeouts = 0
+                    if image_type is None:
+                        continue
 
                     processed += 1
-                    logger.info("image_enricher: analyzed image_id=%s type=%s", img.id, image_type)
-
                 except LLMTimeoutError as exc:
                     consecutive_timeouts += 1
                     if consecutive_timeouts >= _MAX_CONSECUTIVE_FIGURE_TIMEOUTS:

@@ -340,7 +340,8 @@ async def enrichment_enqueue_node(state: IngestionState) -> IngestionState:
     # do not propagate.
     try:
         if not _background_refusal(doc_id, "auto-tag"):
-            launch_followup(doc_id, enrich_document_tags(doc_id))
+            with unattended():
+                launch_followup(doc_id, enrich_document_tags(doc_id))
     except Exception as exc:
         logger.warning(
             "enrichment_enqueue_node: auto-tag schedule failed (non-fatal): %s",

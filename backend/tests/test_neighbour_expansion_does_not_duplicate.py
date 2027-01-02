@@ -1,82 +1,64 @@
 """A chunk the model is already being shown must not be pasted into its neighbour.
 
-`search_node` expands each retrieved chunk into `[prev, self, next]` so a hit
-that cuts mid-idea is still comprehensible. Done per chunk and independently,
-that duplicates whatever retrieval returned as a run: measured on three real
-questions against one document, every one returned chunk indices 0..7, whose
-windows emitted 24 chunk slots covering 10 distinct chunks -- 58% of the prompt
-was the same prose twice.
-
-The cost lands on the context budget. A passage was ~750 tokens instead of the
-~250 its chunk measures, so `QA_CONTEXT_TOKEN_BUDGET=1500` carried 2 passages
-covering 4 distinct chunks, and every budget from 500 to 1250 carried exactly
-one. Narrowing the budget was tried first and reverted; the duplication was the
-real defect.
-
-Expansion still fires where it earns its place -- an isolated hit gets the prose
-either side of it. What stops is expanding into material already on its way to
-the model under its own citation.
+Retrieval often returns a consecutive run. Expanding each hit into `[prev, self, next]` blind to
+the others made 58% of the prompt the same prose twice, and a 1500-token budget carried two
+passages. An isolated hit still gets the prose either side of it.
 """
 
-import inspect
+import pytest
 
 from app.runtime.chat_nodes import search
+from app.types import ScoredChunk
 
 
-def _expansion_source() -> str:
-    return inspect.getsource(search.search_node)
+def _hit(index: int, doc: str = "d") -> ScoredChunk:
+    return ScoredChunk(
+        chunk_id=f"{doc}-{index}",
+        document_id=doc,
+        text=f"{doc}{index}",
+        section_heading="",
+        page=0,
+        score=1.0,
+        source="vector",
+        chunk_index=index,
+    )
 
 
-class TestRetrievedNeighboursAreNotPastedIn:
-    def test_the_retrieved_set_is_consulted_when_expanding(self):
-        """Without this the windows are built blind to what else was retrieved,
-        which is exactly how the duplication arose."""
-        source = _expansion_source()
-        assert "retrieved_keys" in source, (
-            "expansion must know which chunks were retrieved in their own right"
-        )
-        assert "not in retrieved_keys" in source, (
-            "neighbours that were themselves retrieved must be filtered out"
-        )
+@pytest.fixture
+def expand(monkeypatch):
+    async def neighbors(keys):
+        return {(d, i): [(i - 1, f"{d}{i - 1}"), (i + 1, f"{d}{i + 1}")] for d, i in keys}
 
-    def test_expansion_is_still_performed(self):
-        """The fix is de-duplication, not the removal of context expansion: an
-        isolated hit that cuts mid-idea still needs the prose either side."""
-        source = _expansion_source()
-        assert "_fetch_neighbor_chunks_batch" in source
-        assert "expanded_text" in source
+    monkeypatch.setattr(search, "_fetch_neighbor_chunks_batch", neighbors)
+
+    async def run(*hits: ScoredChunk) -> list[str]:
+        return [c["source_text"] for c in await search._with_neighbors(list(hits))]
+
+    return run
 
 
-class TestTheFilterIsCorrect:
-    """The rule, applied to the shapes that actually occur."""
+async def test_a_consecutive_run_sends_each_chunk_once(expand):
+    texts = await expand(*[_hit(i) for i in range(1, 8)])
 
-    @staticmethod
-    def _keep(doc: str, neighbours: list[tuple[int, str]], retrieved: set) -> list:
-        return [(i, t) for i, t in neighbours if (doc, i) not in retrieved]
+    sent = [piece for text in texts for piece in text.split("\n\n")]
+    assert sorted(sent) == sorted(f"d{i}" for i in range(9))
 
-    def test_a_consecutive_run_expands_into_nothing(self):
-        """Indices 0..7 were what three real questions returned. Each chunk's
-        neighbours are all retrieved, so each passage is its own chunk alone."""
-        retrieved = {("d", i) for i in range(8)}
-        for i in range(1, 7):
-            kept = self._keep("d", [(i - 1, "prev"), (i + 1, "next")], retrieved)
-            assert kept == [], f"chunk {i} expanded into already-shown chunks"
 
-    def test_an_isolated_hit_keeps_both_neighbours(self):
-        retrieved = {("d", 42)}
-        kept = self._keep("d", [(41, "prev"), (43, "next")], retrieved)
-        assert [i for i, _ in kept] == [41, 43]
+async def test_an_isolated_hit_keeps_both_neighbours_in_reading_order(expand):
+    assert await expand(_hit(42)) == ["d41\n\nd42\n\nd43"]
 
-    def test_a_run_boundary_keeps_the_outward_neighbour(self):
-        """The edge of a run still reaches into unretrieved prose -- that is the
-        case expansion exists for."""
-        retrieved = {("d", 5), ("d", 6), ("d", 7)}
-        kept = self._keep("d", [(4, "prev"), (6, "next")], retrieved)
-        assert [i for i, _ in kept] == [4]
 
-    def test_the_same_index_in_another_document_is_not_confused(self):
-        """The key is (document_id, chunk_index); matching on the index alone
-        would drop a legitimate neighbour whenever two documents share one."""
-        retrieved = {("other", 41)}
-        kept = self._keep("d", [(41, "prev"), (43, "next")], retrieved)
-        assert [i for i, _ in kept] == [41, 43]
+async def test_the_edge_of_a_run_keeps_the_outward_neighbour(expand):
+    assert await expand(_hit(5), _hit(6)) == ["d4\n\nd5", "d6\n\nd7"]
+
+
+async def test_the_same_index_in_another_document_is_not_confused(expand):
+    assert await expand(_hit(42), _hit(41, "other")) == [
+        "d41\n\nd42\n\nd43",
+        "other40\n\nother41\n\nother42",
+    ]
+
+
+async def test_own_text_never_carries_a_neighbour(expand):
+    [chunk] = await search._with_neighbors([_hit(42)])
+    assert chunk["own_text"] == "d42"

@@ -243,6 +243,11 @@ _SUMMARY_PATTERNS: tuple[re.Pattern[str], ...] = (
         r"\bwhat(?:'s|s| is| are)\s+(?:this|that|the|it|these|those)\b"
         r"[\w\s-]{0,24}\babout\b"
     ),
+    re.compile(
+        r"\bwhat(?:'s|s| is| are)\s+(?:my|our)\s+(?:whole |entire )?"
+        r"(?:library|collection|documents|books|papers|articles)\s+(?:all )?about\b"
+    ),
+    re.compile(r"\bwhat(?:'s|s| is)\s+in\s+(?:my|our|the)\s+(?:library|collection)\s*(?:\?|$)"),
     re.compile(r"\bwhat\s+(?:is|are)\s+[\w\s-]{0,24}\b(?:mainly|broadly|generally)\s+about\b"),
     # The verb, in both spellings and all four forms. `summarize` and `summary`
     # are keywords, but _inflected_regex only adds an optional (e)s -- so
@@ -255,6 +260,112 @@ _SUMMARY_PATTERNS: tuple[re.Pattern[str], ...] = (
     # golden enumerates, which is why it lives here and not in _SUMMARY_KWS.
     re.compile(r"\bsummari[sz](?:e|es|ed|ing)\b"),
 )
+
+# Words a question about a whole document is made of. One that uses any other word names a
+# subject ("summarize the part on replication"), which the document's summary may not cover.
+_WHOLE_WORDS_TEXT = """
+what whats is are was were does do did has have can could would you please i me my we us our
+the a an this that it its these those of in on for from to and by with about as
+summarize summarise summarized summarised summarizing summarising summary summaries synopsis
+overview outline recap gist tldr tl dr brief briefly describe explain give tell show say says
+cover covers covered covering discuss discusses talk talks
+main key central core major important big picture high level overall general generally mainly
+broadly theme themes topic topics point points idea ideas takeaway takeaways message argument
+arguments thesis purpose
+document doc book article paper pdf page text file story post video recording transcript
+author writer library collection documents books articles papers
+all across whole entire everything content contents
+short quick quickly simple terms one two three four five few sentence sentences paragraph
+paragraphs bullet bullets line lines word words
+"""
+_WHOLE_DOCUMENT_WORDS: frozenset[str] = frozenset(_WHOLE_WORDS_TEXT.split())
+
+
+# Title words that say what kind of document it is, not what it is about.
+_KINDS = r"(?:user |reference )?(?:manual|guide|handbook|docs|documentation|readme)"
+_KIND_ONLY = re.compile(rf"(?:the )?{_KINDS}|home|introduction|overview")
+
+# What a request for the document's summary, and nothing more particular, is made of.
+_REQUEST_TEXT = """
+what whats is are does can could would you please i me us the a an of in on for to and about
+give tell get want brief describe explain all
+"""
+_REQUEST_WORDS: frozenset[str] = frozenset(_REQUEST_TEXT.split())
+_ASKS = frozenset({"what", "whats", "tell", "brief", "describe", "explain"})
+_AS_IT_IS_TEXT = """
+this it its summarize summarise summary overview synopsis recap gist tldr tl dr cover covers
+main key points ideas takeaways document doc book article paper pdf video whole entire
+"""
+_AS_IT_IS_WORDS: frozenset[str] = _REQUEST_WORDS | frozenset(_AS_IT_IS_TEXT.split())
+_THE_DOCUMENT = re.compile(r"\b(?:this|the) (?:document|doc|book|article|paper|pdf|video)\b")
+
+
+def document_name(title: str) -> str:
+    """What people call a document: "The Manual - Omarchy" is "omarchy", a subtitle is dropped."""
+    plain = re.sub(r"^\[[^\]]*\]\s*|\.(?:pdf|docx|txt|md|epub)$", "", title.strip().lower())
+    parts = [part.strip() for part in re.split(r":| [-\u2013] ", plain)]
+    name = next((part for part in parts if part and not _KIND_ONLY.fullmatch(part)), parts[0])
+    return re.sub(r"^(?:the|an?) ", "", name)
+
+
+def _title_as_this_document(question: str, title: str) -> str:
+    """The question with the document's own title, subtitle or not, read as "this document"."""
+    name = document_name(re.split(r" [|\u2014] ", title)[0])
+    if len(name) < 3:
+        return question.lower()
+    called = rf"\b(?:the )?{re.escape(name)}(?: {_KINDS})?(?!\w)"
+    return re.sub(called, "this document", question.lower())
+
+
+def _words(question: str) -> list[str]:
+    return re.findall(r"[a-z0-9]+", re.sub(r"['\u2019]", "", question))
+
+
+def _only_asks_for_the_document(question: str) -> bool:
+    """ "Give a brief about this document": a request with the document named, and nothing else.
+
+    A leftover "it" or "this" is something said earlier ("is it in the book?").
+    """
+    rest = _words(_THE_DOCUMENT.sub(" ", question, count=1))
+    named = _THE_DOCUMENT.search(question) is not None
+    return named and _REQUEST_WORDS.issuperset(rest) and not _ASKS.isdisjoint(rest)
+
+
+def wants_the_summary_as_it_is(question: str, title: str = "", follow_up: bool = False) -> bool:
+    """True when the stored summary is the answer: no length, form or angle is asked for.
+
+    In a follow-up only a named document counts: "summarize it" may mean the last answer.
+    """
+    called = _title_as_this_document(question, title)
+    if follow_up and not _THE_DOCUMENT.search(called):
+        return False
+    return asks_about_the_whole(question, title) and _AS_IT_IS_WORDS.issuperset(_words(called))
+
+
+def asks_about_the_whole(question: str, title: str = "") -> bool:
+    """True when a question asks only what a document, or the library, is about."""
+    question = _title_as_this_document(question, title)
+    if not matches_summary_request(question):
+        return _only_asks_for_the_document(question)
+    return all(word in _WHOLE_DOCUMENT_WORDS or word.isdigit() for word in _words(question))
+
+
+# "chart" and "graph" are left out as verbs and as graph-the-structure; "figure out" and "big
+# picture" are idioms, and a Docker or disk image is not one to look at.
+_IMAGE_WORD = re.compile(
+    r"\b(?:images?|(?<!big )pictures?|photos?|photographs?|figures?(?! out\b)|fig\.?(?= ?\d)|"
+    r"diagrams?|screenshots?|illustrations?|flowcharts?|infographics?|"
+    r"(?:the|this|that|these|those) (?:charts?|graphs?|plots?|drawings?))\b"
+)
+_NOT_A_PICTURE = re.compile(
+    r"\b(?:docker|container|base|disk|system|oci|vm|self|public|brand)[ -]images?\b"
+)
+
+
+def asks_about_an_image(question: str) -> bool:
+    """True when answering needs what an image in the documents shows."""
+    return mentions(_NOT_A_PICTURE.sub(" ", question.lower()), _IMAGE_WORD)
+
 
 _RELATIONAL_KWS: frozenset[str] = frozenset(
     {

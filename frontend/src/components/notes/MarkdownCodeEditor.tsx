@@ -46,6 +46,7 @@ import {
   noteLinkCompletionSource,
   type NoteLinkCompletionConfig,
 } from "./noteLinkCompletion"
+import { dateAtCaret, noteDateField } from "./dateField"
 import { liveMarkdown } from "./liveMarkdown"
 import { mdHighlight } from "./markdownHighlight"
 import { mathSource } from "./mathSource"
@@ -538,6 +539,7 @@ export function noteEditorKeymaps(latest: {
           return false
         },
       },
+      { key: "Mod-Shift-d", run: dateAtCaret, preventDefault: true },
       {
         key: "Mod-Shift-c",
         run: (v) => {
@@ -609,6 +611,7 @@ export const MarkdownCodeEditor = forwardRef<MarkdownEditorHandle, MarkdownCodeE
             markdown({ base: markdownLanguage, codeLanguages: languages }),
             syntaxHighlighting(mdHighlight),
             mathSource(),
+            noteDateField(),
             editorTheme,
             fontSizeRoom.of(
               EditorView.theme({
