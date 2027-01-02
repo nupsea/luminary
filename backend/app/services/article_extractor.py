@@ -32,6 +32,10 @@ USER_AGENTS = [
     ),
 ]
 
+# Wikimedia's robot policy: a client gives its name and a contact address, or gets a 403.
+# The project's public address, never anything about the person importing.
+_NAMED_CLIENT = {"User-Agent": "Luminary (+https://github.com/nupsea/luminary)"}
+
 
 _BOILERPLATE_CONTAINERS = ("nav", "header", "footer", "aside")
 
@@ -322,6 +326,8 @@ class ArticleExtractor:
 
         async with httpx.AsyncClient(timeout=300.0, follow_redirects=True) as client:
             resp = await client.get(url, headers={"User-Agent": USER_AGENTS[0]})
+            if resp.status_code == 403:
+                resp = await client.get(url, headers=_NAMED_CLIENT)
             resp.raise_for_status()
             return resp.text
 
@@ -896,6 +902,11 @@ class ArticleExtractor:
             resp = await asyncio.to_thread(
                 scraper.get, url, timeout=_IMAGE_TIMEOUT, headers=_IMAGE_ACCEPT
             )
+            if resp.status_code == 403:
+                named = {**_IMAGE_ACCEPT, **_NAMED_CLIENT}
+                resp = await asyncio.to_thread(
+                    scraper.get, url, timeout=_IMAGE_TIMEOUT, headers=named
+                )
         except Exception as exc:
             logger.warning("Failed to mirror image %s: %s", url, exc)
             return None
