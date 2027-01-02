@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **A Substack article imports with its text.** Its comment links made it read as a contents page, and with no linked page to import every block of the article was dropped as repeated furniture, leaving an empty document.
+- **Words beside bold, italic or linked text keep their space in an imported article.** Substack and similar pages read "learninghow to think"; re-import an article to repair it.
 - **Re-importing shows its progress and then the new text.** The reader kept the old page, blank for an empty article, until it was reloaded; a re-import that cannot start now says why.
 - **One dead image host no longer holds up an import.** A page's images are fetched side by side and an unreachable host is given up on: one page went from 77 seconds to 9.
 - **A link that cannot be imported says what to do.** A site that refuses automated reading, a missing page and a file with no text each get a plain message; an empty file used to finish as an empty document.

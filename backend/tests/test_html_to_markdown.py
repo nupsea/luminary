@@ -196,3 +196,23 @@ class TestComments:
     def test_a_comment_between_block_elements_leaves_no_stray_line(self):
         out = _md("<p>First.</p><!-- section boundary --><p>Second.</p>")
         assert out.strip() == "First.\n\nSecond."
+
+
+@pytest.mark.parametrize(
+    "html, markdown",
+    [
+        (
+            "<p><span>learning </span><em><strong>how to think</strong></em><span>.</span></p>",
+            "learning ***how to think***.",
+        ),
+        ("<p><span>the</span><em> customers </em><span>table</span></p>", "the *customers* table"),
+        ("<p>see<a href='/x'> the docs </a>now</p>", "see [the docs](/x) now"),
+        ("<p>one<span> </span>two</p>", "one two"),
+        ("<p>one<b> </b>two</p>", "one two"),
+        ("<p>un<em>believ</em>able</p>", "un*believ*able"),
+        ("<p><span> edges are trimmed </span></p>", "edges are trimmed"),
+    ],
+)
+def test_a_space_at_the_edge_of_a_nested_element_parts_two_words(html, markdown):
+    """Substack wraps each run of text in a span; the article read "learninghow to think"."""
+    assert to_markdown(BeautifulSoup(html, "html.parser")).strip() == markdown
