@@ -18,6 +18,7 @@ from pydantic import ValidationError
 
 from app.exceptions import InvalidInput
 from app.schemas.source_bundle import BUNDLE_VERSION, AudioMedia, BundleManifest, YoutubeMedia
+from app.services.epub_html import MIN_SECTION_CHARS, epub_chapter_sections, outermost_level_one
 from app.types import AUDIO_EXTENSIONS, ParsedDocument, Section
 
 MANIFEST = "manifest.json"
@@ -236,12 +237,6 @@ def _check_files(root: Path, manifest: BundleManifest) -> None:
 def parse_bundle(root: Path) -> ParsedDocument:
     """A stored text bundle as the parser's document: each section file read as an EPUB
     chapter is, so a book gives the same sections whichever way it arrived."""
-    from app.services.parser import (  # noqa: PLC0415 - the parser imports this module
-        MIN_SECTION_CHARS,
-        epub_chapter_sections,
-        outermost_level_one,
-    )
-
     manifest = read_manifest(root)
     if manifest.media.kind != "text":
         raise BundleRefused(f"{manifest.media.kind} bundles are transcribed, not parsed")

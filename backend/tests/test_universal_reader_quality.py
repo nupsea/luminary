@@ -12,7 +12,7 @@ from httpx import ASGITransport, AsyncClient
 
 from app.main import app
 from app.models import ImageModel
-from app.services.parser import _epub_html_to_markdown, _split_epub_document
+from app.services.epub_html import _epub_html_to_markdown, _split_epub_document
 from tests.factories import make_chunk, make_document, make_section
 
 

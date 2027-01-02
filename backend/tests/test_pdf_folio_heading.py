@@ -8,7 +8,8 @@ its chapter-opening folio in display type therefore produced sections titled
 import fitz
 import pytest
 
-from app.services.parser import DocumentParser, _is_folio
+from app.services.parser import DocumentParser
+from app.services.pdf_parser import _is_folio
 
 
 class TestIsFolio:
