@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **A note image's toolbar sets its size.** S, M and L replace the pencil that opened the image's Markdown, which read as a second drawing tool beside Annotate; sizing was only in a menu behind a click on the image.
+
 ### Fixed
 - **A Substack article imports with its text.** Its comment links made it read as a contents page, and with no linked page to import every block of the article was dropped as repeated furniture, leaving an empty document.
 
