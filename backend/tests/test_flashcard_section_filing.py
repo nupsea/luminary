@@ -82,9 +82,7 @@ def _unit_llm(prompts: list[str]) -> MagicMock:
 
 async def _generate(session, prompts: list[str], **kwargs):
     with (
-        patch(
-            "app.services.flashcard_generators._get_llm_service", return_value=_unit_llm(prompts)
-        ),
+        patch("app.services.flashcard_document._get_llm_service", return_value=_unit_llm(prompts)),
         patch(
             "app.services.flashcard._fetch_existing_embeddings",
             new=AsyncMock(return_value=([], None)),

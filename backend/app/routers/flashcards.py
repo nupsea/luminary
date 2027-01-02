@@ -35,7 +35,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db, get_session_factory
 from app.models import (
-    FlashcardModel,
     ReviewEventModel,
 )
 from app.repos.collection_repo import CollectionRepo
@@ -92,6 +91,7 @@ from app.services.flashcard_grounding import (
     card_home_chunk,
     card_quote,
 )
+from app.services.flashcard_pipeline import new_card, save_cards
 from app.services.flashcard_repair import repair_flashcard_tables
 from app.services.flashcards_router_service import (
     cards_to_csv as _cards_to_csv,
@@ -478,33 +478,17 @@ async def create_trace_flashcard(
     prediction in the Predict-then-Run panel. Stores with source='prediction_error',
     flashcard_type='trace'.
     """
-    now = datetime.now(UTC)
-    card = FlashcardModel(
-        id=str(uuid.uuid4()),
+    card = new_card(
+        datetime.now(UTC),
         document_id=req.document_id,
         chunk_id=req.chunk_id,
         source="prediction_error",
-        deck="default",
         question=req.question,
         answer=req.answer,
         source_excerpt=req.source_excerpt[:500],
-        difficulty="medium",
-        is_user_edited=False,
-        fsrs_state="new",
-        fsrs_stability=0.0,
-        fsrs_difficulty=0.0,
-        due_date=now,
-        reps=0,
-        lapses=0,
-        created_at=now,
         flashcard_type="trace",
-        bloom_level=None,
     )
-    # The FTS row must commit in the same transaction as the card.
-    session.add(card)
-    await FlashcardRepo(session).sync_fts(card)
-    await session.commit()
-    await session.refresh(card)
+    await save_cards([card], session)
     logger.info("Created trace flashcard", extra={"card_id": card.id})
     return _to_response(card)
 

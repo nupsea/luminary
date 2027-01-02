@@ -23,7 +23,8 @@ from sqlalchemy import select
 
 from app.models import ChunkModel, FlashcardModel
 from app.services.flashcard import FlashcardService
-from app.services.flashcard_generators import _drop_near_duplicates, _passage_not_yet_used
+from app.services.flashcard_document import _passage_not_yet_used
+from app.services.flashcard_generators import _drop_near_duplicates
 from tests.factories import make_card, make_chunk, make_note
 
 pytestmark = pytest.mark.usefixtures("card_documents")

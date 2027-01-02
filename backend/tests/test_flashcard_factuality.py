@@ -139,7 +139,7 @@ class TestSelfJudging:
 async def test_the_screen_does_nothing_when_no_checker_is_configured(monkeypatch):
     """An unnamed checker must not silently become a small default: measured, the
     small local models pass ~90% of everything."""
-    from app.services import flashcard_generators as gen
+    from app.services import flashcard_pipeline as gen
 
     monkeypatch.setattr(gen, "factuality_model", lambda: "")
     cards = [{"question": "q", "answer": "a"}]
@@ -148,7 +148,7 @@ async def test_the_screen_does_nothing_when_no_checker_is_configured(monkeypatch
 
 @pytest.mark.asyncio
 async def test_the_screen_refuses_to_let_a_model_grade_its_own_cards(monkeypatch, caplog):
-    from app.services import flashcard_generators as gen
+    from app.services import flashcard_pipeline as gen
 
     monkeypatch.setattr(gen, "factuality_model", lambda: "ollama/qwen3.5:4b")
     monkeypatch.setattr(gen, "effective_generation_model", lambda: "ollama/qwen3.5:4b")
@@ -159,7 +159,7 @@ async def test_the_screen_refuses_to_let_a_model_grade_its_own_cards(monkeypatch
 
 @pytest.mark.asyncio
 async def test_the_screen_drops_unsupported_cards_and_labels_the_rest(monkeypatch):
-    from app.services import flashcard_generators as gen
+    from app.services import flashcard_pipeline as gen
 
     monkeypatch.setattr(gen, "factuality_model", lambda: "ollama/qwen2.5:14b-instruct")
     monkeypatch.setattr(gen, "effective_generation_model", lambda: "ollama/qwen3.5:4b")
