@@ -1,3 +1,5 @@
+import { formatNoteDate } from "@/lib/noteDates"
+
 /** A replacement in a note's text, and the selection to leave once it is made. */
 export interface Edit {
   from: number
@@ -92,6 +94,12 @@ export function insertLink(text: string, start: number, end: number): Edit {
   const insert = `[${label}](${url})`
   const at = start + label.length + 3
   return { from: start, to: end, insert, selStart: at, selEnd: at + url.length }
+}
+
+/** Today's date at the caret; a tap on it opens the calendar. */
+export function insertDate(_text: string, start: number, end: number): Edit {
+  const insert = formatNoteDate(new Date())
+  return { from: start, to: end, insert, selStart: start + insert.length, selEnd: start + insert.length }
 }
 
 const ITEM = /^(\s*)([-*+] \[[ xX]\] |[-*+] |(\d+)([.)]) |> )(.*)$/

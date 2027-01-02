@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`/date` puts today's date in a note, and `/now` the date and time**, at the start of a line or after a space; Cmd/Ctrl+Shift+D does too. Click the date to pick another day or set a time. It is plain text, `Sat, 2 Jan 2027`, so search, exports and the phone read it; the phone's note bar has a date button and the same calendar.
+
 ### Changed
 - **Background work waits while a question is answered.** Image analysis and other model jobs stop when you ask and start again afterwards; a question waits only for an image it asks about, and says so.
 - **A note image's toolbar sets its size.** S, M and L replace the pencil that opened the image's Markdown, which read as a second drawing tool beside Annotate; double-clicking an image no longer opens it either.

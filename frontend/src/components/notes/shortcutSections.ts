@@ -121,6 +121,16 @@ export function noteShortcutSections(isMac: boolean, surface: ShortcutSurface): 
           description: "Block menu",
           detail: "At the start of a line: headings, lists, tables, code, math block, images, diagrams",
         },
+        {
+          keys: ["/date"],
+          description: "Today's date",
+          detail: "/now adds the time. Also works after a space; click a date to change it",
+        },
+        {
+          keys: [MOD, SHIFT, "D"],
+          description: "Insert today's date, or change the date at the caret",
+          binding: "Mod-Shift-d",
+        },
         { keys: ["[["], description: "Link to another note", detail: "Type to search notes" },
         ...(surface === "page"
           ? [{ keys: [MOD, "E"], description: "Toggle reading / editing view" }]

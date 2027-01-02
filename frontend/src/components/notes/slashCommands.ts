@@ -6,6 +6,7 @@ import {
 } from "@codemirror/autocomplete"
 import type { EditorView } from "@codemirror/view"
 import { MERMAID_TEMPLATES } from "@/lib/mermaidNotes"
+import { formatNoteDate } from "@/lib/noteDates"
 
 export interface SlashCommandConfig {
   /** Opens the Excalidraw dialog. Absent = the Draw item is hidden. */
@@ -18,6 +19,8 @@ interface SlashItem {
   section: string
   keywords?: string[]
   needsDraw?: boolean
+  /** Text rather than a block: also offered after a space, once its name is being typed. */
+  inline?: boolean
   /** Shown in the completion info panel (e.g. mermaid template source). */
   info?: string
   run: (view: EditorView, from: number, to: number, config: SlashCommandConfig) => void
@@ -32,6 +35,9 @@ const replaceWith =
       scrollIntoView: true,
     })
   }
+
+const insertToday = (withTime: boolean) => (view: EditorView, from: number, to: number) =>
+  replaceWith(formatNoteDate(new Date(), withTime))(view, from, to)
 
 const TABLE_TEMPLATE = "| Column | Column |\n| --- | --- |\n|  |  |\n"
 
@@ -58,6 +64,22 @@ const SLASH_ITEMS: SlashItem[] = [
     section: "Blocks",
     keywords: ["latex", "katex", "equation"],
     run: replaceWith("$$\n\n$$\n", 3),
+  },
+  {
+    label: "Date",
+    detail: "today",
+    section: "Insert",
+    keywords: ["today", "day", "calendar", "journal"],
+    inline: true,
+    run: insertToday(false),
+  },
+  {
+    label: "Date and time",
+    detail: "now",
+    section: "Insert",
+    keywords: ["now", "time", "timestamp"],
+    inline: true,
+    run: insertToday(true),
   },
   {
     label: "Image",
@@ -108,11 +130,16 @@ export function slashCommandSource(getConfig: () => SlashCommandConfig | undefin
     if (!config) return null
     const match = ctx.matchBefore(/\/[\w-]*$/)
     if (!match) return null
-    // Line-start only, so typing "and/or" mid-sentence never opens the menu.
-    if (match.from !== ctx.state.doc.lineAt(ctx.pos).from) return null
     const query = match.text.slice(1).toLowerCase()
+    // Blocks at line start only, so typing "and/or" mid-sentence never opens the menu.
+    const line = ctx.state.doc.lineAt(ctx.pos)
+    const startsLine = match.from === line.from
+    if (!startsLine && !/\s/.test(line.text[match.from - line.from - 1])) return null
+    const named = (item: SlashItem) =>
+      query !== "" && [item.label.toLowerCase(), ...(item.keywords ?? [])].some((k) => k.startsWith(query))
     const options: Completion[] = SLASH_ITEMS.filter(
       (item) =>
+        (startsLine || (item.inline && named(item))) &&
         (!item.needsDraw || config.onDrawDiagram) &&
         (query === "" ||
           item.label.toLowerCase().includes(query) ||
