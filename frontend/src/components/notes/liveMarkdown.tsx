@@ -540,17 +540,6 @@ class RenderedBlock extends WidgetType {
       this.startDrag(view, anchor, event)
     })
 
-    host.addEventListener("dblclick", (event) => {
-      const target = event.target as HTMLElement | null
-      if (target?.closest("button, a, input, select, textarea")) return
-      if (isImageBlock(this.source)) {
-        event.preventDefault()
-        const from = view.posAtDOM(host)
-        const firstLine = view.state.doc.lineAt(from)
-        view.focus()
-        view.dispatch({ selection: { anchor: Math.min(firstLine.from + 2, firstLine.to) } })
-      }
-    })
     return host
   }
 
