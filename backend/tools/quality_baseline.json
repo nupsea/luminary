@@ -35,7 +35,6 @@
     "app/services/document_tagger.py::prune_auto_entity_tags",
     "app/services/entity_disambiguator.py::canonicalize_batch",
     "app/services/html_to_markdown.py::MarkdownSerializer._block",
-    "app/services/html_to_markdown.py::MarkdownSerializer._inline",
     "app/services/image_extractor.py::_cluster_drawings",
     "app/services/image_extractor.py::image_extract_handler",
     "app/services/intent.py::classify_intent_heuristic",

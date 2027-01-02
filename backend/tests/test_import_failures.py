@@ -73,10 +73,11 @@ async def test_a_failed_reimport_says_why_and_keeps_the_document(test_db, monkey
 async def test_a_confirmed_reimport_reads_as_running_at_once(test_db, monkeypatch):
     """The reader asks for the status straight away; "complete" would leave it on the old text."""
     _, factory, tmp_path = test_db
-    raw = tmp_path / "doc.txt"
+    doc_id = str(uuid.uuid4())
+    raw = tmp_path / f"{doc_id}.txt"
     raw.write_text("The stored text.", encoding="utf-8")
     async with factory() as session:
-        session.add(make_document(id="doc", format="txt", stage="complete", file_path=str(raw)))
+        session.add(make_document(id=doc_id, format="txt", stage="complete", file_path=str(raw)))
         await session.commit()
 
     def launch(_registry, _doc_id, work):
@@ -84,9 +85,9 @@ async def test_a_confirmed_reimport_reads_as_running_at_once(test_db, monkeypatc
 
     monkeypatch.setattr(IngestionJobRegistry, "launch", launch)
     async with _client() as client:
-        response = await client.post("/documents/doc/reparse", json={"confirm": True})
+        response = await client.post(f"/documents/{doc_id}/reparse", json={"confirm": True})
         assert response.status_code == 200, response.text
-        status = (await client.get("/documents/doc/status")).json()
+        status = (await client.get(f"/documents/{doc_id}/status")).json()
     assert status["stage"] == "parsing" and not status["done"]
 
 
