@@ -286,7 +286,7 @@ async def get_session_plan(
     docs = await DocumentRepo(session).list_recently_accessed_complete(limit=3)
     recent_docs = [(d.id, d.title) for d in docs]
 
-    items = _build_session_plan(due_count, gap_area_titles, recent_docs, minutes)
+    items = _build_session_plan(due_count, gap_area_titles, recent_docs)
     logger.debug(
         "session-plan assembled: due=%d gaps=%d docs=%d items=%d",
         due_count,

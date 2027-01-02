@@ -6,10 +6,8 @@ import pytest
 
 from app.models import ChunkModel
 from app.services.flashcard import FlashcardService
-from app.services.flashcard_generators import (
-    _is_lexical_duplicate,
-    _passage_not_yet_used,
-)
+from app.services.flashcard_dedup import _is_lexical_duplicate
+from app.services.flashcard_document import _passage_not_yet_used
 from tests.factories import make_chunk, make_document
 
 
@@ -205,7 +203,7 @@ async def test_generate_falls_back_to_next_passage_when_first_yields_nothing(fac
 
         with (
             patch(
-                "app.services.flashcard_generators._get_llm_service",
+                "app.services.flashcard_document._get_llm_service",
                 return_value=mock_llm,
             ),
             patch(

@@ -7,7 +7,7 @@ import pytest
 
 from app.services import llm_output_stats
 from app.services.flashcard import FlashcardService
-from app.services.flashcard_generators import _unit_cards
+from app.services.flashcard_document import _unit_cards
 from app.services.flashcard_parsers import REJECT_DEICTIC, REJECT_EMPTY_FIELD, card_rejection
 from app.services.flashcard_units import (
     MIN_ANSWER_COVERAGE,

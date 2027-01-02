@@ -35,6 +35,7 @@ from app.schemas.study import (
     TeachbackRubricResponse,
 )
 from app.services.background import fire_and_forget, task_registry
+from app.services.flashcard_pipeline import add_cards, new_card
 from app.services.fsrs_service import get_fsrs_service
 from app.services.llm import get_llm_service
 from app.services.llm_json import parse_llm_json_object, salvage_llm_json_object
@@ -158,7 +159,7 @@ async def _card_scope_passage(card: FlashcardModel, session: AsyncSession) -> st
     """The recorded chunks narrowed to the ones this card was written from.
 
     `source_chunk_ids` is the whole *batch's* passage: every card produced by one
-    generation call records the same list (`flashcard_generators.py`), and over
+    generation call records the same list (`flashcard_pipeline.py`), and over
     `_CHUNK_CHAR_LIMIT` that list is windows sampled from across the document.
     Measured on this library on 2026-09-09, over the 171 cards whose quote can be
     located: a recorded passage is 6.5 chunks and the card's own run of them is
@@ -990,9 +991,8 @@ async def _insert_correction_flashcard(
         logger.info("teachback: dropped correction card (repeats its card): %r", question[:80])
         return None
 
-    new_id = str(uuid.uuid4())
-    correction = FlashcardModel(
-        id=new_id,
+    correction = new_card(
+        datetime.now(UTC),
         document_id=card.document_id,
         chunk_id=card.chunk_id,
         question=question,
@@ -1000,19 +1000,10 @@ async def _insert_correction_flashcard(
         source_excerpt=excerpt,
         grounding=grounding_state(excerpt, source),
         source_chunk_ids=card.source_chunk_ids,
-        fsrs_state="new",
-        fsrs_stability=0.0,
-        fsrs_difficulty=0.0,
-        due_date=datetime.now(UTC),
-        reps=0,
-        lapses=0,
     )
-    # correction card persisted in caller's session; commit is caller's responsibility
-    session.add(correction)
-    # Without this the card exists but cannot be found: flashcard search reads the
-    # FTS index, and a card that never enters it is invisible to every query.
-    await FlashcardRepo(session).sync_fts(correction)
-    return new_id
+    # The caller commits.
+    await add_cards([correction], session)
+    return correction.id
 
 
 async def _generate_correction_flashcard(

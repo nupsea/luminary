@@ -70,99 +70,69 @@ def _route_after_confidence_gate(state: ChatState) -> str:
     return END
 
 
+# Hybrid search as the second look: (chunks to fetch, keep the document filter).
+_HYBRID_RETRY = {
+    "graph_node": (15, True),
+    "summary_node": (10, True),
+    "comparative_node": (10, False),
+}
+
+
+async def _complementary_context(
+    primary: str, question: str, doc_ids: list[str] | None
+) -> tuple[list[dict], list[str]]:
+    """(chunks, section lines) from a strategy other than the one that fell short."""
+    if primary in _HYBRID_RETRY:
+        k, keep_filter = _HYBRID_RETRY[primary]
+        # The same rerank setting search_node uses (I-55).
+        rerank = await _read_rerank_enabled(logger, "augment_node")
+        chunks = await get_retriever().retrieve(
+            question, doc_ids if keep_filter else None, k=k, rerank=rerank
+        )
+        return [_chunk_to_dict(c) for c in chunks], []
+    if primary == "notes_node":
+        notes = await _note_search_module.get_note_search_service().search(question, k=10)
+        return [], ["[From your notes] " + note.content for note in notes]
+    if primary in ("search_node", "factual", "exploratory"):
+        lines: list[str] = []
+        for name in _extract_entities_from_question(question)[:5]:
+            lines.extend(await _graph_lines_for_entity(name, doc_ids))
+        return [], lines
+    return [], []
+
+
 async def augment_node(state: ChatState) -> dict:
-    """Augment context with a complementary strategy when confidence is low.
+    """Add context from a complementary strategy when confidence is low.
 
-    Selects the complementary strategy based on primary_strategy:
-      search_node / factual / exploratory → entity graph lines → section_context
-      graph_node (relational)             → hybrid search k=15, rerank per setting → chunks
-      summary_node                        → hybrid search k=10, rerank per setting → chunks
-      comparative_node                    → hybrid search k=10, no doc filter, rerank per setting →
-                                             chunks
-      notes_node                          → broader note search k=10 → section_context
-
-    APPENDS to existing chunks/section_context; pack_context() deduplicates.
-    Non-fatal: all errors caught and logged; returns {retry_attempted: True}.
+    Appends to the existing chunks and section_context; pack_context() deduplicates.
+    Non-fatal: a failure leaves the context as it was.
     """
     primary = state.get("primary_strategy") or "search_node"
     question = state.get("rewritten_question") or state["question"]
-    doc_ids = state.get("doc_ids") or []
-    scope = state.get("scope", "all")
-    effective_doc_ids = doc_ids if scope == "single" else None
+    doc_ids = (state.get("doc_ids") or []) if state.get("scope", "all") == "single" else None
     logger.info("augment_node: low confidence — augmenting context (primary=%s)", primary)
 
-    existing_chunks: list[dict] = list(state.get("chunks") or [])
-    existing_section_context: str = state.get("section_context") or ""
-
-    new_chunks: list[dict] = []
-    new_section_lines: list[str] = []
-
+    # transparency_augmented tells synthesize_node to report the retry.
+    outcome: dict = {"retry_attempted": True, "transparency_augmented": True}
     try:
-        if primary in ("search_node", "factual", "exploratory"):
-            # Complementary: entity graph relationships
-            for name in _extract_entities_from_question(question)[:5]:
-                new_section_lines.extend(await _graph_lines_for_entity(name, effective_doc_ids))
-
-        elif primary == "graph_node":
-            # Complementary: broader hybrid search k=15, same rerank setting search_node uses
-            rerank = await _read_rerank_enabled(logger, "augment_node")
-            retriever = get_retriever()
-            chunks = await retriever.retrieve(question, effective_doc_ids, k=15, rerank=rerank)
-            new_chunks = [_chunk_to_dict(c) for c in chunks]
-
-        elif primary == "summary_node":
-            # Complementary: hybrid search k=10, same rerank setting search_node uses (I-55)
-            rerank = await _read_rerank_enabled(logger, "augment_node")
-            retriever = get_retriever()
-            chunks = await retriever.retrieve(question, effective_doc_ids, k=10, rerank=rerank)
-            new_chunks = [_chunk_to_dict(c) for c in chunks]
-
-        elif primary == "comparative_node":
-            # Complementary: hybrid search k=10, no doc_id filter, same rerank
-            # setting search_node uses (I-55)
-            rerank = await _read_rerank_enabled(logger, "augment_node")
-            retriever = get_retriever()
-            chunks = await retriever.retrieve(question, None, k=10, rerank=rerank)
-            new_chunks = [_chunk_to_dict(c) for c in chunks]
-
-        elif primary == "notes_node":
-            # Complementary: broader note search k=10
-
-            try:
-                ns_svc = _note_search_module.get_note_search_service()
-                extra_results = await ns_svc.search(question, k=10)
-                for r in extra_results:
-                    new_section_lines.append("[From your notes] " + r.content)
-            except Exception:
-                logger.warning("augment_node: note search failed", exc_info=True)
-
+        new_chunks, new_lines = await _complementary_context(primary, question, doc_ids)
     except Exception:
         logger.warning("augment_node: augmentation failed", exc_info=True)
-        return {"retry_attempted": True, "transparency_augmented": True}
+        return outcome
 
-    # Append new context; pack_context() handles deduplication
-    combined_chunks = existing_chunks + new_chunks
-
-    combined_section_context = existing_section_context
-    if new_section_lines:
-        supplement = "Knowledge graph supplement:\n" + "\n".join(new_section_lines)
-        if combined_section_context:
-            combined_section_context = combined_section_context + "\n\n" + supplement
-        else:
-            combined_section_context = supplement
+    chunks = list(state.get("chunks") or []) + new_chunks
+    section_context = state.get("section_context") or ""
+    if new_lines:
+        supplement = "Knowledge graph supplement:\n" + "\n".join(new_lines)
+        section_context = f"{section_context}\n\n{supplement}" if section_context else supplement
 
     logger.info(
         "augment_node: added %d chunks + %d graph lines (total chunks now %d)",
         len(new_chunks),
-        len(new_section_lines),
-        len(combined_chunks),
+        len(new_lines),
+        len(chunks),
     )
-    return {
-        "chunks": combined_chunks,
-        "section_context": combined_section_context,
-        "retry_attempted": True,
-        "transparency_augmented": True,  # signals synthesize_node to set augmented=True
-    }
+    return {"chunks": chunks, "section_context": section_context, **outcome}
 
 
 async def web_augment_node(state: ChatState) -> dict:

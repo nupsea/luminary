@@ -265,7 +265,7 @@ async def test_the_summary_reports_unchecked_as_its_own_number(test_db):
 
 
 def test_the_gate_records_the_verdict_on_the_card_it_keeps():
-    from app.services.flashcard_generators import _gate_cards
+    from app.services.flashcard_pipeline import _gate_cards
 
     kept = _gate_cards(
         [

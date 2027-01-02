@@ -13,7 +13,7 @@ move on purpose.
 import pytest
 
 from app.services import llm_output_stats
-from app.services.flashcard_generators import _collect_with_backfill
+from app.services.flashcard_pipeline import _collect_with_backfill
 
 
 def _count() -> int:

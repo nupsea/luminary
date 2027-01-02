@@ -423,11 +423,6 @@ class HeatmapCell:
     card_count: int
 
 
-class MasteryConceptsResponse(TypedDict):
-    document_ids: list[str]
-    concepts: list[ConceptMastery]
-
-
 class MasteryHeatmapResponse(TypedDict):
     document_id: str
     chapters: list[str]

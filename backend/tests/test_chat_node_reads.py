@@ -120,7 +120,6 @@ async def test_document_reads(session):
     ]
     assert await docs.ids_titled_like("TIME") == ["d1"]
     assert await docs.publication_years(["d1", "d2"]) == {"d1": 1895, "d2": None}
-    assert sorted(await docs.neighbor_chunks("d1", 2)) == [(1, "t1"), (3, "t3")]
     assert await docs.neighbor_chunk_texts([("d1", 0), ("d1", 4)]) == {
         ("d1", 1): "t1",
         ("d1", 3): "t3",

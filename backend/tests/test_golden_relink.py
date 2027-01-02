@@ -146,7 +146,7 @@ async def test_run_forwards_ablation_and_rerank(test_db, monkeypatch):
         await session.commit()
 
     launched = AsyncMock()
-    monkeypatch.setattr(evals_router, "_run_generated_eval_subprocess", launched)
+    monkeypatch.setattr(evals_router, "_run_eval_subprocess", launched)
     async with _client() as client:
         resp = await client.post(
             f"/evals/datasets/{dataset_id}/run",
@@ -158,8 +158,11 @@ async def test_run_forwards_ablation_and_rerank(test_db, monkeypatch):
             },
         )
     assert resp.status_code == 202
-    assert launched.call_args.kwargs["rerank"] is True
-    assert launched.call_args.kwargs["ablation"] is True
+    key, target, req = launched.call_args.args
+    cmd = evals_router._eval_command(target, req)
+    assert key == dataset_id
+    assert cmd[4:6] == ["--dataset-id", dataset_id]
+    assert {"--rerank", "--ablation"} <= set(cmd)
 
 
 async def test_relink_rejects_dead_target(test_db):

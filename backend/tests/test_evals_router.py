@@ -8,9 +8,11 @@ Tests:
 """
 
 import json
+from types import SimpleNamespace
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select
 
 import app.database as db_module
 import app.routers.evals as evals_module
@@ -489,3 +491,56 @@ async def test_output_stats_rate_is_none_before_anything_parsed():
 
     empty = {"counts": {}}
     assert llm_output_stats.delta(empty, empty)["first_pass_rate"] is None
+
+
+def test_the_eval_command_carries_every_option_and_an_empty_judge():
+    bare = evals_module._eval_command(
+        ["--dataset", "book"], evals_module.EvalRunRequest(dataset="book")
+    )
+    assert bare[3:6] == ["run_eval.py", "--dataset", "book"]
+    assert bare[6] == "--backend-url" and len(bare) == 8
+
+    # "" says no judge; None leaves it to the script.
+    full = evals_module._eval_command(
+        ["--dataset-id", "ds"],
+        evals_module.GeneratedRunRequest(
+            model="m",
+            judge_model="",
+            max_questions=5,
+            assert_thresholds=True,
+            check_citations=True,
+            rerank=True,
+            ablation=True,
+            generate=True,
+        ),
+    )
+    assert full[8:14] == ["--model", "m", "--judge-model", "", "--max-questions", "5"]
+    assert set(full[14:]) == {
+        "--assert-thresholds",
+        "--check-citations",
+        "--rerank",
+        "--ablation",
+        "--generate",
+    }
+
+
+async def test_a_failed_eval_run_is_stored_with_its_last_error_line(test_db, monkeypatch):
+    monkeypatch.setattr(
+        evals_module.subprocess,
+        "run",
+        lambda *a, **k: SimpleNamespace(returncode=1, stdout=b"", stderr=b"trace\nboom\n"),
+    )
+    await evals_module._run_eval_subprocess(
+        "book",
+        ["--dataset", "book"],
+        evals_module.EvalRunRequest(dataset="book", generate=True),
+        model_used="",
+    )
+    async with db_module.get_session_factory()() as session:
+        [run] = (await session.execute(select(EvalRunModel))).scalars().all()
+    assert (run.status, run.error_message, run.model_used, run.eval_kind) == (
+        "failed",
+        "boom",
+        "app-default",
+        "generation",
+    )

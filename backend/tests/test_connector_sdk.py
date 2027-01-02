@@ -284,6 +284,6 @@ def test_validate_refuses_every_bundle_luminary_refuses(sdk, tmp_path, case):
 def test_validate_holds_the_cores_section_minimum(sdk):
     from luminary_source_sdk.cli import MIN_SECTION_CHARS
 
-    from app.services.parser import MIN_SECTION_CHARS as CORE
+    from app.services.epub_html import MIN_SECTION_CHARS as CORE
 
     assert MIN_SECTION_CHARS == CORE

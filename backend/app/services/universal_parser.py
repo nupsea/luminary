@@ -17,6 +17,7 @@ from pathlib import Path
 
 from markdown_it import MarkdownIt
 
+from app.services.epub_html import _epub_html_to_markdown
 from app.services.source_bundle import parse_bundle
 from app.services.source_text import (
     GUTENBERG_END,
@@ -247,8 +248,6 @@ def _read_epub_text(file_path: Path) -> str:
     import ebooklib  # noqa: PLC0415
     from ebooklib import epub  # noqa: PLC0415
 
-    from app.services.parser import _epub_text  # noqa: PLC0415
-
     book = epub.read_epub(str(file_path), options={"ignore_ncx": True})
     parts: list[str] = []
     for item in book.get_items_of_type(ebooklib.ITEM_DOCUMENT):
@@ -256,7 +255,7 @@ def _read_epub_text(file_path: Path) -> str:
         # them, so counting them here would report loss that did not happen.
         if any(k in item.get_name().lower() for k in ("nav", "toc", "ncx")):
             continue
-        text = _epub_text(item.get_content().decode("utf-8", errors="replace"))
+        text = _epub_html_to_markdown(item.get_content().decode("utf-8", errors="replace"))
         if text.strip():
             parts.append(text)
     return "\n\n".join(parts)

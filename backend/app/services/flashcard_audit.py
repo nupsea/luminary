@@ -6,7 +6,6 @@ and generates missing-level cards for under-covered sections.
 
 import asyncio
 import logging
-import uuid
 from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,6 +16,7 @@ from app.repos.document_repo import DocumentRepo
 from app.repos.flashcard_repo import FlashcardRepo
 from app.services.flashcard import _parse_llm_response
 from app.services.flashcard_parsers import card_rejection, grounding_state
+from app.services.flashcard_pipeline import add_cards, item_text, new_card
 from app.services.flashcard_prompts import bloom_from
 from app.services.llm import get_llm_service
 from app.types import BloomGap, BloomSectionStat, CoverageReport
@@ -143,122 +143,90 @@ class FlashcardAuditService:
         if not gaps:
             return 0
 
-        # The section's own text, fetched before the concurrent LLM calls because an
-        # AsyncSession cannot be shared across them. Without it this method asked the
-        # model to write a card -- source_excerpt and all -- from a heading string
-        # alone: every quote it returned was necessarily invented, and the card went
-        # into the deck under a "Source" blockquote. A card is written from a passage
-        # or it is not written.
+        # Read before the concurrent calls, which cannot share the session. Without the text the
+        # model would invent every quote.
         section_text: dict[str, str] = {}
-        docs = DocumentRepo(db)
+        first_chunk: dict[str, str | None] = {}
         for gap in gaps:
-            chunks = await docs.chunks_in_section(gap["section_id"], document_id)
-            section_text[gap["section_id"]] = "\n\n".join(c.text for c in chunks if c.text)
+            section_id = gap["section_id"]
+            chunks = await DocumentRepo(db).chunks_in_section(section_id, document_id)
+            section_text[section_id] = "\n\n".join(c.text for c in chunks if c.text)
+            first_chunk[section_id] = chunks[0].id if chunks else None
 
-        # AsyncSession is NOT safe for concurrent access. Strategy: run LLM calls
-        # concurrently (bounded by llm_sem), collect results, then write DB rows
-        # sequentially. This matches the project pattern from MEMORY.md.
-        llm_sem = asyncio.Semaphore(3)
-        created_cards: list[FlashcardModel] = []
-
-        # Each tuple: (section_id, level, cards_data)
-        LLMResult = tuple[str, int, list[dict]]
-
-        async def _llm_one(section_id: str, section_heading: str, level: int) -> LLMResult:
-            instruction = _BLOOM_LEVEL_INSTRUCTIONS.get(level, "")
-            prompt = (
-                f"Section: {section_heading}\n\n"
-                f"Section text:\n{section_text.get(section_id, '')[:_SECTION_CHAR_LIMIT]}\n\n"
-                f"Target Bloom's level: {level}\n\n"
-                f"Instruction: {instruction}\n\n"
-                "Generate exactly 1 flashcard as a JSON array."
-            )
-            system = _AUDIT_FILL_SYSTEM
-
-            async with llm_sem:
-                llm = get_llm_service()
-                raw = await llm.generate(prompt, system=system, stream=False, background=True)
-
-            cards_data = _parse_llm_response(raw, document_id, expect="array")
-            return (section_id, level, cards_data)
-
-        tasks = []
-        for gap in gaps:
-            for level in gap["missing_bloom_levels"]:
-                # Only generate for levels 2-6 (L1 recall cards usually already exist)
-                if level < 2:
-                    continue
-                tasks.append(_llm_one(gap["section_id"], gap["section_heading"], level))
-
-        if not tasks:
+        # Level 1 recall cards usually exist already.
+        wanted = [
+            (gap, level) for gap in gaps for level in gap["missing_bloom_levels"] if level >= 2
+        ]
+        if not wanted:
             return 0
 
-        await db.commit()  # Release read locks to prevent WAL deadlocks during concurrent LLM calls
+        llm_sem = asyncio.Semaphore(3)
 
-        # Run all LLM calls concurrently, then write results to DB sequentially
-        llm_results: list[LLMResult] = await asyncio.gather(*tasks)
+        async def _bounded(gap: BloomGap, level: int) -> list[dict]:
+            async with llm_sem:
+                return await _write_gap_card(
+                    document_id, gap["section_heading"], section_text[gap["section_id"]], level
+                )
+
+        await db.commit()  # Release read locks to prevent WAL deadlocks during concurrent LLM calls
+        results = await asyncio.gather(*[_bounded(gap, level) for gap, level in wanted])
 
         now = datetime.now(UTC)
-        for section_id, level, cards_data in llm_results:
-            # Look up first chunk for this section to assign chunk_id (sequential DB access)
-            section_chunks = await docs.chunks_in_section(section_id, document_id)
-            first_chunk_id = section_chunks[0].id if section_chunks else None
-
-            for item in cards_data:
-                if not isinstance(item, dict):
+        cards: list[FlashcardModel] = []
+        for (gap, level), items in zip(wanted, results, strict=True):
+            section_id = gap["section_id"]
+            for item in items:
+                card = _gap_card(now, item, section_text[section_id], level)
+                if card is None:
                     continue
-                question = str(item.get("question", "")).strip()
-                answer = str(item.get("answer", "")).strip()
-                source_excerpt = str(item.get("source_excerpt", "")).strip()
-                passage = section_text.get(section_id, "")
-                verdict = card_rejection(question, answer, source_excerpt, passage)
-                if verdict:
-                    logger.info(
-                        "flashcard audit: dropped gap-fill card (%s): %r",
-                        verdict[1],
-                        question[:80],
-                    )
-                    continue
-                flashcard_type = str(item.get("flashcard_type", "concept_explanation")).strip()
-                # Honour bloom_level from LLM but coerce to target level if absent/wrong
-                # Derived from the card's type (I-28: the prompt names no level),
-                # falling back to the gap level this call was filling.
-                card_bloom = bloom_from(item) or level
+                card.document_id = document_id
+                card.chunk_id = first_chunk[section_id]
+                cards.append(card)
 
-                card = FlashcardModel(
-                    id=str(uuid.uuid4()),
-                    document_id=document_id,
-                    chunk_id=first_chunk_id,
-                    source="audit",
-                    deck="bloom_gap",
-                    question=question,
-                    answer=answer,
-                    source_excerpt=source_excerpt,
-                    difficulty="medium",
-                    fsrs_state="new",
-                    fsrs_stability=0.0,
-                    fsrs_difficulty=0.0,
-                    due_date=now,
-                    reps=0,
-                    lapses=0,
-                    created_at=now,
-                    grounding=grounding_state(source_excerpt, passage),
-                    flashcard_type=flashcard_type,
-                    bloom_level=card_bloom,
-                )
-                db.add(card)
-                await FlashcardRepo(db).sync_fts(card)
-                created_cards.append(card)
-
-        if created_cards:
+        await add_cards(cards, db)
+        if cards:
             await db.commit()
-            logger.info(
-                "fill_gaps created %d cards for document %s",
-                len(created_cards),
-                document_id,
-            )
+            logger.info("fill_gaps created %d cards for document %s", len(cards), document_id)
+        return len(cards)
 
-        return len(created_cards)
+
+async def _write_gap_card(document_id: str, heading: str, text: str, level: int) -> list[dict]:
+    prompt = (
+        f"Section: {heading}\n\n"
+        f"Section text:\n{text[:_SECTION_CHAR_LIMIT]}\n\n"
+        f"Target Bloom's level: {level}\n\n"
+        f"Instruction: {_BLOOM_LEVEL_INSTRUCTIONS.get(level, '')}\n\n"
+        "Generate exactly 1 flashcard as a JSON array."
+    )
+    raw = await get_llm_service().generate(
+        prompt, system=_AUDIT_FILL_SYSTEM, stream=False, background=True
+    )
+    return _parse_llm_response(raw, document_id, expect="array")
+
+
+def _gap_card(now: datetime, item: object, passage: str, level: int) -> FlashcardModel | None:
+    """The card *item* describes, or None when the gate refuses it."""
+    if not isinstance(item, dict):
+        return None
+    question = item_text(item, "question")
+    answer = item_text(item, "answer")
+    excerpt = item_text(item, "source_excerpt")
+    verdict = card_rejection(question, answer, excerpt, passage)
+    if verdict:
+        logger.info("flashcard audit: dropped gap-fill card (%s): %r", verdict[1], question[:80])
+        return None
+    return new_card(
+        now,
+        source="audit",
+        deck="bloom_gap",
+        question=question,
+        answer=answer,
+        source_excerpt=excerpt,
+        grounding=grounding_state(excerpt, passage),
+        flashcard_type=str(item.get("flashcard_type", "concept_explanation")).strip(),
+        # From the card's type (I-28: the prompt names no level), else the level being filled.
+        bloom_level=bloom_from(item) or level,
+    )
 
 
 _audit_service: FlashcardAuditService | None = None

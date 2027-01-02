@@ -877,7 +877,7 @@ async def test_a_reader_selection_keeps_the_unit_path(book, practice_fakes):
 
 async def test_a_request_that_fails_closes_the_notes_writer_at_once(topics, monkeypatch):
     import app.services.flashcard_chapter as chapter
-    import app.services.flashcard_generators as generators
+    import app.services.flashcard_document as document
 
     memory_db, _ = topics
     closed: list[bool] = []
@@ -894,7 +894,7 @@ async def test_a_request_that_fails_closes_the_notes_writer_at_once(topics, monk
         raise RuntimeError("screen failed")
 
     monkeypatch.setattr(chapter, "note_cards", recorded)
-    monkeypatch.setattr(generators, "_screen_factuality", broken)
+    monkeypatch.setattr(document, "_screen_factuality", broken)
     with pytest.raises(RuntimeError, match="screen failed"):
         await _practice(memory_db, count=1)
 

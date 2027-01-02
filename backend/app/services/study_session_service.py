@@ -93,7 +93,6 @@ def build_session_plan(
     due_count: int,
     gap_areas: list[str],
     recent_doc_titles: list[tuple[str, str]],
-    budget_minutes: int,
 ) -> list[SessionPlanItem]:
     """Assemble a prioritized study agenda from available data."""
     items: list[SessionPlanItem] = []
