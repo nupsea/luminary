@@ -69,7 +69,7 @@ from app.services.export_service import get_export_service
 from app.services.flashcard import get_flashcard_service
 from app.services.gap_detector import get_gap_detector
 from app.services.llm import LLMUnavailableError
-from app.services.llm_admission import awaited
+from app.services.llm_admission import awaited, unattended
 from app.services.naming import normalize_tag_slug
 from app.services.note_graph import get_note_graph_service
 from app.services.note_search import get_note_search_service
@@ -118,20 +118,36 @@ logger = logging.getLogger(__name__)
 
 _background_tasks = task_registry(__name__)
 
+# The editor saves as you type; a note is described once it has been left alone this long,
+# not once per save.
+_DESCRIBE_AFTER_SECONDS = 20.0
+_latest_content: dict[str, str] = {}
+
 
 def _schedule_description(note_id: str, content: str) -> None:
     """Fire-and-forget summary generation. Short notes keep the card's content
     snippet (no point summarising a line or two), so skip them."""
     if len(content.strip()) < 40:
         return
-    task = asyncio.create_task(_generate_and_store_description(note_id, content))
+    _latest_content[note_id] = content
+    with unattended():
+        task = asyncio.create_task(_describe_once_settled(note_id, content))
     _background_tasks.add(task)
     task.add_done_callback(_background_tasks.discard)
 
 
+async def _describe_once_settled(note_id: str, content: str) -> None:
+    await asyncio.sleep(_DESCRIBE_AFTER_SECONDS)
+    if _latest_content.get(note_id) != content:
+        return
+    del _latest_content[note_id]
+    await _generate_and_store_description(note_id, content)
+
+
 def _schedule_auto_tag(note_id: str, content: str) -> None:
     """Fire-and-forget tag suggestion for a note saved with none."""
-    task = asyncio.create_task(_auto_tag_and_store_note(note_id, content))
+    with unattended():
+        task = asyncio.create_task(_auto_tag_and_store_note(note_id, content))
     _background_tasks.add(task)
     task.add_done_callback(_background_tasks.discard)
 

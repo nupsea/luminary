@@ -17,7 +17,12 @@ from app.runtime.qa_stream import get_qa_service
 from app.services import llm_admission
 from app.services.enrichment_worker import EnrichmentQueueWorker
 from app.services.image_enricher import ImageEnricherService
-from app.services.intent import asks_about_an_image, asks_about_the_whole
+from app.services.intent import (
+    asks_about_an_image,
+    asks_about_the_whole,
+    document_name,
+    wants_the_summary_as_it_is,
+)
 from app.services.llm import LLMService
 from app.types import ScoredChunk
 from tests.factories import make_document
@@ -238,10 +243,55 @@ def test_a_question_that_names_a_subject_is_not_about_the_whole(question):
     assert not asks_about_the_whole(question, "Thinking Like a Data Engineer")
 
 
-async def _ask(question: str, doc_id: str) -> list[dict]:
+@pytest.mark.parametrize(
+    ("title", "name"),
+    [
+        ("The Manual - Omarchy", "omarchy"),
+        ("User Guide: Widgets", "widgets"),
+        ("[From the Archives] Thinking Like a Data Engineer", "thinking like a data engineer"),
+        ("Sapiens: A Brief History", "sapiens"),
+        ("The Manual", "manual"),
+    ],
+)
+def test_a_document_is_called_by_what_it_is_about(title, name):
+    assert document_name(title) == name
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Give a brief about Omarchy",
+        "what's this doc all about?",
+        "Tell me about the Omarchy manual",
+        "What is Omarchy?",
+        "Summarize this document",
+    ],
+)
+def test_a_plain_request_gets_the_stored_summary(question):
+    assert wants_the_summary_as_it_is(question, "The Manual - Omarchy")
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Summarize this document in three sentences",
+        "What are the main themes?",
+        "How do I install Omarchy?",
+        "What themes does Omarchy have?",
+        "Who makes Omarchy?",
+        "What is the page file?",
+        "Tell me about the Super key",
+    ],
+)
+def test_a_length_an_angle_or_a_subject_is_not_a_plain_request(question):
+    assert not wants_the_summary_as_it_is(question, "The Manual - Omarchy")
+
+
+async def _ask(question: str, doc_id: str, **options) -> list[dict]:
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         reply = await client.post(
-            "/qa", json={"question": question, "document_ids": [doc_id], "scope": "single"}
+            "/qa",
+            json={"question": question, "document_ids": [doc_id], "scope": "single", **options},
         )
     assert reply.status_code == 200
     return [
@@ -265,7 +315,7 @@ def _answering_model(prompts: list[str]):
     return model
 
 
-async def _document(factory, **images) -> str:
+async def _document(factory, summary="Data engineers think in flows.", **images) -> str:
     doc_id = str(uuid.uuid4())
     async with factory() as session:
         session.add(make_document(id=doc_id, title="Field Notes"))
@@ -274,7 +324,7 @@ async def _document(factory, **images) -> str:
                 id=str(uuid.uuid4()),
                 document_id=doc_id,
                 mode="executive",
-                content="Data engineers think in flows.",
+                content=summary,
             )
         )
         for image_id, path in images.items():
@@ -296,8 +346,8 @@ async def _document(factory, **images) -> str:
 @pytest.mark.parametrize(
     ("question", "searches", "strategy"),
     [
-        ("What is this about?", 0, "executive_summary"),
-        ("What is Field Notes about?", 0, "executive_summary"),
+        ("What is this about, in one sentence?", 0, "executive_summary"),
+        ("Give me a short overview of Field Notes", 0, "executive_summary"),
         ("What are the main causes of delay?", 1, "augmented_hybrid"),
     ],
 )
@@ -320,6 +370,32 @@ async def test_only_a_question_about_the_whole_skips_the_search(
     assert ("Delays come from retries." in prompts[-1]) == bool(searches)
     shown = next(e for e in events if e.get("type") == "transparency")
     assert shown["strategy_used"] == strategy
+
+
+@pytest.mark.parametrize("question", ["What is this about?", "Give a brief about Field Notes"])
+async def test_a_plain_request_is_answered_without_a_model(test_db, question):
+    _engine, factory, _tmp = test_db
+    doc_id = await _document(factory, summary="Engineers think in flows:\n\n- **one**\n- two")
+    prompts: list[str] = []
+    with patch("litellm.acompletion", side_effect=_answering_model(prompts)):
+        events = await _ask(question, doc_id)
+
+    assert prompts == []
+    done = events[-1]
+    assert done["answer"] == "Engineers think in flows:\n\n- **one**\n- two"
+    assert "".join(e["token"] for e in events if "token" in e) == done["answer"]
+    assert done["receipt"]["engine"] == "none"
+    shown = next(e for e in events if e.get("type") == "transparency")
+    assert (shown["strategy_used"], shown["confidence_level"]) == ("executive_summary", "unknown")
+
+
+async def test_a_style_is_still_written_by_the_model(test_db):
+    _engine, factory, _tmp = test_db
+    doc_id = await _document(factory)
+    prompts: list[str] = []
+    with patch("litellm.acompletion", side_effect=_answering_model(prompts)):
+        await _ask("What is this about?", doc_id, socratic=True)
+    assert len(prompts) == 1
 
 
 # A question about an image waits for that image

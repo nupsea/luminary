@@ -388,7 +388,9 @@ async def synthesize_node(state: ChatState) -> dict:
     """
     if state.get("answer", ""):
         logger.info("synthesize_node: answer already set — pass-through, skipping LLM call")
-        return {}
+        if not state.get("from_summary"):
+            return {}
+        return {"confidence": "unknown", "transparency": _transparency_info(state, 0, 0)}
 
     chunks = state.get("chunks") or []
     section_context = state.get("section_context")

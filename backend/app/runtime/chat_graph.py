@@ -68,6 +68,7 @@ from app.services.intent import (
     _llm_classify_fallback,
     asks_about_the_whole,
     classify_intent_heuristic,
+    document_name,
     should_use_llm_fallback,
 )
 from app.services.qa import (
@@ -103,25 +104,12 @@ async def _resolve_targeted_document(question: str) -> str | None:
     max_match_len = 0
 
     _GENERIC = {"all", "doc", "docs", "book", "books", "notes", "summary", "summarize", "library"}
-    _EXTS = (".pdf", ".docx", ".txt", ".md", ".epub")
-    _SEPARATORS = (":", " - ", " – ")
 
     q_words = cleaned_q.split()
 
     for doc_id, raw_title in docs:
-        title = raw_title
-        for sep in _SEPARATORS:
-            if sep in title:
-                title = title.split(sep, 1)[0]
-                break
-
-        t_lower = title.lower()
-        for ext in _EXTS:
-            if t_lower.endswith(ext):
-                t_lower = t_lower[: -len(ext)]
-                break
-
-        t_clean = re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", t_lower)).strip()
+        name = document_name(raw_title)
+        t_clean = re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", name)).strip()
 
         if not t_clean or len(t_clean) < 3 or t_clean in _GENERIC:
             continue

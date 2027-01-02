@@ -339,7 +339,7 @@ function RenderedBlockContent({
   // The block's own image gets its drawing action in this toolbar, so the figure needs no Edit button.
   const blockSrc = soleBlockImageSrc(source)
   const blockTarget = blockSrc && onAnnotateImage ? annotationTarget(source, blockSrc) : null
-  const sizedImage = blockSrc && isImageBlock(source) ? findMarkdownImage(source, blockSrc) : null
+  const sizedImage = blockSrc ? findMarkdownImage(source, blockSrc) : null
   const blockAction =
     blockTarget === null
       ? null

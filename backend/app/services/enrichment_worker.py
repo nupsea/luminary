@@ -154,9 +154,7 @@ class EnrichmentQueueWorker:
 
         self._running = True
         self._wake = asyncio.Event()
-        # Every job inherits this: nobody waits on a queued job (llm_admission._paced_turn).
-        with unattended():
-            self._task = asyncio.create_task(self._poll_loop())
+        self._task = asyncio.create_task(self._poll_loop())
         logger.info("EnrichmentQueueWorker: started")
 
     async def stop(self) -> None:
@@ -207,7 +205,9 @@ class EnrichmentQueueWorker:
             if doc_id in self._active_doc_ids:
                 continue
             self._active_doc_ids.add(doc_id)
-            task = asyncio.create_task(self._run_for_document(doc_id))
+            # Marked here, not on the poll: an import dispatches its own jobs (I-78).
+            with unattended():
+                task = asyncio.create_task(self._run_for_document(doc_id))
             self._doc_tasks.add(task)
             task.add_done_callback(self._doc_tasks.discard)
             task.add_done_callback(lambda t, d=doc_id: self._active_doc_ids.discard(d))

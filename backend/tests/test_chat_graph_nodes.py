@@ -113,7 +113,7 @@ async def _insert_doc(factory, doc_id: str, title: str = "Test Doc") -> None:
 
 @pytest.mark.asyncio
 async def test_summary_node_sets_answer_directly(test_db):
-    """summary_node sets section_context from exec summary so synthesize_node can tailor it."""
+    """A plain request gets the stored summary as its answer, with no model call."""
     _engine, factory, _tmp = test_db
     doc_id = str(uuid.uuid4())
     await _insert_doc(factory, doc_id)
@@ -133,8 +133,7 @@ async def test_summary_node_sets_answer_directly(test_db):
     state = _make_state(doc_ids=[doc_id], scope="single", intent="summary")
     result = await summary_node(state)
 
-    # answer should not be set directly
-    assert not result.get("answer")
+    assert result.get("answer") == summary_content
     assert result.get("chunks") == []
     # section_context must contain the summary
     assert summary_content in result.get("section_context", "")
@@ -875,7 +874,7 @@ async def test_summary_intent_end_to_end(test_db):
             resp = await ac.post(
                 "/qa",
                 json={
-                    "question": "summarize this document",
+                    "question": "summarize this document in two sentences",
                     "document_ids": [doc_id],
                     "scope": "single",
                 },

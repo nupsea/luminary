@@ -276,22 +276,61 @@ paragraphs bullet bullets line lines word words
 _WHOLE_DOCUMENT_WORDS: frozenset[str] = frozenset(_WHOLE_WORDS_TEXT.split())
 
 
+# Title words that say what kind of document it is, not what it is about.
+_KINDS = r"(?:user |reference )?(?:manual|guide|handbook|docs|documentation|readme)"
+_KIND_ONLY = re.compile(rf"(?:the )?{_KINDS}|home|introduction|overview")
+
+# What a request for the document's summary, and nothing more particular, is made of.
+_AS_IT_IS_TEXT = """
+what whats is are does do can could would you please i me my us our the a an this it its of in on
+for to and about give tell show get want
+summarize summarise summary overview synopsis recap gist tldr tl dr brief describe explain
+cover covers say says discuss discusses main key points ideas takeaways
+document doc book article paper pdf video whole entire all everything
+"""
+_AS_IT_IS_WORDS: frozenset[str] = frozenset(_AS_IT_IS_TEXT.split())
+_THE_DOCUMENT = re.compile(r"\b(?:this|the) (?:document|doc|book|article|paper|pdf|video)\b")
+
+
+def document_name(title: str) -> str:
+    """What people call a document: "The Manual - Omarchy" is "omarchy", a subtitle is dropped."""
+    plain = re.sub(r"^\[[^\]]*\]\s*|\.(?:pdf|docx|txt|md|epub)$", "", title.strip().lower())
+    parts = [part.strip() for part in re.split(r":| [-\u2013\u2014|] ", plain)]
+    name = next((part for part in parts if part and not _KIND_ONLY.fullmatch(part)), parts[0])
+    return re.sub(r"^(?:the|an?) ", "", name)
+
+
 def _title_as_this_document(question: str, title: str) -> str:
     """The question with the document's own title, subtitle or not, read as "this document"."""
-    main = re.split(r":| [-\u2013\u2014|] ", title)[0]
-    name = re.sub(r"^(?:the|an?) |\.(?:pdf|docx|txt|md|epub)$", "", main.strip().lower())
+    name = document_name(title)
     if len(name) < 3:
         return question.lower()
-    return re.sub(rf"\b{re.escape(name)}(?!\w)", "this document", question.lower())
+    called = rf"\b(?:the )?{re.escape(name)}(?: {_KINDS})?(?!\w)"
+    return re.sub(called, "this document", question.lower())
+
+
+def _words(question: str) -> list[str]:
+    return re.findall(r"[a-z0-9]+", re.sub(r"['\u2019]", "", question))
+
+
+def _is_plain(question: str) -> bool:
+    return all(word in _AS_IT_IS_WORDS for word in _words(question))
+
+
+def wants_the_summary_as_it_is(question: str, title: str = "") -> bool:
+    """True when the stored summary is the answer: no length, form or angle is asked for."""
+    return asks_about_the_whole(question, title) and _is_plain(
+        _title_as_this_document(question, title)
+    )
 
 
 def asks_about_the_whole(question: str, title: str = "") -> bool:
     """True when a question asks only what a document, or the library, is about."""
     question = _title_as_this_document(question, title)
     if not matches_summary_request(question):
-        return False
-    words = re.findall(r"[a-z0-9]+", re.sub(r"['\u2019]", "", question))
-    return all(word in _WHOLE_DOCUMENT_WORDS or word.isdigit() for word in words)
+        # "Give a brief about it", "tell me about it": no summary word, and nothing else either.
+        return bool(_THE_DOCUMENT.search(question)) and _is_plain(question)
+    return all(word in _WHOLE_DOCUMENT_WORDS or word.isdigit() for word in _words(question))
 
 
 # "chart" and "graph" are left out as verbs and as graph-the-structure; "figure out" and "big

@@ -6,7 +6,10 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app.main import app
+from app.models import EnrichmentJobModel
 from app.services import background_prefs, chapter_backfill, llm_admission
+from app.services.enrichment_worker import EnrichmentQueueWorker
+from tests.factories import make_document
 
 
 @pytest.fixture(autouse=True)
@@ -112,6 +115,26 @@ async def test_concurrent_unattended_callers_run_one_at_a_time_and_keep_the_pace
     assert all(nxt[0] >= prev[1] for prev, nxt in zip(spans, spans[1:], strict=False))
     busy = sum(e - s for s, e in spans)
     assert busy / (spans[-1][1] - spans[0][0]) < 0.6
+
+
+async def test_a_job_an_import_starts_itself_is_paced(test_db):
+    """An import dispatches its jobs from its own context; only the poll's were marked, so every
+    new document's jobs ran the model back to back with Quiet on."""
+    _engine, factory, _tmp = test_db
+    async with factory() as session:
+        session.add(make_document(id="d1"))
+        session.add(EnrichmentJobModel(id="j1", document_id="d1", job_type="probe"))
+        await session.commit()
+    paced: list[bool] = []
+
+    async def handler(_document_id: str, _job_id: str) -> None:
+        paced.append(llm_admission._is_paced())
+
+    worker = EnrichmentQueueWorker()
+    worker.register("probe", handler)
+    await worker._dispatch_pending()
+    await asyncio.gather(*worker._doc_tasks)
+    assert paced == [True]
 
 
 async def test_a_new_books_first_chapters_rest_but_go_first(monkeypatch):

@@ -189,6 +189,8 @@ Fans follow sustained power. Resting as long as a call ran halves it only for on
 that ends releases every waiter together, so a two-slot runtime ran them in pairs, and an exempt
 job filled the other slot. One 31-page PDF held the GPU 96% busy for 9 minutes with Quiet on.
 Waiters keep tickets through the rest; `ahead()` orders a new book's first chapters first.
+A job is marked where its task is made: an import dispatches its own, and a mark on the poll
+alone left every new document unpaced (`::test_a_job_an_import_starts_itself_is_paced`).
 `tests/test_background_settings.py::test_concurrent_unattended_callers_run_one_at_a_time_and_keep_the_pace`
 (width 2) and `::test_a_new_books_first_chapters_rest_but_go_first` fail CI if this regresses.
 

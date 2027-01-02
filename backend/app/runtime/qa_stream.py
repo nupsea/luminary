@@ -7,6 +7,7 @@ module calls the LLM streaming so the first token reaches the client as it is ge
 import asyncio
 import json
 import logging
+import re
 import time
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field
@@ -118,6 +119,7 @@ def _initial_state(
     direct: bool,
     conversation_history: list[dict] | None,
     web_enabled: bool,
+    styled: bool = False,
 ) -> dict:
     return {
         "question": question,
@@ -141,6 +143,7 @@ def _initial_state(
         "image_ids": [],
         "asked_image_ids": [],
         "from_summary": False,
+        "styled": styled,
         "web_enabled": web_enabled,
         "web_calls_used": 0,
         "web_snippets": [],
@@ -500,8 +503,9 @@ class QAService:
             if notice:
                 yield notice
             state = _initial_state(
-                question, document_ids, scope, model, direct, conversation_history, web_enabled
-            )
+                question, document_ids, scope, model, direct, conversation_history, web_enabled,
+                styled=socratic or creative,
+            )  # fmt: skip
             async with hold_background_for(req.store_model) as keepalive:
                 async for event in self._events(req, state):
                     keepalive()
@@ -627,10 +631,11 @@ class QAService:
                 return
         else:
             answer.text = result.get("answer") or ""
-            if req.direct:
+            if _luminary_wrote_it(req, result):
                 answer.served_model = NO_MODEL
-            for word in answer.text.split():
-                yield _sse({"token": word + " "})
+            # Each word keeps the space after it, or a list loses its lines until the end.
+            for word in re.findall(r"\s*\S+\s*", answer.text):
+                yield _sse({"token": word})
             answer.grounded = _Grounded(result.get("citations") or [])
             answer.confidence = result.get("confidence") or "low"
 
@@ -684,6 +689,11 @@ def _set_general_knowledge_apart(
     answer.general = "" if req.suggested else without_markers(split.general)
     answer.confidence = capped_confidence(answer.confidence, answer.outside)
     return kept if answer.text or answer.general else None
+
+
+def _luminary_wrote_it(req: "_Request", result: dict) -> bool:
+    """A reply from no model at all: the Direct link guard's, or the stored summary."""
+    return req.direct or bool(result.get("from_summary"))
 
 
 def _stored_text(answer: "_Answer") -> str:

@@ -114,7 +114,7 @@ export function annotationTarget(content: string, src: string, apiBase?: string)
 }
 
 /** The diagram or annotated image a block consists of, or null when it holds anything else. */
-export function soleBlockDiagram(source: string): ExcalidrawNoteDiagramRef | null {
+function soleBlockDiagram(source: string): ExcalidrawNoteDiagramRef | null {
   const block = source.trim()
   const [diagram] = findExcalidrawDiagrams(block)
   return diagram?.start === 0 && diagram.end === block.length ? diagram : null

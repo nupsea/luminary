@@ -270,6 +270,8 @@ class ChatState(TypedDict):
     notes_recent: bool
     # summary_node's stored summary is the whole context the question needs.
     from_summary: bool
+    # A style was asked for (socratic, creative), so a stored text cannot be the answer.
+    styled: bool
     # True when retrieval raised rather than returning nothing. Without it, a
     # failed search and an empty library are the same downstream state, and the
     # user is told to ingest a document while their library sits there.
